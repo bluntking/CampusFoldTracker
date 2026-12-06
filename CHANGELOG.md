@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0] - 2026-12-07
+
+### Security
+- **Encrypted Database & Preferences**: Migrated Room (`AppDatabase`) to SQLCipher (`4.6.1`) with an Android Keystore-backed 32-byte key and automatic in-place `sqlcipher_export` migration from legacy plaintext databases; encrypted sensitive DataStore keys (`USER_NAME`, `GMAIL_SYNC_EMAIL`, OAuth/PKCE state) via `KeystoreHelper`.
+- **Fail-Closed Crypto & Model Downloads**: Removed plaintext `"PLAIN:"` and invalid-IV fallbacks in `KeystoreHelper`; enforced `https://` + HuggingFace host allowlist across all redirect hops and mandatory SHA-256 verification in `ModelDownloader`, with verified SHA-256 digests pinned for `QWEN_1_5B`, `QWEN_0_5B`, and `GEMMA3_1B`.
+- **AI Prompt & Log Hardening**: Added prompt input sanitization and `<untrusted_input>` delimiters with a balanced JSON extractor in `AiFallbackService` / `LocalAiManager`; gated debug SMS logging and scrubbed PII from `AiDiagnostics`; fixed DataStore backup exclusion (`domain="file"`).
+- **Release Signing & CI Hardening**: Removed committed keystore/passwords from the repository and git history, switched release signing to environment variables/GitHub Secrets, enabled R8 minification & resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`), scoped GitHub Actions permissions to least privilege, and switched CI releases to signed `assembleRelease`.
+
+### Fixed & Enhanced
+- **Data & Transaction Integrity (Room v7)**: Added `MIGRATION_6_7` (category deduplication + unique index on `name`, `merge_log` surviving/alias snapshots, `transactions.isIncoming`); removed `fallbackToDestructiveMigrationOnDowngrade()`; replaced `OnConflictStrategy.REPLACE` on parent DAOs with `@Upsert`/`IGNORE`; removed non-transactional ingestion fallbacks and added `IngestBatchContext` rollback snapshotting; chunked bulk `IN` queries (>500 items); switched insights/budgets to `Long` paise arithmetic and dynamic month bounds; fixed `undoMerge`, `excessTx` `upiRef` clearing, and `AccountNormalizer` word boundaries.
+- **AI & Runtime Lifecycle**: Removed `runBlocking` from `CrashLoopGuard` and used synchronous `.commit()` for crash-loop markers; synchronized `RemoteAiEngine.loadModel()` with `AtomicReference`, 60s timeout, and `CancellationException` propagation; guarded `AiService` inference/teardown with `lifecycleMutex`; serialized `SmsReceiver` ingestion with `ingestMutex` + 8.5s `goAsync()` timeout; switched `InboxSmsScanner` / `SmsScanWorker` to single-cursor streaming; fixed `GmailNotificationListenerService` LRU dedup & stats, `NotificationHelper` IDs, `RuleEngine` bounded regex cache, and `MainActivity` system dark-theme detection.
+- **UI & Compose Reliability**: Fixed "Use bank balance" anchor fields (`AccountsScreen`), removed double-wrapped `ModalBottomSheet` (`CampusFoldApp`), keyed `TransactionDetailBottomSheet` state on `transaction.id`, replaced float `* 100` math with `CurrencyUtils.rupeesToPaise`, added double-tap submit locks & split bounds validation, and fixed Sunday week-offset calculation (`HomeSpendingTile`).
+- **Multi-Bank `:parser-core` Engine**: Fixed `INCOME` vs `CREDIT` classification for deposits/refunds, removed early generic token matches, enforced `isNonTransactionMessage` / `SaudiTransactionMessageGuards` across 40+ parsers, fixed `CBEBankParser` debit amount extraction, added `Locale.ROOT` across all 173 parser files, fixed `BPCEParser` thousands separators, `CharlesSchwabParser` currency prefix ordering, `EverestBankParser` sender regex, zero-amount rejection, and `DiscoverCardParser` ReDoS.
+- **Build & Test Suite**: Bumped `targetSdk = 35`; ran `:app` and `:parser-core` tests in CI; rewrote verification-theater `:app` tests against real `TransactionRepository` and `AppDatabase` migrations; added tests for `KeystoreHelper`, `ModelDownloader`, `DATA-8/11/13`, 9 previously untested Indian bank parsers, and `PARSE-5..10` regressions.
+
 ## [2.0.3] - 2026-10-30
 
 ### Fixed & Enhanced

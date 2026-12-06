@@ -87,7 +87,7 @@
 ## 📲 Setup Guide
 
 ### Step 1: Install the APK
-1. Download the latest `CampusFold-2.0.3.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
+1. Download the latest `CampusFold-2.1.0.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
 2. Open the downloaded APK on your Android device to install or update in-place.
 
 ### Step 2: Permissions
@@ -118,8 +118,9 @@ To automatically import transaction receipts and bank credit emails:
 
 ## 🔒 Privacy & Data Policy
 
-- **On-Device Storage:** All financial records, transactions, account numbers, balances, split items, and custom rules are stored exclusively on your device in a local SQLite Room database.
-- **No Analytics or Remote Tracking:** There are no telemetrySDKs, analytics trackers, advertising IDs, or external reporting servers embedded in the application.
+- **On-Device Storage:** All financial records, transactions, account numbers, balances, split items, and custom rules are stored exclusively on your device in a **SQLCipher-encrypted** SQLite Room database (`net.zetetic:sqlcipher-android`) with a hardware-backed Android Keystore key, and sensitive DataStore preferences are encrypted at rest via `KeystoreHelper` (fail-closed).
+- **Verified AI Model Downloads:** All downloadable on-device models (Qwen 2.5 1.5B, Qwen 2.5 0.5B, Gemma 3 1B) enforce HTTPS + HuggingFace host allowlisting across redirects and mandatory SHA-256 checksum pinning.
+- **No Analytics or Remote Tracking:** There are no telemetry SDKs, analytics trackers, advertising IDs, or external reporting servers embedded in the application.
 - **Network Boundaries:** Network access is strictly restricted to two explicit user-initiated operations:
   1. Direct IMAP SSL connection to `imap.gmail.com:993` when you configure and run Gmail synchronization.
   2. Downloading quantized AI model weights when you choose to download an on-device model.
@@ -143,13 +144,13 @@ If an incoming SMS or email alert is not recognized by existing patterns, it is 
 - **Target SDK:** 35 | **Compile SDK:** 35 | **Min SDK:** 26 (Android 8.0+)
 - **UI Framework:** Jetpack Compose (BOM `2024.06.00`), Material 3, Material Icons Extended
 - **Architecture & Lifecycle:** AndroidX Lifecycle 2.8.4 (`lifecycle-runtime-compose`, `lifecycle-viewmodel-compose`)
-- **Database:** AndroidX Room 2.8.4 (`room-runtime`, `room-ktx`, `room-compiler`) with KSP schema exports
+- **Database:** AndroidX Room 2.8.4 (`room-runtime`, `room-ktx`, `room-compiler`) with SQLCipher 4.6.1 (`net.zetetic:sqlcipher-android`) and KSP schema exports
 - **Concurrency:** Kotlinx Coroutines 1.11.0 (`kotlinx-coroutines-core`, `kotlinx-coroutines-android`)
-- **Preferences:** AndroidX DataStore Preferences 1.1.1
+- **Preferences:** AndroidX DataStore Preferences 1.1.1 with Android Keystore AES-GCM encryption
 - **Local AI Engine:** Google LiteRT-LM Android 0.16.1 (`litertlm-android`)
 - **Background Tasks:** AndroidX WorkManager 2.9.1 (`work-runtime-ktx`)
 - **Mail Protocols:** Direct TLS (`SSLSocket`) Gmail IMAP client (`imap.gmail.com:993`) and optional `GmailNotificationListenerService`
-- **CI/CD:** GitHub Actions (`build-apk.yml`) with automated Gradle builds, unit tests, and automated GitHub Releases
+- **Build & CI/CD:** R8 minification & resource shrinking on release builds, env-var release signing, and GitHub Actions (`build-apk.yml`) running `:app` + `:parser-core` unit tests and signed `assembleRelease` GitHub Releases
 
 ---
 
