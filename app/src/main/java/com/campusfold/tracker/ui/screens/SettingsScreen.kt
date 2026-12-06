@@ -188,7 +188,7 @@ private fun MainSettingsContent(
                                 color = TextPrimary
                             )
                             Text(
-                                text = "Gmail IMAP, SMS, bank senders, live sync",
+                                text = "Gmail notification listener, SMS, bank senders",
                                 fontSize = 12.sp,
                                 color = TextSecondary
                             )
@@ -765,8 +765,7 @@ fun SyncAndDataSubScreen(
     BackHandler { onBack() }
 
     val scope = rememberCoroutineScope()
-    val savedEmail by viewModel.gmailSyncEmail.collectAsStateWithLifecycle()
-    val savedPassword by viewModel.gmailSyncAppPassword.collectAsStateWithLifecycle()
+    val isGmailNotifEnabled by viewModel.isGmailNotificationEnabled.collectAsStateWithLifecycle()
     val syncGmailOnOpen by viewModel.syncGmailOnOpen.collectAsStateWithLifecycle()
     val scanAllSenders by viewModel.scanAllSenders.collectAsStateWithLifecycle()
     val customBankSenders by viewModel.customBankSenders.collectAsStateWithLifecycle()
@@ -778,16 +777,8 @@ fun SyncAndDataSubScreen(
     val syncStats by viewModel.gmailSyncStats.collectAsStateWithLifecycle()
     val keystoreDecryptionFailed by viewModel.keystoreDecryptionFailed.collectAsStateWithLifecycle()
 
-    var emailInput by remember(savedEmail) { mutableStateOf(savedEmail ?: "") }
-    var passwordInput by remember(savedPassword) { mutableStateOf(savedPassword ?: "") }
-    var passwordVisible by remember { mutableStateOf(false) }
-
-    var testConnectionStatus by remember { mutableStateOf<String?>(null) }
-    var testConnectionSuccess by remember { mutableStateOf<Boolean?>(null) }
-    var isTestingConnection by remember { mutableStateOf(false) }
-
+    val context = LocalContext.current
     var newSenderInput by remember { mutableStateOf("") }
-    var showGmailDateDialog by remember { mutableStateOf(false) }
     var showSmsDateDialog by remember { mutableStateOf(false) }
 
     val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
@@ -853,7 +844,7 @@ fun SyncAndDataSubScreen(
             }
         }
 
-        // Section 1: Gmail Account Setup
+        // Section 1: Gmail Notification Listener
         item {
             FoldCard {
                 Column(
@@ -861,58 +852,37 @@ fun SyncAndDataSubScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "GMAIL IMAP ACCOUNT",
+                        text = "GMAIL NOTIFICATION LISTENER",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextMuted
                     )
 
-                    OutlinedTextField(
-                        value = emailInput,
-                        onValueChange = { emailInput = it },
-                        label = { Text("Gmail Address", color = TextSecondary) },
-                        placeholder = { Text("e.g. you@gmail.com") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = NeonCyan,
-                            unfocusedBorderColor = BorderCharcoal
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(if (isGmailNotifEnabled) NeonEmerald else NeonAmber)
                         )
-                    )
-
-                    OutlinedTextField(
-                        value = passwordInput,
-                        onValueChange = { passwordInput = it },
-                        label = { Text("16-character Google App Password", color = TextSecondary) },
-                        placeholder = { Text("xxxx xxxx xxxx xxxx") },
-                        singleLine = true,
-                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Icon(
-                                    if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                    contentDescription = null,
-                                    tint = TextSecondary
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = NeonCyan,
-                            unfocusedBorderColor = BorderCharcoal
-                        )
-                    )
-
-                    // Test Connection Feedback
-                    testConnectionStatus?.let { msg ->
-                        Text(
-                            text = msg,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (testConnectionSuccess == true) NeonEmerald else NeonCrimson
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isGmailNotifEnabled) "Active — Listening to Gmail" else "Permission Needed",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isGmailNotifEnabled) NeonEmerald else TextPrimary
+                            )
+                            Text(
+                                text = "Reads bank alert notifications from the Gmail app locally on your device. No Google login or App Password required.",
+                                fontSize = 11.sp,
+                                color = TextMuted
+                            )
+                        }
                     }
 
                     Row(
@@ -920,39 +890,24 @@ fun SyncAndDataSubScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            onClick = {
-                                if (emailInput.isNotBlank() && passwordInput.isNotBlank()) {
-                                    isTestingConnection = true
-                                    testConnectionStatus = "Connecting..."
-                                    scope.launch {
-                                        val res = viewModel.testGmailConnection(emailInput.trim(), passwordInput.trim())
-                                        isTestingConnection = false
-                                        res.onSuccess {
-                                            testConnectionSuccess = true
-                                            testConnectionStatus = "✓ Connected to Gmail IMAP successfully!"
-                                        }.onFailure { err ->
-                                            testConnectionSuccess = false
-                                            testConnectionStatus = "✗ Connection failed: ${err.message}"
-                                        }
-                                    }
-                                }
-                            },
-                            enabled = !isTestingConnection && emailInput.isNotBlank() && passwordInput.isNotBlank(),
+                            onClick = { viewModel.refreshGmailNotificationStatus() },
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(if (isTestingConnection) "Testing..." else "Test Connection", fontSize = 11.sp)
+                            Text("Refresh Status", fontSize = 11.sp)
                         }
 
                         Button(
-                            onClick = {
-                                viewModel.saveGmailCredentials(emailInput.trim(), passwordInput.trim())
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = OledBlack),
+                            onClick = { viewModel.openGmailNotificationSettings(context) },
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = OledBlack),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1.2f)
                         ) {
-                            Text("Save", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (isGmailNotifEnabled) "Notification Settings" else "Grant Access",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -1085,7 +1040,12 @@ fun SyncAndDataSubScreen(
                             },
                             enabled = newSenderInput.isNotBlank(),
                             shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = OledBlack)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = NeonCyan,
+                                contentColor = OledBlack,
+                                disabledContainerColor = CardElevated,
+                                disabledContentColor = TextSecondary
+                            )
                         ) {
                             Text("+ Add")
                         }
@@ -1116,7 +1076,7 @@ fun SyncAndDataSubScreen(
 
                     // Last Sync Panel
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        color = InputBg,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1187,7 +1147,7 @@ fun SyncAndDataSubScreen(
 
                                 if (!s.lastError.isNullOrBlank()) {
                                     Text(
-                                        text = "Last error: ${s.lastError}",
+                                        text = "Last error: Sync failed — check permissions or network.",
                                         fontSize = 11.sp,
                                         color = NeonCrimson,
                                         fontWeight = FontWeight.Medium
@@ -1209,33 +1169,20 @@ fun SyncAndDataSubScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Button(
+                        onClick = { viewModel.openGmailNotificationSettings(context) },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NeonCyan,
+                            contentColor = OledBlack
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        OutlinedButton(
-                            onClick = { showGmailDateDialog = true },
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Sync from date", fontSize = 11.sp)
-                        }
-
-                        Button(
-                            onClick = {
-                                val email = savedEmail
-                                val pass = savedPassword
-                                if (!email.isNullOrBlank() && !pass.isNullOrBlank()) {
-                                    viewModel.syncAxisFromGmail(email, pass, null)
-                                }
-                            },
-                            enabled = !isGmailSyncing && !savedEmail.isNullOrBlank(),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = OledBlack),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(if (isGmailSyncing) "Syncing..." else "Sync Now", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
+                        Text(
+                            if (isGmailNotifEnabled) "Manage Notification Access" else "Enable Notification Access",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -1277,7 +1224,12 @@ fun SyncAndDataSubScreen(
                             onClick = { viewModel.rescanSms() },
                             enabled = !isScanningSms,
                             shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = OledBlack),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = NeonEmerald,
+                                contentColor = OledBlack,
+                                disabledContainerColor = CardElevated,
+                                disabledContentColor = TextSecondary
+                            ),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(if (isScanningSms) "Scanning..." else "Sync Now", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -1286,21 +1238,6 @@ fun SyncAndDataSubScreen(
                 }
             }
         }
-    }
-
-    if (showGmailDateDialog) {
-        SyncFromDateDialog(
-            isScanning = isGmailSyncing,
-            onDismiss = { showGmailDateDialog = false },
-            onConfirmSync = { startDateMillis ->
-                val email = savedEmail
-                val pass = savedPassword
-                if (!email.isNullOrBlank() && !pass.isNullOrBlank()) {
-                    viewModel.syncAxisFromGmail(email, pass, startDateMillis)
-                }
-                showGmailDateDialog = false
-            }
-        )
     }
 
     if (showSmsDateDialog) {

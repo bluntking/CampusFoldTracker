@@ -2,9 +2,13 @@ package com.campusfold.tracker.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,11 +17,13 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,11 +61,11 @@ fun FloatingPillBottomBar(
                 .shadow(elevation = 12.dp, shape = RoundedCornerShape(32.dp))
                 .border(
                     1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    BorderCharcoal,
                     RoundedCornerShape(32.dp)
                 ),
             shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+            color = MatteCharcoal.copy(alpha = 0.96f),
             tonalElevation = 6.dp
         ) {
             Row(
@@ -84,24 +90,30 @@ fun FloatingPillBottomBar(
                     PillNavItem(
                         label = "Analytics",
                         icon = Icons.Default.PieChart,
-                        isSelected = currentScreen == AppNavScreen.ANALYTICS,
+                        isSelected = !isPushedScreenActive && currentScreen == AppNavScreen.ANALYTICS,
                         onClick = { onNavigate(AppNavScreen.ANALYTICS) }
                     )
                 }
 
                 // Center Floating Add (+) Action: mathematically centered at 50% width on every screen
+                val addInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .size(46.dp)
+                        .springPress(addInteraction, pressedScale = 0.90f)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable { onAddTransaction() },
+                        .background(NeonEmerald)
+                        .clickable(
+                            interactionSource = addInteraction,
+                            indication = androidx.compose.foundation.LocalIndication.current,
+                            onClick = onAddTransaction
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Add Transaction",
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = OledBlack,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -115,14 +127,14 @@ fun FloatingPillBottomBar(
                     PillNavItem(
                         label = "Splits",
                         icon = Icons.Default.CallSplit,
-                        isSelected = currentScreen == AppNavScreen.SPLITS,
+                        isSelected = !isPushedScreenActive && currentScreen == AppNavScreen.SPLITS,
                         onClick = { onNavigate(AppNavScreen.SPLITS) }
                     )
 
                     PillNavItem(
                         label = "Settings",
                         icon = Icons.Default.Settings,
-                        isSelected = currentScreen == AppNavScreen.SETTINGS,
+                        isSelected = !isPushedScreenActive && currentScreen == AppNavScreen.SETTINGS,
                         onClick = { onNavigate(AppNavScreen.SETTINGS) }
                     )
                 }
@@ -138,19 +150,30 @@ private fun PillNavItem(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        targetValue = if (isSelected) NeonEmerald.copy(alpha = 0.16f) else Color.Transparent,
         label = "pillNavBg"
     )
     val contentColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (isSelected) NeonEmerald else TextSecondary,
         label = "pillNavContent"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "pillIconScale"
     )
 
     Surface(
         modifier = Modifier
+            .springPress(interactionSource, pressedScale = 0.94f)
             .clip(RoundedCornerShape(24.dp))
-            .clickable { onClick() },
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick
+            ),
         color = bgColor,
         shape = RoundedCornerShape(24.dp)
     ) {
@@ -163,7 +186,12 @@ private fun PillNavItem(
                 imageVector = icon,
                 contentDescription = label,
                 tint = contentColor,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    }
             )
 
             AnimatedVisibility(visible = isSelected) {

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.CompiledPatterns
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
@@ -48,7 +49,7 @@ abstract class UAEBankParser : BankParser() {
                 // Check all groups starting from 1
                 for (i in 1 until found.groups.size) {
                     val groupVal = found.groupValues[i]
-                    val upperVal = groupVal.uppercase()
+                    val upperVal = groupVal.uppercase(Locale.ROOT)
                     if (upperVal.length == 3 && 
                         upperVal.all { it.isLetter() } && 
                         !isMonthAbbreviation(upperVal)) {
@@ -61,7 +62,7 @@ abstract class UAEBankParser : BankParser() {
         // Final fallback
         val simplePattern = Regex("""\b([A-Z]{3})\s+\d""", RegexOption.IGNORE_CASE)
         simplePattern.find(message)?.let { 
-             val code = it.groupValues[1].uppercase()
+             val code = it.groupValues[1].uppercase(Locale.ROOT)
              if (!isMonthAbbreviation(code)) return code
         }
 
@@ -81,7 +82,7 @@ abstract class UAEBankParser : BankParser() {
 
         for (pattern in patterns) {
             pattern.find(message)?.let { match ->
-                val currencyCode = match.groupValues[1].uppercase()
+                val currencyCode = match.groupValues[1].uppercase(Locale.ROOT)
                 // Skip if currency code looks like a month
                 if (isMonthAbbreviation(currencyCode)) {
                     return@let
@@ -112,7 +113,7 @@ abstract class UAEBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Credit card transactions (always expenses)

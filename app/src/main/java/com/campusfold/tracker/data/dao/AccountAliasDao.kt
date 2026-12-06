@@ -13,7 +13,7 @@ interface AccountAliasDao {
     @Query("SELECT * FROM account_aliases WHERE accountId = :accountId")
     suspend fun getAliasesForAccountSync(accountId: Long): List<AccountAliasEntity>
 
-    @Query("SELECT accountId FROM account_aliases WHERE bankKey = :bankKey AND last4 = :last4 LIMIT 1")
+    @Query("SELECT accountId FROM account_aliases WHERE LOWER(bankKey) = LOWER(:bankKey) AND last4 = :last4 LIMIT 1")
     suspend fun findAccountIdByAlias(bankKey: String, last4: String): Long?
 
     @Query("SELECT * FROM account_aliases")

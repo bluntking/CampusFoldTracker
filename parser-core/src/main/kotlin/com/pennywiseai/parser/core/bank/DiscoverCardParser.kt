@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -13,7 +14,7 @@ class DiscoverCardParser : BankParser() {
     override fun getCurrency() = "USD"
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return upperSender == "DISCOVER" ||
                 upperSender.contains("DISCOVERCARD") ||
                 upperSender == "347268" ||  // DLT sender ID
@@ -43,7 +44,7 @@ class DiscoverCardParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Credit card transactions are expenses
@@ -57,7 +58,7 @@ class DiscoverCardParser : BankParser() {
     override fun extractMerchant(message: String, sender: String): String? {
         // Pattern 1: "transaction of $25.00 at WWW.XXX.ORG"
         val atPattern =
-            Regex("""at\s+([^\s]+(?:\s+[^\s]*)*?)(?:\s+on|\s+Text|$)""", RegexOption.IGNORE_CASE)
+            Regex("""at\s+(.+?)(?=\s+(?:on|Text)\b|$)""", RegexOption.IGNORE_CASE)
         atPattern.find(message)?.let { match ->
             val merchant = match.groupValues[1].trim()
             if (merchant.isNotEmpty() && !merchant.matches(Regex("""\w+\s+\d{1,2},\s+\d{4}"""))) {
@@ -88,7 +89,7 @@ class DiscoverCardParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip STOP messages
         if (lowerMessage.contains("text stop to end")) {

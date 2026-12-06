@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -15,7 +16,7 @@ class PasargadBankParser : BaseIranianBankParser() {
     override fun getBankName(): String = "Pasargad Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         val pasargadSenders = setOf(
             "B.PASARGAD",
             "PASARGAD",
@@ -32,7 +33,7 @@ class PasargadBankParser : BaseIranianBankParser() {
         if (super.isTransactionMessage(message)) return true
 
         if (pattern.containsMatchIn(message.trim())) {
-            val lower = message.lowercase()
+            val lower = message.lowercase(Locale.ROOT)
             val nonTransactional = lower.contains("otp") ||
                 lower.contains("رمز یکبار مصرف") ||
                 lower.contains("کد تایید") ||

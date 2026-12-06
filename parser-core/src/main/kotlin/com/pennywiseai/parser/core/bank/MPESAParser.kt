@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -41,7 +42,7 @@ class MPESAParser : BankParser() {
     override fun isMobileWallet(): Boolean = true
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("MPESA") ||
                 normalizedSender.contains("M-PESA") ||
                 normalizedSender == "MPESA" ||
@@ -81,7 +82,7 @@ class MPESAParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // "You have received" = income
         if (lowerMessage.contains("you have received") ||
@@ -236,7 +237,7 @@ class MPESAParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip promotional messages that don't have "Confirmed"
         if (!lowerMessage.contains("confirmed")) {

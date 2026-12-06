@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -26,7 +27,7 @@ class KeralaBankParser : BaseIndianBankParser() {
     override fun getCurrency() = "INR"
 
     override fun canHandle(sender: String): Boolean {
-        return sender.uppercase().contains("KELBNK")
+        return sender.uppercase(Locale.ROOT).contains("KELBNK")
     }
 
     override fun extractAmount(message: String): BigDecimal? {
@@ -49,7 +50,7 @@ class KeralaBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return when {
             lowerMessage.contains("is credited") -> TransactionType.INCOME
             lowerMessage.contains("is debited") -> TransactionType.EXPENSE

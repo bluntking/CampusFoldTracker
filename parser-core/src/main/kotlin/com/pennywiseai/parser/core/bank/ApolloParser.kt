@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -26,7 +27,7 @@ class ApolloParser : BankParser() {
     override fun isMobileWallet() = true
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase().trim()
+        val upperSender = sender.uppercase(Locale.ROOT).trim()
         return upperSender == "APOLLO" ||
                 // DLT-style variants such as "AB-APOLLO-S"
                 upperSender.matches(Regex("""^[A-Z]{2}-APOLLO-[A-Z]$"""))
@@ -52,7 +53,7 @@ class ApolloParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return when {
             lowerMessage.contains("credited with") -> TransactionType.INCOME
             lowerMessage.contains("debited with") -> TransactionType.EXPENSE

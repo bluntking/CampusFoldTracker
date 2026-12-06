@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import java.math.BigDecimal
 
 /**
@@ -15,7 +16,7 @@ class SVCBankParser : BaseIndianBankParser() {
 
     // "SVC" or a DLT header like "VM-SVCBNK-S"; segment match so unrelated headers containing "SVC" don't match.
     override fun canHandle(sender: String): Boolean =
-        sender.uppercase().split(Regex("""[\s_-]+""")).any { it == "SVC" || it.startsWith("SVCB") }
+        sender.uppercase(Locale.ROOT).split(Regex("""[\s_-]+""")).any { it == "SVC" || it.startsWith("SVCB") }
 
     override fun extractAmount(message: String): BigDecimal? =
         Regex("""(?:DEBITED|CREDITED)\s+for\s+Rs\.?\s*([0-9,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)

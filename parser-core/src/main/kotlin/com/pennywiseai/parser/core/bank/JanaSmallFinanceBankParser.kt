@@ -1,5 +1,7 @@
 package com.pennywiseai.parser.core.bank
 
+
+import java.util.Locale
 /**
  * Parser for Jana Small Finance Bank (JANA SFB) SMS messages.
  *
@@ -16,7 +18,7 @@ class JanaSmallFinanceBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Jana Small Finance Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("JANABK") ||
                 normalizedSender.contains("JANASFB")
     }

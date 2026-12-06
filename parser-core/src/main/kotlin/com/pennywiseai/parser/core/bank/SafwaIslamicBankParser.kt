@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 
@@ -18,7 +19,7 @@ class SafwaIslamicBankParser : BankParser() {
     override fun getCurrency() = "JOD"
 
     override fun canHandle(sender: String): Boolean =
-        sender.uppercase().replace(Regex("""[\s\-_]"""), "") == "SAFWABANK"
+        sender.uppercase(Locale.ROOT).replace(Regex("""[\s\-_]"""), "") == "SAFWABANK"
 
     private val pattern = Regex(
         """^(.+?)\s*بمبلغ\s+([\d,]+(?:\.\d+)?)\s+دينار(?:\s+[اأ]ردني)?\s+الرصيد\s+المتوفر\s+(-?[\d,]+(?:\.\d+)?)"""

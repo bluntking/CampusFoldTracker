@@ -8,6 +8,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.campusfold.tracker.data.dao.*
 import com.campusfold.tracker.data.entity.*
+import com.campusfold.tracker.util.KeystoreHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import java.io.File
+import java.io.FileInputStream
+import java.security.SecureRandom
+import java.util.Base64
 
 @Database(
     entities = [
@@ -28,7 +35,7 @@ import com.campusfold.tracker.data.entity.*
         AiCacheEntity::class,
         ScanHistoryEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -225,7 +232,7 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_vendors_categoryId` ON `vendors` (`categoryId`)")
 
                 db.execSQL("""
-                    INSERT INTO `vendors` (`id`, `displayName`, `normalizedKey`, `categoryId`, `editedFields`)
+                    INSERT OR IGNORE INTO `vendors` (`id`, `displayName`, `normalizedKey`, `categoryId`, `editedFields`)
                     SELECT `id`, `friendlyName`, LOWER(TRIM(`rawSmsKeyword`)), `categoryId`, '[]'
                     FROM `vendor_mappings`
                 """.trimIndent())
@@ -492,76 +499,75 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `transactions` ADD COLUMN `previousSharePaise` INTEGER DEFAULT NULL")
 
                 // 2. Migrate existing linked rows from description tags
-                val cursor = db.query("SELECT id, description, rawMerchant, friendlyVendorName, type FROM transactions WHERE description LIKE '%[LINKED_%' OR (type = 'SPLIT_SETTLEMENT' AND friendlyVendorName LIKE 'Reimbursement for %')")
                 val linkedToExpenseRegex = Regex("""\[LINKED_TO_EXPENSE:(\d+)\|OFFSET:(\d+)\|PREV_SHARE:(\d+)\]""")
                 val linkedIncomeRegex = Regex("""\[LINKED_INCOME:(\d+)\|OFFSET:(\d+)\]""")
+                db.query("SELECT id, description, rawMerchant, friendlyVendorName, type FROM transactions WHERE description LIKE '%[LINKED_%' OR (type = 'SPLIT_SETTLEMENT' AND friendlyVendorName LIKE 'Reimbursement for %')").use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(0)
+                        val desc = cursor.getString(1) ?: ""
+                        val rawMerchant = cursor.getString(2) ?: ""
+                        val friendlyVendor = cursor.getString(3) ?: ""
+                        val txType = cursor.getString(4) ?: ""
 
-                while (cursor.moveToNext()) {
-                    val id = cursor.getLong(0)
-                    val desc = cursor.getString(1) ?: ""
-                    val rawMerchant = cursor.getString(2) ?: ""
-                    val friendlyVendor = cursor.getString(3) ?: ""
-                    val txType = cursor.getString(4) ?: ""
+                        var linkedExpenseId: Long? = null
+                        var linkedIncomeId: Long? = null
+                        var offsetPaise: Long? = null
+                        var prevSharePaise: Long? = null
+                        var newDesc = desc
 
-                    var linkedExpenseId: Long? = null
-                    var linkedIncomeId: Long? = null
-                    var offsetPaise: Long? = null
-                    var prevSharePaise: Long? = null
-                    var newDesc = desc
-
-                    val toExpMatch = linkedToExpenseRegex.find(desc)
-                    if (toExpMatch != null) {
-                        linkedExpenseId = toExpMatch.groupValues[1].toLongOrNull()
-                        offsetPaise = toExpMatch.groupValues[2].toLongOrNull()
-                        prevSharePaise = toExpMatch.groupValues[3].toLongOrNull()
-                        newDesc = newDesc.replace(toExpMatch.value, "").trim()
-                    }
-
-                    val incMatch = linkedIncomeRegex.find(desc)
-                    if (incMatch != null) {
-                        linkedIncomeId = incMatch.groupValues[1].toLongOrNull()
-                        if (offsetPaise == null) {
-                            offsetPaise = incMatch.groupValues[2].toLongOrNull()
+                        val toExpMatch = linkedToExpenseRegex.find(desc)
+                        if (toExpMatch != null) {
+                            linkedExpenseId = toExpMatch.groupValues[1].toLongOrNull()
+                            offsetPaise = toExpMatch.groupValues[2].toLongOrNull()
+                            prevSharePaise = toExpMatch.groupValues[3].toLongOrNull()
+                            newDesc = newDesc.replace(toExpMatch.value, "").trim()
                         }
-                        newDesc = newDesc.replace(incMatch.value, "").trim()
-                    }
 
-                    val newFriendlyVendor = if (friendlyVendor.startsWith("Reimbursement for ") && rawMerchant.isNotBlank()) {
-                        rawMerchant
-                    } else {
-                        friendlyVendor
-                    }
-                    val newType = if (txType == "SPLIT_SETTLEMENT" && (toExpMatch != null || friendlyVendor.startsWith("Reimbursement for "))) {
-                        "INCOME"
-                    } else {
-                        txType
-                    }
+                        val incMatch = linkedIncomeRegex.find(desc)
+                        if (incMatch != null) {
+                            linkedIncomeId = incMatch.groupValues[1].toLongOrNull()
+                            if (offsetPaise == null) {
+                                offsetPaise = incMatch.groupValues[2].toLongOrNull()
+                            }
+                            newDesc = newDesc.replace(incMatch.value, "").trim()
+                        }
 
-                    db.execSQL(
-                        """
-                        UPDATE transactions 
-                        SET linkedExpenseId = ?,
-                            linkedIncomeId = ?,
-                            reimbursedOffsetPaise = ?,
-                            previousSharePaise = ?,
-                            description = ?,
-                            friendlyVendorName = ?,
-                            type = ?
-                        WHERE id = ?
-                        """.trimIndent(),
-                        arrayOf<Any?>(
-                            linkedExpenseId,
-                            linkedIncomeId,
-                            offsetPaise,
-                            prevSharePaise,
-                            if (newDesc.isBlank()) null else newDesc,
-                            newFriendlyVendor,
-                            newType,
-                            id
+                        val newFriendlyVendor = if (friendlyVendor.startsWith("Reimbursement for ") && rawMerchant.isNotBlank()) {
+                            rawMerchant
+                        } else {
+                            friendlyVendor
+                        }
+                        val newType = if (txType == "SPLIT_SETTLEMENT" && (toExpMatch != null || friendlyVendor.startsWith("Reimbursement for "))) {
+                            "INCOME"
+                        } else {
+                            txType
+                        }
+
+                        db.execSQL(
+                            """
+                            UPDATE transactions 
+                            SET linkedExpenseId = ?,
+                                linkedIncomeId = ?,
+                                reimbursedOffsetPaise = ?,
+                                previousSharePaise = ?,
+                                description = ?,
+                                friendlyVendorName = ?,
+                                type = ?
+                            WHERE id = ?
+                            """.trimIndent(),
+                            arrayOf<Any?>(
+                                linkedExpenseId,
+                                linkedIncomeId,
+                                offsetPaise,
+                                prevSharePaise,
+                                if (newDesc.isBlank()) null else newDesc,
+                                newFriendlyVendor,
+                                newType,
+                                id
+                            )
                         )
-                    )
+                    }
                 }
-                cursor.close()
 
                 // 3. Clean up any wrongly saved future-debit mandate notices
                 db.execSQL("""
@@ -573,15 +579,126 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 1. Deduplicate categories by name before adding UNIQUE index
+                db.execSQL("""
+                    UPDATE `transactions`
+                    SET `categoryId` = (
+                        SELECT MIN(c2.`id`) FROM `categories` c2
+                        WHERE c2.`name` = (SELECT c1.`name` FROM `categories` c1 WHERE c1.`id` = `transactions`.`categoryId`)
+                    )
+                    WHERE `categoryId` IS NOT NULL
+                """.trimIndent())
+                db.execSQL("""
+                    UPDATE `vendors`
+                    SET `categoryId` = (
+                        SELECT MIN(c2.`id`) FROM `categories` c2
+                        WHERE c2.`name` = (SELECT c1.`name` FROM `categories` c1 WHERE c1.`id` = `vendors`.`categoryId`)
+                    )
+                    WHERE `categoryId` IS NOT NULL
+                """.trimIndent())
+                db.execSQL("""
+                    DELETE FROM `categories`
+                    WHERE `id` NOT IN (SELECT MIN(`id`) FROM `categories` GROUP BY `name`)
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_categories_name` ON `categories` (`name`)")
+
+                // 2. Add surviving account & alias snapshot columns to merge_log
+                db.execSQL("ALTER TABLE `merge_log` ADD COLUMN `survivingAccountSnapshot` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `merge_log` ADD COLUMN `mergedAliasesJson` TEXT DEFAULT NULL")
+
+                // 3. Add explicit direction/sign metadata column to transactions
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `isIncoming` INTEGER DEFAULT NULL")
+            }
+        }
+
+        private const val DB_NAME = "campus_fold_tracker.db"
+        private const val DB_KEY_PREFS = "campus_fold_db_key_prefs"
+        private const val DB_KEY_ENTRY = "db_passphrase_enc"
+
+        private fun getOrCreateDbPassphrase(context: Context): String {
+            val prefs = context.getSharedPreferences(DB_KEY_PREFS, Context.MODE_PRIVATE)
+            val existing = prefs.getString(DB_KEY_ENTRY, null)
+            if (!existing.isNullOrBlank()) {
+                check(!existing.startsWith("PLAIN:")) { "Refusing plaintext database key" }
+                return KeystoreHelper.decrypt(existing)
+                    ?: throw IllegalStateException("Failed to decrypt database passphrase from Android Keystore")
+            }
+
+            val rawBytes = ByteArray(32)
+            SecureRandom().nextBytes(rawBytes)
+            val passphrase = Base64.getUrlEncoder().withoutPadding().encodeToString(rawBytes)
+            val encrypted = KeystoreHelper.encrypt(passphrase)
+            check(!encrypted.startsWith("PLAIN:")) { "Android Keystore unavailable for database key protection" }
+            prefs.edit().putString(DB_KEY_ENTRY, encrypted).commit()
+            return passphrase
+        }
+
+        private fun migratePlaintextDbIfNeeded(context: Context, dbName: String, passphrase: String) {
+            val dbFile = context.getDatabasePath(dbName)
+            if (!dbFile.exists() || dbFile.length() < 16L) return
+
+            val header = ByteArray(16)
+            FileInputStream(dbFile).use { input ->
+                if (input.read(header) < 16) return
+            }
+            val sqliteHeader = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+            if (!header.contentEquals(sqliteHeader)) return
+
+            val tempFile = File(dbFile.parentFile, "$dbName.sqlcipher_tmp")
+            if (tempFile.exists()) tempFile.delete()
+
+            val plainDb = SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                "",
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+                null,
+                null
+            )
+            try {
+                plainDb.rawExecSQL("PRAGMA wal_checkpoint(TRUNCATE)")
+                val escapedPath = tempFile.absolutePath.replace("'", "''")
+                plainDb.rawExecSQL("ATTACH DATABASE '$escapedPath' AS encrypted KEY '$passphrase'")
+                plainDb.rawExecSQL("SELECT sqlcipher_export('encrypted')")
+                plainDb.rawExecSQL("DETACH DATABASE encrypted")
+            } finally {
+                plainDb.close()
+            }
+
+            File(dbFile.parentFile, "$dbName-wal").delete()
+            File(dbFile.parentFile, "$dbName-shm").delete()
+            File(dbFile.parentFile, "$dbName-journal").delete()
+
+            val backupFile = File(dbFile.parentFile, "$dbName.plain_bak")
+            if (backupFile.exists()) backupFile.delete()
+            if (!dbFile.renameTo(backupFile)) {
+                tempFile.delete()
+                throw IllegalStateException("Failed to stage plaintext database for encryption")
+            }
+            if (!tempFile.renameTo(dbFile)) {
+                backupFile.renameTo(dbFile)
+                throw IllegalStateException("Failed to activate encrypted database")
+            }
+            backupFile.delete()
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
+                val appCtx = context.applicationContext
+                System.loadLibrary("sqlcipher")
+                val passphrase = getOrCreateDbPassphrase(appCtx)
+                migratePlaintextDbIfNeeded(appCtx, DB_NAME, passphrase)
+                val factory = SupportOpenHelperFactory(passphrase.toByteArray(Charsets.UTF_8))
+
                 val instance = Room.databaseBuilder(
-                    context.applicationContext,
+                    appCtx,
                     AppDatabase::class.java,
-                    "campus_fold_tracker.db"
+                    DB_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
-                    .fallbackToDestructiveMigrationOnDowngrade()
+                    .openHelperFactory(factory)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .addCallback(DatabaseCallback())
                     .build()
                 INSTANCE = instance

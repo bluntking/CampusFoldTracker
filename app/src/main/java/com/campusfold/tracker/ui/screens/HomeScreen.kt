@@ -114,26 +114,23 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Thin non-interactive "Syncing..." pill when sync runs in background
-                    if (isSyncing) {
+                    // Animated "Syncing" pill when sync runs in background
+                    AnimatedVisibility(visible = isSyncing) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(InputBg)
-                                .border(1.dp, BorderCharcoal, RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(NeonEmerald.copy(alpha = 0.12f))
+                                .border(1.dp, NeonEmerald.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(12.dp),
-                                color = NeonEmerald,
-                                strokeWidth = 1.5.dp
-                            )
+                            LivePulseDot(color = NeonEmerald, size = 7.dp)
                             Text(
                                 text = "Syncing",
                                 fontSize = 11.sp,
-                                color = TextSecondary,
+                                color = NeonEmerald,
+                                fontWeight = FontWeight.SemiBold,
                                 fontFamily = FontFamily.Monospace
                             )
                         }
@@ -151,7 +148,7 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = "AI Coach",
-                            tint = NeonPurple,
+                            tint = NeonCyan,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -228,7 +225,7 @@ fun HomeScreen(
 
                         // Auto-merge with Undo
                         latestAutoMerge?.let { log ->
-                            if (log.id != dismissedAutoMergeId) {
+                            if (log.undoneAt == null && log.id != dismissedAutoMergeId) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -291,49 +288,59 @@ fun HomeScreen(
 
         // ─── 3. Net Balance Card (Part 6) ──────────────────────────────────────────
         item(key = "net_balance_card") {
-            BalanceCard(
-                netOverview = netOverview,
-                isBalanceHidden = isBalanceHidden,
-                onToggleBalanceVisibility = { viewModel.setHideBalances(!isBalanceHidden) },
-                onManageAccounts = onNavigateToAccounts,
-                onSetOpeningBalances = onNavigateToAccounts
-            )
+            StaggeredEntrance(index = 0) {
+                BalanceCard(
+                    netOverview = netOverview,
+                    isBalanceHidden = isBalanceHidden,
+                    onToggleBalanceVisibility = { viewModel.setHideBalances(!isBalanceHidden) },
+                    onManageAccounts = onNavigateToAccounts,
+                    onSetOpeningBalances = onNavigateToAccounts
+                )
+            }
         }
 
         // ─── 4. Total Spends Tile ──────────────────────────────────────────────────
         item(key = "spending_tile") {
-            HomeSpendingTile(
-                transactions = allTransactions,
-                netOverview = netOverview,
-                monthlyBudget = monthlyBudget
-            )
+            StaggeredEntrance(index = 1) {
+                HomeSpendingTile(
+                    transactions = allTransactions,
+                    netOverview = netOverview,
+                    monthlyBudget = monthlyBudget
+                )
+            }
         }
 
         // ─── 5. Recent Transactions Tile ───────────────────────────────────────────
         item(key = "recent_transactions_tile") {
-            HomeRecentTransactionsTile(
-                transactions = allTransactions,
-                categories = categories,
-                onSeeAll = onNavigateToTransactions,
-                onTransactionClick = { tx -> selectedTransactionForSheet = tx }
-            )
+            StaggeredEntrance(index = 2) {
+                HomeRecentTransactionsTile(
+                    transactions = allTransactions,
+                    categories = categories,
+                    onSeeAll = onNavigateToTransactions,
+                    onTransactionClick = { tx -> selectedTransactionForSheet = tx }
+                )
+            }
         }
 
         // ─── 6. My Accounts Tile ───────────────────────────────────────────────────
         item(key = "my_accounts_tile") {
-            HomeAccountsTile(
-                derivedBalances = derivedBalances,
-                isAmountHidden = isBalanceHidden,
-                onManageAccounts = onNavigateToAccounts,
-                onAccountClick = onNavigateToAccountTransactions
-            )
+            StaggeredEntrance(index = 3) {
+                HomeAccountsTile(
+                    derivedBalances = derivedBalances,
+                    isAmountHidden = isBalanceHidden,
+                    onManageAccounts = onNavigateToAccounts,
+                    onAccountClick = onNavigateToAccountTransactions
+                )
+            }
         }
 
         // ─── 7. Activity Heatmap Tile ──────────────────────────────────────────────
         item(key = "activity_heatmap_tile") {
-            HomeActivityHeatmap(
-                transactions = allTransactions
-            )
+            StaggeredEntrance(index = 4) {
+                HomeActivityHeatmap(
+                    transactions = allTransactions
+                )
+            }
         }
     }
 

@@ -37,6 +37,7 @@ import com.campusfold.tracker.ui.components.FoldCard
 import com.campusfold.tracker.ui.components.MonospaceCurrencyText
 import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.theme.*
+import com.campusfold.tracker.util.CurrencyUtils
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -456,7 +457,7 @@ fun SplitsScreen(
                 viewModel.repayFriendDebt(
                     personId = friend.id,
                     accountId = accountId,
-                    amountToPayPaise = (amount * 100).toLong(),
+                    amountToPayPaise = CurrencyUtils.rupeesToPaise(amount),
                     timestamp = date
                 ) { result ->
                     repaymentFeedbackMessage = result.message

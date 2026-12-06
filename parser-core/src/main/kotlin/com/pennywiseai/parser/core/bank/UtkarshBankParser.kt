@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 
 /**
@@ -11,14 +12,14 @@ class UtkarshBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Utkarsh Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("UTKSPR") ||
                 normalizedSender.contains("UTKARSH") ||
                 normalizedSender.contains("UTKSFB")
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Pattern 1: "for UPI - merchant/reference"
         val upiPattern = Regex("""for\s+UPI\s*[-–]\s*([^\s.]+)""", RegexOption.IGNORE_CASE)
@@ -50,8 +51,12 @@ class UtkarshBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType {
-        // Utkarsh SuperCard is a credit card product, all transactions are credit
-        return TransactionType.CREDIT
+        // Utkarsh SuperCard spending is credit card spend, but preserve INCOME for refunds/credits/reversals
+        return if (super.extractTransactionType(message) == TransactionType.INCOME) {
+            TransactionType.INCOME
+        } else {
+            TransactionType.CREDIT
+        }
     }
 
     override fun extractAccountLast4(message: String): String? {

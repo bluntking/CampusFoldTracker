@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -16,7 +17,7 @@ class GreaterBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Greater Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val upper = sender.uppercase()
+        val upper = sender.uppercase(Locale.ROOT)
         return upper.contains("GRTRBN") ||
                 upper.contains("GREATRBN") ||
                 upper.contains("GREATERBNK") ||
@@ -68,7 +69,7 @@ class GreaterBankParser : BaseIndianBankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // UPI transfer to another account
         if (lower.contains("upi ref")) {
@@ -84,13 +85,20 @@ class GreaterBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lower = message.lowercase(Locale.ROOT)
         if (lower.contains("debit transaction") || lower.contains("credit transaction")) return true
         return super.isTransactionMessage(message)
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("debit transaction") || lower.contains("is debited") -> TransactionType.EXPENSE
             lower.contains("credit transaction") || lower.contains("is credited") -> TransactionType.INCOME

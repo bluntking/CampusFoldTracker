@@ -13,8 +13,10 @@ import android.os.Messenger
 import android.os.RemoteException
 import android.util.Log
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +27,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 
 class RemoteAiEngine(
@@ -33,6 +36,7 @@ class RemoteAiEngine(
 
     companion object {
         private const val TAG = "RemoteAiEngine"
+        private const val LOAD_MODEL_TIMEOUT_MS = 60_000L
     }
 
     private val _state = MutableStateFlow<AiState>(AiState.NotLoaded)
@@ -49,7 +53,7 @@ class RemoteAiEngine(
     private var lastRequestedName: String? = null
 
     private val pendingCompletions = ConcurrentHashMap<String, CompletableDeferred<String>>()
-    private var loadModelContinuation: CancellableContinuation<Boolean>? = null
+    private val loadModelContinuation = AtomicReference<CancellableContinuation<Boolean>?>(null)
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -107,21 +111,24 @@ class RemoteAiEngine(
                     when (statusCode) {
                         AiService.STATUS_NOT_LOADED -> {
                             _state.value = AiState.NotLoaded
-                            loadModelContinuation?.resume(false)
-                            loadModelContinuation = null
+                            loadModelContinuation.getAndSet(null)?.let { cont ->
+                                if (cont.isActive) cont.resume(false)
+                            }
                         }
                         AiService.STATUS_LOADING -> {
                             _state.value = AiState.Loading(statusMsg)
                         }
                         AiService.STATUS_READY -> {
                             _state.value = AiState.Ready(modelName, modelPath)
-                            loadModelContinuation?.resume(true)
-                            loadModelContinuation = null
+                            loadModelContinuation.getAndSet(null)?.let { cont ->
+                                if (cont.isActive) cont.resume(true)
+                            }
                         }
                         AiService.STATUS_ERROR -> {
                             _state.value = AiState.Error(statusMsg)
-                            loadModelContinuation?.resume(false)
-                            loadModelContinuation = null
+                            loadModelContinuation.getAndSet(null)?.let { cont ->
+                                if (cont.isActive) cont.resume(false)
+                            }
                         }
                     }
                 }
@@ -149,14 +156,27 @@ class RemoteAiEngine(
 
         bindService()
 
-        suspendCancellableCoroutine { cont ->
-            loadModelContinuation = cont
-            if (serviceMessenger != null) {
-                dispatchLoadModelMessage(modelPath, modelName)
+        try {
+            val success = withTimeout(LOAD_MODEL_TIMEOUT_MS) {
+                suspendCancellableCoroutine { cont ->
+                    loadModelContinuation.getAndSet(cont)?.let { previous ->
+                        if (previous.isActive) previous.resume(false)
+                    }
+                    cont.invokeOnCancellation {
+                        loadModelContinuation.compareAndSet(cont, null)
+                    }
+                    if (serviceMessenger != null) {
+                        dispatchLoadModelMessage(modelPath, modelName)
+                    }
+                }
             }
-        }.let { success ->
             if (success) Result.success(Unit)
             else Result.failure(Exception((_state.value as? AiState.Error)?.message ?: "Failed to load model"))
+        } catch (e: TimeoutCancellationException) {
+            loadModelContinuation.getAndSet(null)
+            val msg = "Timed out waiting for AI service to load model"
+            _state.value = AiState.Error(msg)
+            Result.failure(e)
         }
     }
 
@@ -220,6 +240,9 @@ class RemoteAiEngine(
                 // If cancelled or timed out, instruct service to abort ongoing generation
                 cancelRemoteRequest(reqId)
                 pendingCompletions.remove(reqId)
+                if (e is CancellationException && e !is TimeoutCancellationException) {
+                    throw e
+                }
                 Result.failure(e)
             }
         }
@@ -270,8 +293,9 @@ class RemoteAiEngine(
             deferred.completeExceptionally(Exception(reason))
         }
         pendingCompletions.clear()
-        loadModelContinuation?.resume(false)
-        loadModelContinuation = null
+        loadModelContinuation.getAndSet(null)?.let { cont ->
+            if (cont.isActive) cont.resume(false)
+        }
     }
 
     fun unbind() {

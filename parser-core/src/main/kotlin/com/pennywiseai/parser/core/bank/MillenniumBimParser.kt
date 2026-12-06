@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -38,7 +39,7 @@ class MillenniumBimParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return lower.contains("foi debitada") || lower.contains("recebeu o valor")
     }
 
@@ -59,7 +60,7 @@ class MillenniumBimParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("foi debitada") -> TransactionType.EXPENSE
             lower.contains("recebeu o valor") -> TransactionType.INCOME

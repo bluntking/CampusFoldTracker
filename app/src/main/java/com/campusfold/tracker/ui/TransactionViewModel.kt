@@ -8,8 +8,7 @@ import com.campusfold.tracker.data.TransactionRepository
 import com.campusfold.tracker.data.entity.*
 import com.campusfold.tracker.data.model.*
 import com.campusfold.tracker.data.pref.AppPreferences
-import com.campusfold.tracker.util.GmailImapClient
-import com.campusfold.tracker.util.SmsReader
+import com.campusfold.tracker.service.GmailNotificationListenerService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -17,6 +16,7 @@ import kotlinx.coroutines.launch
 class TransactionViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository: TransactionRepository
+    private val prefs: AppPreferences
 
     // Transactions
     val allTransactions: StateFlow<List<TransactionEntity>>
@@ -61,7 +61,12 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     val gmailSyncStats: StateFlow<com.campusfold.tracker.data.model.GmailSyncStats?>
     val keystoreDecryptionFailed: StateFlow<Boolean>
 
-    // Gmail IMAP Sync State
+    // Gmail Notification Listener State
+    private val _isGmailNotificationEnabled = MutableStateFlow(
+        GmailNotificationListenerService.isEnabled(application)
+    )
+    val isGmailNotificationEnabled = _isGmailNotificationEnabled.asStateFlow()
+
     private val _isGmailSyncing = MutableStateFlow(false)
     val isGmailSyncing = _isGmailSyncing.asStateFlow()
 
@@ -136,7 +141,7 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
 
     init {
         val db = AppDatabase.getDatabase(application)
-        val prefs = AppPreferences(application)
+        prefs = AppPreferences(application)
         repository = TransactionRepository(db, prefs, application)
 
         // Ensure default pre-seeded categories & mappings exist
@@ -342,44 +347,13 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
 
         val workManager = androidx.work.WorkManager.getInstance(application)
         smsWorkFlow = workManager.getWorkInfosForUniqueWorkFlow("sms_inbox_scan")
-        val gmailWorkFlow = workManager.getWorkInfosForUniqueWorkFlow(com.campusfold.tracker.worker.GmailScanWorker.WORK_NAME)
-
-        viewModelScope.launch {
-            gmailWorkFlow.collect { workInfos ->
-                val info = workInfos.firstOrNull()
-                if (info != null) {
-                    val isRunning = info.state == androidx.work.WorkInfo.State.RUNNING || info.state == androidx.work.WorkInfo.State.ENQUEUED
-                    _isGmailSyncing.value = isRunning
-                    if (isRunning) {
-                        val status = info.progress.getString(com.campusfold.tracker.worker.GmailScanWorker.PROGRESS_STATUS)
-                        if (!status.isNullOrBlank()) {
-                            _gmailSyncProgress.value = status
-                        }
-                    } else if (info.state == androidx.work.WorkInfo.State.SUCCEEDED) {
-                        val read = info.outputData.getInt(com.campusfold.tracker.worker.GmailScanWorker.PROGRESS_READ, 0)
-                        val added = info.outputData.getInt(com.campusfold.tracker.worker.GmailScanWorker.PROGRESS_ADDED, 0)
-                        val msg = "✓ Synced $added new txns ($read emails read)"
-                        _gmailSyncProgress.value = msg
-                        _statusMessage.value = msg
-                    } else if (info.state == androidx.work.WorkInfo.State.FAILED) {
-                        val error = info.outputData.getString("error") ?: "Sync failed"
-                        val msg = "Gmail Sync: $error"
-                        _gmailSyncProgress.value = msg
-                        _statusMessage.value = msg
-                    }
-                }
-            }
-        }
 
         isSyncing = combine(
             smsWorkFlow,
-            gmailWorkFlow,
-            _isScanning,
-            _isGmailSyncing
-        ) { smsInfos, gmailInfos, scanning, gmailSyncing ->
+            _isScanning
+        ) { smsInfos, scanning ->
             val smsRunning = smsInfos.any { it.state == androidx.work.WorkInfo.State.RUNNING || it.state == androidx.work.WorkInfo.State.ENQUEUED }
-            val gmailRunning = gmailInfos.any { it.state == androidx.work.WorkInfo.State.RUNNING || it.state == androidx.work.WorkInfo.State.ENQUEUED }
-            smsRunning || gmailRunning || scanning || gmailSyncing
+            smsRunning || scanning
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
@@ -525,10 +499,8 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             list.filter { it.type == TransactionType.INCOME && (it.friendlyVendorName.contains("Sender hidden") || it.rawMerchant == "Axis Gmail Credit") }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-        // Auto-sync Axis Bank Gmail IMAP on launch (Option 1) in background coroutine once all state flows are ready
-        viewModelScope.launch {
-            checkAndAutoSyncGmail()
-        }
+        // Refresh Gmail Notification Listener permission status on startup
+        refreshGmailNotificationStatus()
     }
 
     fun setFilter(filter: String) {
@@ -644,7 +616,7 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             result.onSuccess { stats ->
                 _statusMessage.value = "Backup saved! (${stats.transactionCount} txns, ${stats.splitCount} splits, ${stats.accountCount} accounts)"
             }.onFailure { e ->
-                _statusMessage.value = "Export failed: ${e.localizedMessage}"
+                reportError("Export failed. Please try again.", e)
             }
         }
     }
@@ -656,7 +628,7 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             result.onSuccess { stats ->
                 _statusMessage.value = "Backup restored! (${stats.transactionCount} txns, ${stats.splitCount} splits, ${stats.accountCount} accounts)"
             }.onFailure { e ->
-                _statusMessage.value = "Import failed: ${e.localizedMessage}"
+                reportError("Import failed. Please check the backup file.", e)
             }
         }
     }
@@ -700,18 +672,13 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     ) {
         viewModelScope.launch {
             val existing = allTransactions.value.find { it.id == id }
+                ?: repository.getTransactionWithSplits(id).firstOrNull()?.transaction
+            if (existing == null) {
+                _statusMessage.value = "Transaction not found."
+                return@launch
+            }
             val amountPaiseVal = com.campusfold.tracker.util.CurrencyUtils.rupeesToPaise(amount)
-            val updated = (existing ?: TransactionEntity(
-                id = id,
-                amountPaise = amountPaiseVal,
-                myActualSharePaise = amountPaiseVal,
-                type = type,
-                paymentMode = paymentMode,
-                rawMerchant = vendorName,
-                friendlyVendorName = vendorName,
-                categoryId = categoryId,
-                timestamp = System.currentTimeMillis()
-            )).copy(
+            val updated = existing.copy(
                 amountPaise = amountPaiseVal,
                 friendlyVendorName = vendorName,
                 categoryId = categoryId,
@@ -1062,90 +1029,14 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         scanInbox(90)
     }
 
-    // ─── Direct Axis Bank Gmail IMAP Sync ─────────────────────────────────────
+    // ─── Gmail Notification Listener ──────────────────────────────────────────
 
-    fun syncAxisFromGmail(
-        emailAddress: String,
-        appPassword: String,
-        startDateMillis: Long?,
-        saveCredentials: Boolean = true,
-        onComplete: ((GmailSyncStats?, String?) -> Unit)? = null
-    ) {
-        if (_isGmailSyncing.value) return
-        _isGmailSyncing.value = true
-        _gmailSyncProgress.value = "Connecting to Gmail IMAP securely..."
-
-        viewModelScope.launch {
-            try {
-                if (saveCredentials) {
-                    val prefs = AppPreferences(getApplication())
-                    prefs.saveGmailCredentials(emailAddress, appPassword)
-                }
-                repository.enqueueGmailSyncWorker(
-                    context = getApplication(),
-                    startDateMillis = startDateMillis,
-                    source = "MANUAL",
-                    policy = androidx.work.ExistingWorkPolicy.REPLACE
-                )
-            } catch (e: Exception) {
-                val errorMsg = e.localizedMessage ?: "Failed connecting to Gmail"
-                _statusMessage.value = "Gmail Sync Error: $errorMsg"
-                _gmailSyncProgress.value = errorMsg
-                _isGmailSyncing.value = false
-                onComplete?.invoke(null, errorMsg)
-            }
-        }
+    fun refreshGmailNotificationStatus() {
+        _isGmailNotificationEnabled.value = GmailNotificationListenerService.isEnabled(getApplication())
     }
 
-    fun saveGmailCredentials(email: String, appPassword: String) {
-        viewModelScope.launch {
-            val prefs = AppPreferences(getApplication())
-            prefs.saveGmailCredentials(email, appPassword)
-            _statusMessage.value = "Saved Gmail credentials."
-        }
-    }
-
-    fun clearGmailCredentials() {
-        viewModelScope.launch {
-            val prefs = AppPreferences(getApplication())
-            prefs.clearGmailCredentials()
-            _statusMessage.value = "Cleared saved Gmail credentials."
-        }
-    }
-
-    /**
-     * Silent auto-sync on app open / foreground.
-     * Triggers a Gmail sync via WorkManager if last sync was > 60 seconds ago.
-     */
-    fun checkAndAutoSyncGmail() {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val prefs = AppPreferences(getApplication())
-                val syncOnOpen = prefs.syncGmailOnOpen.first()
-                if (!syncOnOpen) return@launch
-
-                val (email, password) = prefs.getGmailCredentialsSync()
-                if (email.isNullOrBlank() || password.isNullOrBlank()) return@launch
-
-                val lastSync = prefs.gmailLastSyncTimestamp.first()
-                val debounceMillis = 60L * 1000L // 60s debounce
-                if (lastSync > 0L && (System.currentTimeMillis() - lastSync) <= debounceMillis) {
-                    return@launch
-                }
-
-                repository.enqueueGmailSyncWorker(
-                    context = getApplication(),
-                    source = "AUTO_OPEN",
-                    policy = androidx.work.ExistingWorkPolicy.KEEP
-                )
-            } catch (e: Exception) {
-                android.util.Log.e("TransactionViewModel", "Silent Gmail auto-sync check error", e)
-            }
-        }
-    }
-
-    fun syncGmailOnAppOpen() {
-        checkAndAutoSyncGmail()
+    fun openGmailNotificationSettings(context: android.content.Context) {
+        GmailNotificationListenerService.openSettings(context)
     }
 
     /**
@@ -1296,11 +1187,10 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     fun setAutoAcceptAiResults(enabled: Boolean) {
         viewModelScope.launch {
             try {
-                val prefs = AppPreferences(getApplication())
                 prefs.setAutoAcceptAiResults(enabled)
                 _statusMessage.value = if (enabled) "Auto-accept AI predictions enabled" else "Auto-accept AI predictions disabled"
             } catch (e: Exception) {
-                _statusMessage.value = "Error updating setting: ${e.message}"
+                reportError("Error updating AI setting.", e)
             }
         }
     }
@@ -1759,13 +1649,17 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     fun setAiTaskEnabled(task: String, enabled: Boolean) {
         viewModelScope.launch {
             try {
-                val prefs = AppPreferences(getApplication())
                 prefs.setAiTaskEnabled(task, enabled)
                 _statusMessage.value = "AI setting updated for $task."
             } catch (e: Exception) {
-                _statusMessage.value = "Error: ${e.message}"
+                reportError("Error updating AI task setting.", e)
             }
         }
+    }
+
+    private fun reportError(userMessage: String, e: Throwable) {
+        android.util.Log.w("TransactionViewModel", userMessage, e)
+        _statusMessage.value = userMessage
     }
 
     fun clearStatusMessage() {
@@ -1775,28 +1669,24 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     // ─── Sync & Preference Toggles (Part 7 & 8) ────────────────────────────────
     fun setSyncGmailOnOpen(enabled: Boolean) {
         viewModelScope.launch {
-            val prefs = AppPreferences(getApplication())
             prefs.setSyncGmailOnOpen(enabled)
         }
     }
 
     fun setAutoUseBankBalances(enabled: Boolean) {
         viewModelScope.launch {
-            val prefs = AppPreferences(getApplication())
             prefs.setAutoUseBankBalances(enabled)
         }
     }
 
     fun setScanAllSenders(enabled: Boolean) {
         viewModelScope.launch {
-            val prefs = AppPreferences(getApplication())
             prefs.setScanAllSenders(enabled)
         }
     }
 
     fun addCustomBankSender(sender: String) {
         viewModelScope.launch {
-            val prefs = AppPreferences(getApplication())
             if (sender.isNotBlank()) {
                 prefs.addCustomBankSender(sender)
             }
@@ -1805,13 +1695,8 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
 
     fun removeCustomBankSender(sender: String) {
         viewModelScope.launch {
-            val prefs = AppPreferences(getApplication())
             prefs.removeCustomBankSender(sender)
         }
-    }
-
-    suspend fun testGmailConnection(email: String, appPass: String): Result<String> {
-        return GmailImapClient.testConnection(email, appPass)
     }
 
     // ─── Anchors & Derived Balances (Part 6) ──────────────────────────────────
@@ -1819,10 +1704,11 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         accountId: Long,
         balancePaise: Long,
         owedPaise: Long,
-        asOf: Long = System.currentTimeMillis()
+        asOf: Long = System.currentTimeMillis(),
+        source: BalanceSource = BalanceSource.MANUAL
     ) {
         viewModelScope.launch {
-            repository.updateAccountAnchor(accountId, balancePaise, owedPaise, asOf, BalanceSource.MANUAL)
+            repository.updateAccountAnchor(accountId, balancePaise, owedPaise, asOf, source)
         }
     }
 

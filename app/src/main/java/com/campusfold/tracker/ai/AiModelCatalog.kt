@@ -58,8 +58,8 @@ object AiModelCatalog {
         fileName = "Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
         downloadUrl = "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
         hfWebUrl = "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct",
-        expectedSizeBytes = 547_000_000L,
-        pinnedSha256 = "",
+        expectedSizeBytes = 546_660_344L,
+        pinnedSha256 = "e608953f169aeb1bd7b9155fec2559825e08453fc209b84eda3a781ed0452fd2",
         isGated = false,
         hasLitertlmOnMain = false, // No .litertlm on main branch
         minTotalRamBytes = 3L * 1024L * 1024L * 1024L,
@@ -84,7 +84,7 @@ object AiModelCatalog {
         downloadUrl = "https://huggingface.co/litert-community/Gemma3-1B-IT",
         hfWebUrl = "https://huggingface.co/litert-community/Gemma3-1B-IT",
         expectedSizeBytes = 584_417_280L,
-        pinnedSha256 = "", // Gated on HF, verified upon manual import
+        pinnedSha256 = "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be",
         isGated = true,
         hasLitertlmOnMain = true,
         minTotalRamBytes = 4L * 1024L * 1024L * 1024L, // 4 GB

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -22,7 +23,7 @@ class PriorbankParser : BankParser() {
     override fun getCurrency() = "BYN"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("PRIORBANK") ||
                 normalizedSender == "PRIORBANK"
     }
@@ -46,7 +47,7 @@ class PriorbankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // "Oplata" means payment/expense in Belarusian/Russian
         if (lowerMessage.contains("oplata")) {
@@ -129,7 +130,14 @@ class PriorbankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP messages
         if (lowerMessage.contains("otp") ||

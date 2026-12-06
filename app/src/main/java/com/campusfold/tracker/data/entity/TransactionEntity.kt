@@ -65,7 +65,8 @@ data class TransactionEntity(
     val linkedExpenseId: Long? = null,
     val linkedIncomeId: Long? = null,
     val reimbursedOffsetPaise: Long? = null,
-    val previousSharePaise: Long? = null
+    val previousSharePaise: Long? = null,
+    val isIncoming: Boolean? = null
 ) {
     // Backward-compatibility accessors
     val amount: Double get() = amountPaise / 100.0

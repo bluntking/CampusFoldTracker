@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -38,7 +39,7 @@ class ArabBankParser : BankParser() {
     override fun getCurrency() = "EGP"
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase()
+        val normalized = sender.uppercase(Locale.ROOT)
         if (normalized.contains("ARABBANK")) return true
         // DLT-style "AB-ARABBK-S": strip spaces/dashes/underscores then match.
         val stripped = normalized.replace(Regex("""[\s\-_]"""), "")
@@ -58,7 +59,7 @@ class ArabBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // Reject OTP / verification / failed-transaction noise.
         // The failure check uses specific status phrases rather than a bare
@@ -99,7 +100,7 @@ class ArabBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // Arabic credit to the card.
         if (message.contains("تم قيد")) {
@@ -157,7 +158,7 @@ class ArabBankParser : BankParser() {
             RegexOption.IGNORE_CASE
         )
         cardPattern.find(message)?.let { match ->
-            return match.groupValues[1].uppercase()
+            return match.groupValues[1].uppercase(Locale.ROOT)
         }
 
         // Jordan transfer: leading "<CCY><amount>".
@@ -166,7 +167,7 @@ class ArabBankParser : BankParser() {
             RegexOption.IGNORE_CASE
         )
         transferPattern.find(message.trim())?.let { match ->
-            return match.groupValues[1].uppercase()
+            return match.groupValues[1].uppercase(Locale.ROOT)
         }
 
         // Arabic amount is always in Egyptian pounds ("جنيه").
@@ -190,7 +191,7 @@ class ArabBankParser : BankParser() {
             }
         }
 
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // Jordan transfer DEBIT: name after "to " up to " as " / " Balance" / end.
         if (lower.contains("has been debited")) {
@@ -241,7 +242,7 @@ class ArabBankParser : BankParser() {
             return match.groupValues[1]
         }
 
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // Jordan transfer DEBIT: "debited from <acct>" e.g. "from 0156*500".
         if (lower.contains("has been debited")) {
@@ -301,7 +302,7 @@ class ArabBankParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // Account transfers are NOT card transactions.
         if (lower.contains("has been debited") ||

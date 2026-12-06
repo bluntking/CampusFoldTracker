@@ -1,5 +1,7 @@
 package com.pennywiseai.parser.core.bank
 
+
+import java.util.Locale
 /**
  * Banco Promerica (El Salvador) — sender "Promerica", Spanish, USD.
  *
@@ -10,7 +12,7 @@ class BancoPromericaParser : BaseElSalvadorBankParser() {
 
     override fun getBankName() = "Banco Promerica"
 
-    override fun canHandle(sender: String) = sender.uppercase().contains("PROMERICA")
+    override fun canHandle(sender: String) = sender.uppercase(Locale.ROOT).contains("PROMERICA")
 
     override val accountPatterns = listOf(
         // "tu TTA *1234:" — the card, the only number these messages carry.

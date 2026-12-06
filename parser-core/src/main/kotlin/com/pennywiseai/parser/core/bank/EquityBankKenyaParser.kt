@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -23,7 +24,7 @@ class EquityBankKenyaParser : BankParser() {
 
     // Alphanumeric sender: "Equity Bank", "EQUITYBANK", "EQUITY_BANK". Equitas (India) uses EQUITA/EQUITS.
     override fun canHandle(sender: String): Boolean =
-        sender.uppercase().replace(Regex("""[\s_-]"""), "").contains("EQUITY")
+        sender.uppercase(Locale.ROOT).replace(Regex("""[\s_-]"""), "").contains("EQUITY")
 
     override fun extractAmount(message: String): BigDecimal? {
         val match = Regex("""(?:Kshs?|KES)\.?\s*([0-9,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE).find(message)
@@ -33,7 +34,7 @@ class EquityBankKenyaParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             Regex("""you\s+have\s+received""").containsMatchIn(lower) -> TransactionType.INCOME
             Regex("""has\s+been\s+credited\s+to""").containsMatchIn(lower) -> TransactionType.EXPENSE

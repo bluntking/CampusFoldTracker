@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -38,11 +39,11 @@ class SparkasseRheinMaasParser : BankParser() {
     override fun getCurrency() = "EUR"
 
     override fun canHandle(sender: String): Boolean {
-        return sender.uppercase().contains("SPARKASSE")
+        return sender.uppercase(Locale.ROOT).contains("SPARKASSE")
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // Skip OTP / verification codes if they ever appear.
         if (lower.contains("otp") ||
@@ -71,7 +72,7 @@ class SparkasseRheinMaasParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         if (lower.contains("gehaltswecker")) {
             return TransactionType.INCOME
         }
@@ -117,8 +118,8 @@ class SparkasseRheinMaasParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        return message.lowercase().contains("kartenwecker") ||
-                message.lowercase().contains("kartenumsatz")
+        return message.lowercase(Locale.ROOT).contains("kartenwecker") ||
+                message.lowercase(Locale.ROOT).contains("kartenumsatz")
     }
 
     /**
@@ -128,7 +129,7 @@ class SparkasseRheinMaasParser : BankParser() {
         for (rawLine in message.lines()) {
             val line = rawLine.trim()
             if (line.isEmpty()) continue
-            if (line.lowercase().startsWith("neuer saldo")) continue
+            if (line.lowercase(Locale.ROOT).startsWith("neuer saldo")) continue
             if (TRANSACTION_AMOUNT_REGEX.containsMatchIn(line)) {
                 return line
             }

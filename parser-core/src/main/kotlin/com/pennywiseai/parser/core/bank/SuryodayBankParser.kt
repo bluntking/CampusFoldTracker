@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -17,7 +18,7 @@ class SuryodayBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Suryoday Small Finance Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val upper = sender.uppercase()
+        val upper = sender.uppercase(Locale.ROOT)
         return upper.contains("SSFBNK") || upper.contains("SURYODAY")
     }
 

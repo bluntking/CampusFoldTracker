@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -10,7 +11,7 @@ class CitizensBankParser : BankParser() {
     override fun getCurrency() = "NPR"
 
     override fun canHandle(sender: String): Boolean {
-        val s = sender.uppercase()
+        val s = sender.uppercase(Locale.ROOT)
         return s == "CTZN_ALERT"
     }
 
@@ -23,7 +24,7 @@ class CitizensBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         if (lower.contains("is debited")) return TransactionType.EXPENSE
         if (lower.contains("is credited")) return TransactionType.INCOME
         return null
@@ -42,7 +43,7 @@ class CitizensBankParser : BankParser() {
         val remarksPattern = Regex("""Remarks:\s*(.+?)(?:\s+Av\s+Bal\s*:|$)""", RegexOption.IGNORE_CASE)
         remarksPattern.find(message)?.let { match ->
             val raw = match.groupValues[1].trim()
-            val upper = raw.uppercase()
+            val upper = raw.uppercase(Locale.ROOT)
             if (upper.startsWith("ATM")) return "ATM Withdrawal"
             if (upper.contains("VISA")) return "VISA Transaction"
             val merchant = cleanMerchantName(

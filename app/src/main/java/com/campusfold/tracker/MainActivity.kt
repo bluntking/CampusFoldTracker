@@ -39,8 +39,6 @@ class MainActivity : ComponentActivity() {
         hasSmsPermissionState.value = smsGranted
     }
 
-    private var lastGmailSyncTime: Long = 0L
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -99,7 +97,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         updatePermissionStatus()
-        viewModel.syncGmailOnAppOpen()
+        viewModel.refreshGmailNotificationStatus()
     }
 
     private fun updatePermissionStatus() {

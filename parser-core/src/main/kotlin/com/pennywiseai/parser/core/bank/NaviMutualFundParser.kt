@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -31,11 +32,11 @@ class NaviMutualFundParser : BankParser() {
         // Match DLT-style senders like "AD-NAVAMC-S", "VK-NAVAMC-T".
         // Keyed on "NAVAMC" specifically so we don't false-positive on
         // generic "NAVI" senders that may belong to Navi's banking arm.
-        return sender.uppercase().contains("NAVAMC")
+        return sender.uppercase(Locale.ROOT).contains("NAVAMC")
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         // Gate strictly on unit-allotment + SIP purchase phrasing so we ignore
         // NAV updates, account statements, marketing, etc.
         return lower.contains("unit allotment") && lower.contains("sip purchase")

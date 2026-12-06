@@ -3,6 +3,7 @@ package com.campusfold.tracker.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.PowerManager
 import android.provider.Telephony
 import android.util.Log
@@ -20,6 +21,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -30,6 +33,8 @@ class SmsReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "SmsReceiver"
+        private val ingestScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val ingestMutex = Mutex()
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -53,63 +58,89 @@ class SmsReceiver : BroadcastReceiver() {
         val fullBody = bodyBuilder.toString()
         if (fullBody.isBlank()) return
 
-        Log.d(TAG, "Incoming SMS received from sender: $sender (length: ${fullBody.length})")
+        val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebuggable) {
+            Log.d(TAG, "Incoming SMS received (length: ${fullBody.length})")
+        }
 
         val pendingResult = goAsync()
         val appContext = context.applicationContext
         val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val wakeLock = powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CampusFold:SmsReceiverWakeLock")
         try {
-            wakeLock?.acquire(15_000L)
+            wakeLock?.acquire(10_000L)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to acquire WakeLock", e)
         }
 
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        ingestScope.launch {
+            var completed = false
             try {
-                withTimeout(10_000L) {
-                    val db = AppDatabase.getDatabase(appContext)
-                    val prefs = AppPreferences(appContext)
-                    val repository = TransactionRepository(db, prefs, appContext)
-                    val aiService = com.campusfold.tracker.ai.AiFallbackService(db.aiCacheDao(), prefs)
-                    val resolver = DefaultEntityResolver(
-                        accountDao = db.accountDao(),
-                        accountAliasDao = db.accountAliasDao(),
-                        vendorDao = db.vendorDao(),
-                        categoryDao = db.categoryDao(),
-                        ruleDao = db.ruleDao(),
-                        reviewItemDao = db.reviewItemDao(),
-                        aiFallbackService = aiService,
-                        appPreferences = prefs
-                    )
-                    val ingestor = MessageIngestor(db, resolver, repository, appContext, prefs, aiService)
+                withTimeout(8_500L) {
+                    ingestMutex.withLock {
+                        val db = AppDatabase.getDatabase(appContext)
+                        val prefs = AppPreferences(appContext)
+                        val repository = TransactionRepository(db, prefs, appContext)
+                        // Fast deterministic ingest inside broadcast window; unparsed messages are deferred to SmsScanWorker
+                        val resolver = DefaultEntityResolver(
+                            accountDao = db.accountDao(),
+                            accountAliasDao = db.accountAliasDao(),
+                            vendorDao = db.vendorDao(),
+                            categoryDao = db.categoryDao(),
+                            ruleDao = db.ruleDao(),
+                            reviewItemDao = db.reviewItemDao(),
+                            aiFallbackService = null,
+                            appPreferences = prefs
+                        )
+                        val ingestor = MessageIngestor(db, resolver, repository, appContext, prefs, null)
 
-                    val rawMessage = RawMessage(
-                        source = MessageSource.SMS,
-                        sender = sender,
-                        body = fullBody,
-                        timestamp = timestamp
-                    )
+                        val rawMessage = RawMessage(
+                            source = MessageSource.SMS,
+                            sender = sender,
+                            body = fullBody,
+                            timestamp = timestamp
+                        )
 
-                    val result = ingestor.ingest(rawMessage)
-                    Log.d(TAG, "SmsReceiver ingest result: $result")
-
-                    when (result) {
-                        is IngestResult.Imported, is IngestResult.Enriched -> {
-                            val txId = if (result is IngestResult.Imported) result.transactionId else (result as IngestResult.Enriched).transactionId
-                            val tx = db.transactionDao().getTransactionByIdSync(txId)
-                            if (tx != null && tx.type != TransactionType.INCOME) {
-                                val categoryName = tx.categoryId?.let { catId ->
-                                    try { db.categoryDao().getCategoryById(catId)?.name } catch (_: Exception) { null }
-                                } ?: "Uncategorized"
-                                NotificationHelper.showTransactionNotification(appContext, tx, categoryName)
-                            }
+                        val result = ingestor.ingest(rawMessage)
+                        if (isDebuggable) {
+                            Log.d(TAG, "SmsReceiver ingest result: ${result::class.simpleName}")
                         }
-                        else -> {}
+
+                        when (result) {
+                            is IngestResult.Imported, is IngestResult.Enriched -> {
+                                val txId = if (result is IngestResult.Imported) result.transactionId else (result as IngestResult.Enriched).transactionId
+                                val tx = db.transactionDao().getTransactionByIdSync(txId)
+                                if (tx != null && tx.type != TransactionType.INCOME) {
+                                    val categoryName = tx.categoryId?.let { catId ->
+                                        try { db.categoryDao().getCategoryById(catId)?.name } catch (_: Exception) { null }
+                                    } ?: "Uncategorized"
+                                    NotificationHelper.showTransactionNotification(appContext, tx, categoryName)
+                                }
+                            }
+                            is IngestResult.Unparsed -> {
+                                // Hand off unparsed SMS to WorkManager for background/AI processing without hitting goAsync() timeout
+                                com.campusfold.tracker.util.InboxSmsScanner.enqueueSmsScanWorker(
+                                    context = appContext,
+                                    startDateMillis = (timestamp - 60_000L).coerceAtLeast(0L),
+                                    endDateMillis = timestamp + 60_000L
+                                )
+                            }
+                            else -> {}
+                        }
+                        completed = true
                     }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error handling incoming SMS", e)
+                if (!completed) {
+                    runCatching {
+                        com.campusfold.tracker.util.InboxSmsScanner.enqueueSmsScanWorker(
+                            context = appContext,
+                            startDateMillis = (timestamp - 60_000L).coerceAtLeast(0L),
+                            endDateMillis = timestamp + 60_000L
+                        )
+                    }
+                }
             } finally {
                 try {
                     if (wakeLock?.isHeld == true) {

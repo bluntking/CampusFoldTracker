@@ -102,63 +102,67 @@ object InboxSmsScanner {
             startDateMillis.toString(),
             endDateMillis.toString()
         )
+        val sortOrder = "${Telephony.Sms.DATE} ASC, ${Telephony.Sms._ID} ASC"
 
-        var offset = 0
         try {
-            while (totalRead < maxMessages) {
-                val sortOrder = "${Telephony.Sms.DATE} ASC LIMIT $pageSize OFFSET $offset"
+            val cursor = context.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                SMS_PROJECTION,
+                selection,
+                selectionArgs,
+                sortOrder
+            )
+
+            cursor?.use { c ->
+                val idIdx = c.getColumnIndex(Telephony.Sms._ID)
+                val addressIdx = c.getColumnIndex(Telephony.Sms.ADDRESS)
+                val dateIdx = c.getColumnIndex(Telephony.Sms.DATE)
+                val bodyIdx = c.getColumnIndex(Telephony.Sms.BODY)
                 val rawBatch = mutableListOf<RawMessage>()
 
-                val cursor = context.contentResolver.query(
-                    Telephony.Sms.CONTENT_URI,
-                    SMS_PROJECTION,
-                    selection,
-                    selectionArgs,
-                    sortOrder
-                )
+                while (c.moveToNext() && totalRead < maxMessages) {
+                    val id = if (idIdx != -1) c.getLong(idIdx) else -1L
+                    val address = if (addressIdx != -1) c.getString(addressIdx) ?: "" else ""
+                    val date = if (dateIdx != -1) c.getLong(dateIdx) else System.currentTimeMillis()
+                    val body = if (bodyIdx != -1) c.getString(bodyIdx) ?: "" else ""
 
-                cursor?.use { c ->
-                    val addressIdx = c.getColumnIndex(Telephony.Sms.ADDRESS)
-                    val dateIdx = c.getColumnIndex(Telephony.Sms.DATE)
-                    val bodyIdx = c.getColumnIndex(Telephony.Sms.BODY)
-
-                    while (c.moveToNext() && totalRead + rawBatch.size < maxMessages) {
-                        val address = if (addressIdx != -1) c.getString(addressIdx) ?: "" else ""
-                        val date = if (dateIdx != -1) c.getLong(dateIdx) else System.currentTimeMillis()
-                        val body = if (bodyIdx != -1) c.getString(bodyIdx) ?: "" else ""
-
-                        if (body.isNotBlank()) {
-                            rawBatch.add(
-                                RawMessage(
-                                    source = MessageSource.SMS,
-                                    sender = address,
-                                    body = body,
-                                    timestamp = date
-                                )
+                    if (body.isNotBlank()) {
+                        rawBatch.add(
+                            RawMessage(
+                                source = MessageSource.SMS,
+                                sender = address,
+                                body = body,
+                                timestamp = date,
+                                sourceId = if (id >= 0L) id.toString() else null
                             )
+                        )
+                        totalRead++
+                    }
+
+                    if (rawBatch.size >= pageSize) {
+                        val batchResults = ingestor.ingestBatch(rawBatch)
+                        for (res in batchResults) {
+                            when (res) {
+                                is IngestResult.Imported -> importedCount++
+                                is IngestResult.Enriched,
+                                is IngestResult.SkippedAlreadyProcessed -> skippedDuplicates++
+                                else -> {}
+                            }
+                        }
+                        rawBatch.clear()
+                    }
+                }
+
+                if (rawBatch.isNotEmpty()) {
+                    val batchResults = ingestor.ingestBatch(rawBatch)
+                    for (res in batchResults) {
+                        when (res) {
+                            is IngestResult.Imported -> importedCount++
+                            is IngestResult.Enriched,
+                            is IngestResult.SkippedAlreadyProcessed -> skippedDuplicates++
+                            else -> {}
                         }
                     }
-                }
-
-                if (rawBatch.isEmpty()) {
-                    break
-                }
-
-                totalRead += rawBatch.size
-                offset += rawBatch.size
-
-                val batchResults = ingestor.ingestBatch(rawBatch)
-                for (res in batchResults) {
-                    when (res) {
-                        is IngestResult.Imported -> importedCount++
-                        is IngestResult.Enriched,
-                        is IngestResult.SkippedAlreadyProcessed -> skippedDuplicates++
-                        else -> {}
-                    }
-                }
-
-                if (rawBatch.size < pageSize) {
-                    break
                 }
             }
         } catch (e: Exception) {

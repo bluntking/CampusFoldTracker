@@ -72,13 +72,13 @@
 - **Sync & Data Engine:** Keyset cursor pagination for SMS avoids Android SQLite limit rejection; Gmail sync on open with 60s debounce, 100-msg batch ingestion with post-commit UID checkpointing, FetchProfile prefetching, RBI domain filtering (`.bank.in`, `.fin.in`), and editable custom bank senders.
 - **Guarded Danger Zone:** Clear separation between "Clear Transactions Only" (reverts accounts to opening anchors, preserves metadata) and "Reset Everything" (factory defaults), both requiring typed "DELETE" confirmation.
 
-### 9. 📊 Budgets & Intelligent Insights
+### 11. 📊 Budgets & Intelligent Insights
 - **Monthly Targets:** Set overall and per-category monthly spending limits with color-coded progress indicators.
 - **Burn Rate Warnings:** Flags categories where spending pace outpaces elapsed days in the billing cycle.
 - **High-Frequency Leaks:** Highlights recurring micro-transactions across the week.
 - **Week-over-Week Spikes:** Alerts when spending in a category jumps significantly compared to the prior week.
 
-### 10. 💾 Local Backup & Restore
+### 12. 💾 Local Backup & Restore
 - **Streaming JSON Export & Import:** Export all transactions, accounts, categories, rules, and friends to an open JSON file via Android Storage Access Framework (SAF).
 - **Memory-Efficient Streaming:** Streams data via buffered chunk writing to prevent memory spikes on large databases.
 
@@ -94,6 +94,7 @@
 During the onboarding flow, CampusFold requests the following permissions:
 - **`READ_SMS` & `RECEIVE_SMS`:** Required to import past financial messages and capture new transaction SMS alerts in real time.
 - **`POST_NOTIFICATIONS`:** (Android 13+) Used to deliver optional budget limit warnings and transaction confirmations.
+- **`BIND_NOTIFICATION_LISTENER_SERVICE` (Optional):** Used by `GmailNotificationListenerService` for real-time local capture of incoming bank email notifications alongside IMAP sync.
 - **`INTERNET`:** Used exclusively for secure Gmail IMAP synchronization over SSL and optional AI model downloads.
 - **`WAKE_LOCK`:** Ensures the background SMS receiver safely finishes database ingestion without being killed by device sleep modes.
 
@@ -139,7 +140,7 @@ If an incoming SMS or email alert is not recognized by existing patterns, it is 
 - **Language:** Kotlin 2.3.21
 - **Android Gradle Plugin (AGP):** 9.2.1
 - **KSP:** 2.3.9
-- **Target SDK:** 34 | **Compile SDK:** 35 | **Min SDK:** 26 (Android 8.0+)
+- **Target SDK:** 35 | **Compile SDK:** 35 | **Min SDK:** 26 (Android 8.0+)
 - **UI Framework:** Jetpack Compose (BOM `2024.06.00`), Material 3, Material Icons Extended
 - **Architecture & Lifecycle:** AndroidX Lifecycle 2.8.4 (`lifecycle-runtime-compose`, `lifecycle-viewmodel-compose`)
 - **Database:** AndroidX Room 2.8.4 (`room-runtime`, `room-ktx`, `room-compiler`) with KSP schema exports
@@ -147,7 +148,7 @@ If an incoming SMS or email alert is not recognized by existing patterns, it is 
 - **Preferences:** AndroidX DataStore Preferences 1.1.1
 - **Local AI Engine:** Google LiteRT-LM Android 0.16.1 (`litertlm-android`)
 - **Background Tasks:** AndroidX WorkManager 2.9.1 (`work-runtime-ktx`)
-- **Mail Protocols:** Jakarta / JavaMail for Android 1.6.7 (`android-mail`, `android-activation`)
+- **Mail Protocols:** Direct TLS (`SSLSocket`) Gmail IMAP client (`imap.gmail.com:993`) and optional `GmailNotificationListenerService`
 - **CI/CD:** GitHub Actions (`build-apk.yml`) with automated Gradle builds, unit tests, and automated GitHub Releases
 
 ---

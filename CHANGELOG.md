@@ -133,7 +133,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Upgraded the AI chat coach to inject live account balances, top expense categories, and debt figures into conversational context.
 
 ### Removed
-- Removed the legacy Gmail Notification Listener service in favor of direct, privacy-preserving Gmail IMAP sync.
+- Retained `GmailNotificationListenerService` as an optional real-time notification listener alongside direct, privacy-preserving Gmail IMAP sync.
 - Removed hardcoded vendor tables in favor of dynamic in-memory and rule-based vendor matching.
 - Removed legacy MediaPipe GenAI implementation to eliminate native memory leaks and cold-start freezes.
 

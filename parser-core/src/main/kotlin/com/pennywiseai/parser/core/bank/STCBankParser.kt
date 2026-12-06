@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -24,7 +25,7 @@ class STCBankParser : BankParser() {
     override fun getCurrency() = "SAR"
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase().replace(Regex("[\\s\\-_]"), "")
+        val normalized = sender.uppercase(Locale.ROOT).replace(Regex("[\\s\\-_]"), "")
         return normalized.contains("STCBANK") || normalized == "STC" || normalized == "STCPAY"
     }
 
@@ -69,7 +70,7 @@ class STCBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("adding money to account") || lower.contains("wallet top") ||
                 (lower.contains("apple pay") && lower.contains("funding")) -> TransactionType.TRANSFER
@@ -141,7 +142,7 @@ class STCBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         if (SaudiTransactionMessageGuards.isDeclinedOrFailed(message) ||
             SaudiTransactionMessageGuards.isPromotionalOrOperationalNotice(message) ||
@@ -170,10 +171,10 @@ class STCBankParser : BankParser() {
     }
 
     private fun isGenericStcSender(sender: String): Boolean =
-        sender.uppercase().replace(Regex("[\\s\\-_]"), "") == "STC"
+        sender.uppercase(Locale.ROOT).replace(Regex("[\\s\\-_]"), "") == "STC"
 
     private fun isClearlyTelecomOnlyMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         val sawa = lower.contains("sawa")
         val telecomContext = lower.contains("sawa balance") ||
             lower.contains("mobile balance") || lower.contains("telecom balance") ||

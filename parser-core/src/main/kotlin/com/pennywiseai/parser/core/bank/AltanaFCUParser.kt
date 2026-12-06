@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -19,7 +20,7 @@ class AltanaFCUParser : BankParser() {
     override fun getCurrency() = "USD"
 
     override fun canHandle(sender: String): Boolean {
-        val upper = sender.uppercase()
+        val upper = sender.uppercase(Locale.ROOT)
         if (upper.contains("ALTANA")) return true
 
         // Match the toll-free number across common formats: "(877) 590-5546", "877-590-5546",
@@ -46,7 +47,7 @@ class AltanaFCUParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("charge for") -> TransactionType.EXPENSE
             else -> super.extractTransactionType(message)
@@ -79,7 +80,7 @@ class AltanaFCUParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         if (lower.contains("charge for") &&
             lower.contains("ending in") &&
             lower.contains("card")
@@ -90,7 +91,7 @@ class AltanaFCUParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("debit consumer card") -> true
             lower.contains("credit consumer card") -> true

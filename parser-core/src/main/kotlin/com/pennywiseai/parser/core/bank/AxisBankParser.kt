@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -11,7 +12,7 @@ class AxisBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Axis Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("AXIS BANK") ||
                 normalizedSender.contains("AXISBANK") ||
                 normalizedSender.contains("AXISBK") ||
@@ -111,7 +112,7 @@ class AxisBankParser : BaseIndianBankParser() {
     override fun extractMerchant(message: String, sender: String): String? {
         // ATM withdrawal detection
         // Pattern: "debited from A/c no. XX589034 on AXIS BANK L" or similar
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         if (lowerMessage.contains("debited from a/c no.") &&
             lowerMessage.contains(" on axis bank")) {
             return "ATM"
@@ -271,7 +272,7 @@ class AxisBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip Axis-specific payment confirmation messages (payment TO card, not spending)
         if (lowerMessage.contains("payment") &&
@@ -286,7 +287,7 @@ class AxisBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Prioritize explicit credit phrasing before checking credit card spend keywords
         if (lowerMessage.contains("amount credited") ||

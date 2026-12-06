@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -13,10 +14,10 @@ class EverestBankParser : BankParser() {
     override fun getCurrency() = "NPR"  // Nepalese Rupee
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return when {
-            // Numeric senders (phone numbers, short codes)
-            sender.matches(Regex("""^\d{7,10}$""")) -> true
+            // Nepali 98-series numeric senders (7-10 digits) without shadowing all numeric senders globally
+            sender.matches(Regex("""^98\d{5,8}$""")) -> true
 
             // Text-based senders
             upperSender == "EVEREST" ||
@@ -58,7 +59,7 @@ class EverestBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Debit transactions are expenses
@@ -92,7 +93,7 @@ class EverestBankParser : BankParser() {
                 // Fonepay/IBFT pattern: "FPY:IBFT:ref:id:BANKCODE"
                 forContent.startsWith("FPY:", ignoreCase = true) -> {
                     val parts = forContent.split(":")
-                    val type = parts.getOrNull(1)?.uppercase() ?: "Transfer"
+                    val type = parts.getOrNull(1)?.uppercase(Locale.ROOT) ?: "Transfer"
                     "Fonepay $type"
                 }
 
@@ -188,19 +189,25 @@ class EverestBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        // Everest Bank appends "Never Share Password/OTP With Anyone" to real transaction SMSes
+        val sanitized = message.replace(
+            Regex("""never\s+share\s+(?:password/)?otp(?:\s+with\s+anyone)?""", RegexOption.IGNORE_CASE),
+            ""
+        )
+        if (isNonTransactionMessage(sanitized) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(sanitized)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Everest Bank specific transaction keywords
         val everestTransactionKeywords = listOf(
-            "dear customer",
-            "your a/c",
             "is debited",
             "is credited",
             "debited by",
-            "credited by",
-            "for:",
-            "never share password",
-            "npr"
+            "credited by"
         )
 
         if (everestTransactionKeywords.any { lowerMessage.contains(it) }) {

@@ -52,7 +52,7 @@ data class AccountEntity(
     ) : this(
         id = id,
         bankName = bankName,
-        bankKey = bankName.trim().uppercase(),
+        bankKey = com.campusfold.tracker.data.resolver.AccountNormalizer.normalizeBank(bankName).first,
         last4 = last4,
         type = try {
             AccountType.valueOf(accountType)

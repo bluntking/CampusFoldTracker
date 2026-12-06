@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.CompiledPatterns
 import com.pennywiseai.parser.core.MandateInfo
 import com.pennywiseai.parser.core.TransactionType
@@ -38,7 +39,7 @@ abstract class BaseIndianBankParser : BankParser() {
      * Checks if this is an E-Mandate notification (not a transaction).
      */
     open fun isEMandateNotification(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return lowerMessage.contains("e-mandate") ||
                 lowerMessage.contains("upi-mandate") ||
                 (lowerMessage.contains("mandate") && lowerMessage.contains("successfully created"))
@@ -48,7 +49,7 @@ abstract class BaseIndianBankParser : BankParser() {
      * Checks if this is a future debit notification (subscription alert, not a current transaction).
      */
     open fun isFutureDebitNotification(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return lowerMessage.contains("will be debited") ||
                 lowerMessage.contains("mandate set for") ||
                 (lowerMessage.contains("upcoming") && lowerMessage.contains("mandate"))
@@ -132,7 +133,7 @@ abstract class BaseIndianBankParser : BankParser() {
      * Checks if this is a balance update notification (not a transaction).
      */
     open fun isBalanceUpdateNotification(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Check for balance update patterns
         // Must contain "Available Balance" or similar keywords
@@ -191,7 +192,7 @@ abstract class BaseIndianBankParser : BankParser() {
      * Helper function to convert month abbreviation to number.
      */
     protected fun getMonthNumber(monthAbbr: String): Int {
-        return when (monthAbbr.uppercase()) {
+        return when (monthAbbr.uppercase(Locale.ROOT)) {
             "JAN" -> 1
             "FEB" -> 2
             "MAR" -> 3

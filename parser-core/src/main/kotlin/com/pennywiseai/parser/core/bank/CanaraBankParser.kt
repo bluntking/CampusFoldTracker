@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -18,7 +19,7 @@ class CanaraBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Canara Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("CANBNK") ||
                 normalizedSender.contains("CANARA")
     }
@@ -156,7 +157,7 @@ class CanaraBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip failed transactions
         if (lowerMessage.contains("failed due to")) {
@@ -191,7 +192,7 @@ class CanaraBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Mutual fund REDEMPTION credited = INCOME (money coming in from selling investment)
         // This overrides the base class which would mark "mutual fund" as INVESTMENT

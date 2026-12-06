@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -39,7 +40,7 @@ abstract class BaseIranianBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         if (isInvestmentTransaction(lowerMessage)) {
             return TransactionType.INVESTMENT
@@ -97,7 +98,7 @@ abstract class BaseIranianBankParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         val cardKeywords = listOf(
             "کارت", "card", "debit card", "credit card", "کارت بدهی", "کارت اعتباری"
@@ -107,7 +108,7 @@ abstract class BaseIranianBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         if (lowerMessage.contains("otp") ||
             lowerMessage.contains("رمز یکبار مصرف") ||
@@ -149,7 +150,7 @@ abstract class BaseIranianBankParser : BankParser() {
 
         return name.length >= 2 &&
                 name.any { it.isLetter() } &&
-                name.uppercase() !in commonWords &&
+                name.uppercase(Locale.ROOT) !in commonWords &&
                 !name.all { it.isDigit() } &&
                 !name.contains("@")
     }

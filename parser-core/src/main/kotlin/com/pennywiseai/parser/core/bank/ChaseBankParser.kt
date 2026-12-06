@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -19,7 +20,7 @@ class ChaseBankParser : BankParser() {
     override fun getCurrency() = "USD"
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase()
+        val normalized = sender.uppercase(Locale.ROOT)
         return normalized == "24273" ||
                 (normalized.contains("CHASE") && !normalized.contains("CHASEUK"))
     }
@@ -41,7 +42,7 @@ class ChaseBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         return when {
             lower.contains("refund") -> TransactionType.INCOME
@@ -95,7 +96,7 @@ class ChaseBankParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         // Chase card alerts always mention card names like "Visa", "Mastercard", or "card"
         if (lower.contains("visa") || lower.contains("mastercard") ||
             lower.contains("card ending") || lower.contains("credit card")
@@ -106,7 +107,14 @@ class ChaseBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lower = message.lowercase(Locale.ROOT)
 
         if (lower.contains("otp") || lower.contains("verification code") ||
             lower.contains("security code")

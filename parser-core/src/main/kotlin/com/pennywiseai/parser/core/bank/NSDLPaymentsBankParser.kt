@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -16,7 +17,7 @@ class NSDLPaymentsBankParser : BaseIndianBankParser() {
 
     override fun canHandle(sender: String): Boolean {
         // Sender ID is NSDLPB, optionally with a DLT prefix (e.g. AD-NSDLPB, VM-NSDLPB-S).
-        return sender.uppercase().contains("NSDLPB")
+        return sender.uppercase(Locale.ROOT).contains("NSDLPB")
     }
 
     override fun extractAmount(message: String): BigDecimal? {
@@ -87,7 +88,7 @@ class NSDLPaymentsBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return when {
             lowerMessage.contains("debited") -> TransactionType.EXPENSE
             lowerMessage.contains("credited") -> TransactionType.INCOME
@@ -96,7 +97,14 @@ class NSDLPaymentsBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
         if (lowerMessage.contains("upi ref") &&
             (lowerMessage.contains("debited") || lowerMessage.contains("credited"))
         ) {

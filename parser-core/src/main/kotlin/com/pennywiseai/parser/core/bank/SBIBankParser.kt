@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.MandateInfo
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
@@ -14,7 +15,7 @@ class SBIBankParser : BaseIndianBankParser() {
     override fun getBankName() = "State Bank of India"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("SBI") ||
                 normalizedSender.contains("SBIINB") ||
                 normalizedSender.contains("SBIUPI") ||
@@ -36,7 +37,7 @@ class SBIBankParser : BaseIndianBankParser() {
 
     // Check if this is a credit card message
     private fun isCreditCardMessage(sender: String, message: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return upperSender.contains("SBICRD") ||
                 upperSender.contains("SBI CARDS") ||
                 message.contains("Credit Card", ignoreCase = true)
@@ -340,7 +341,7 @@ class SBIBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // SBI-specific patterns
         return when {
@@ -550,7 +551,7 @@ class SBIBankParser : BaseIndianBankParser() {
     override fun isTransactionMessage(message: String): Boolean {
         // Normalize Unicode first (SBI Card uses Math Sans-Serif characters)
         val normalizedMessage = normalizeUnicodeText(message)
-        val lowerMessage = normalizedMessage.lowercase()
+        val lowerMessage = normalizedMessage.lowercase(Locale.ROOT)
 
         // Skip e-statement notifications
         if (lowerMessage.contains("e-statement of sbi credit card")) {
@@ -572,6 +573,14 @@ class SBIBankParser : BaseIndianBankParser() {
 
         // Skip UPI-Mandate creation notifications
         if (isEMandateNotification(normalizedMessage) || isUPIMandateNotification(normalizedMessage)) {
+            return false
+        }
+
+        if (isNonTransactionMessage(normalizedMessage) ||
+            FinancialMessageSafety.hasExplicitFailure(normalizedMessage) ||
+            FinancialMessageSafety.isSecurityCode(normalizedMessage) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(normalizedMessage)
+        ) {
             return false
         }
 
@@ -598,7 +607,7 @@ class SBIBankParser : BaseIndianBankParser() {
      * SBI sends specific UPI-Mandate messages for recurring payments.
      */
     fun isUPIMandateNotification(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return lowerMessage.contains("upi-mandate") ||
                 lowerMessage.contains("upi mandate") ||
                 (lowerMessage.contains("mandate") && lowerMessage.contains("created") && lowerMessage.contains("upi"))

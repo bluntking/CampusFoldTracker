@@ -244,6 +244,7 @@ fun HomeActivityHeatmap(
                                 .size(width = canvasWidthDp, height = canvasHeightDp)
                                 .pointerInput(weeks, selectedDay) {
                                     detectTapGestures { offset ->
+                                        if (weeks.isEmpty()) return@detectTapGestures
                                         val col = (offset.x / (cellSizePx + spacingPx)).toInt().coerceIn(0, weeks.lastIndex)
                                         val row = (offset.y / (cellSizePx + spacingPx)).toInt().coerceIn(0, 6)
                                         val clickedDay = weeks.getOrNull(col)?.getOrNull(row)

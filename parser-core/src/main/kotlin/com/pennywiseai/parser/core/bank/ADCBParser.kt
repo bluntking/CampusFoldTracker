@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -15,7 +16,7 @@ class ADCBParser : FABParser() {
     override fun getCurrency() = "AED"  // UAE Dirham (default)
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return upperSender == "ADCBALERT" ||
                 upperSender.contains("ADCB") ||
                 upperSender.contains("ADCBANK") ||
@@ -335,7 +336,7 @@ class ADCBParser : FABParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Debit card purchases are expenses
@@ -365,7 +366,7 @@ class ADCBParser : FABParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip non-transaction messages specific to ADCB
         val adcbNonTransactionKeywords = listOf(
@@ -482,7 +483,7 @@ class ADCBParser : FABParser() {
 
         for (pattern in transactionCurrencyPatterns) {
             pattern.find(message)?.let { match ->
-                val currencyCode = match.groupValues[1].uppercase()
+                val currencyCode = match.groupValues[1].uppercase(Locale.ROOT)
                 // Validate it's a 3-letter code (standard ISO currency format) but not month names
                 if (currencyCode.matches(Regex("""[A-Z]{3}""")) &&
                     !currencyCode.matches(
@@ -509,7 +510,7 @@ class ADCBParser : FABParser() {
             // Handle both spaced and non-spaced currency+amount patterns
             val currencyPattern = Regex("""([A-Z]{3})\s*[0-9,]+(?:\.\d{2})?""")
             currencyPattern.find(beforeBalance)?.let { match ->
-                val currencyCode = match.groupValues[1].uppercase()
+                val currencyCode = match.groupValues[1].uppercase(Locale.ROOT)
                 if (currencyCode.matches(Regex("""[A-Z]{3}""")) &&
                     !currencyCode.matches(
                         Regex(

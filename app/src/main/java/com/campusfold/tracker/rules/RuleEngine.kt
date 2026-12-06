@@ -20,6 +20,26 @@ import java.util.*
 
 object RuleEngine {
 
+    private const val MAX_REGEX_LENGTH = 256
+    private const val MAX_REGEX_CACHE_SIZE = 64
+    private val regexCache = object : LinkedHashMap<String, Regex>(MAX_REGEX_CACHE_SIZE + 1, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>?): Boolean {
+            return size > MAX_REGEX_CACHE_SIZE
+        }
+    }
+
+    private fun getCachedRegex(pattern: String): Regex? {
+        if (pattern.length > MAX_REGEX_LENGTH) return null
+        // Reject obvious nested quantifiers such as (.+)+, (.*)*, (a+)+
+        if (Regex("""\([^)]*[+*][^)]*\)[+*{]""").containsMatchIn(pattern)) return null
+        synchronized(regexCache) {
+            regexCache[pattern]?.let { return it }
+            val compiled = runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull() ?: return null
+            regexCache[pattern] = compiled
+            return compiled
+        }
+    }
+
     fun parseConditions(jsonStr: String): List<RuleCondition> {
         if (jsonStr.isBlank()) return emptyList()
         return try {
@@ -216,7 +236,10 @@ object RuleEngine {
             ConditionOperator.GREATER_THAN_OR_EQUAL -> compareNumeric(fieldValue, targetValue) >= 0
             ConditionOperator.IN -> targetValue.split(",").map { it.trim() }.any { fieldValue.equals(it, ignoreCase = true) }
             ConditionOperator.NOT_IN -> !targetValue.split(",").map { it.trim() }.any { fieldValue.equals(it, ignoreCase = true) }
-            ConditionOperator.REGEX_MATCHES -> runCatching { fieldValue.matches(Regex(targetValue, RegexOption.IGNORE_CASE)) }.getOrDefault(false)
+            ConditionOperator.REGEX_MATCHES -> {
+                val regex = getCachedRegex(targetValue) ?: return false
+                runCatching { fieldValue.matches(regex) }.getOrDefault(false)
+            }
             ConditionOperator.IS_EMPTY -> fieldValue.isBlank()
             ConditionOperator.IS_NOT_EMPTY -> fieldValue.isNotBlank()
         }
@@ -229,10 +252,10 @@ object RuleEngine {
         field: TransactionField,
         categoryNameLookup: ((Long) -> String?)?
     ): String {
-        val cal = Calendar.getInstance().apply { timeInMillis = transaction.timestamp }
+        fun calendar(): Calendar = Calendar.getInstance().apply { timeInMillis = transaction.timestamp }
 
         return when (field) {
-            TransactionField.AMOUNT -> (transaction.amountPaise / 100.0).toString()
+            TransactionField.AMOUNT -> BigDecimal.valueOf(transaction.amountPaise, 2).toPlainString()
             TransactionField.TYPE -> transaction.type.name
             TransactionField.CATEGORY -> {
                 transaction.categoryId?.let { categoryNameLookup?.invoke(it) } ?: ""
@@ -243,16 +266,19 @@ object RuleEngine {
             TransactionField.NARRATION -> transaction.description ?: ""
             TransactionField.SMS_TEXT -> rawSms ?: transaction.rawSms ?: ""
             TransactionField.BANK_NAME -> account?.bankName ?: transaction.paymentMode
-            TransactionField.TRANSACTION_HOUR -> String.format(Locale.US, "%02d", cal.get(Calendar.HOUR_OF_DAY))
-            TransactionField.TRANSACTION_TIME -> String.format(Locale.US, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+            TransactionField.TRANSACTION_HOUR -> String.format(Locale.US, "%02d", calendar().get(Calendar.HOUR_OF_DAY))
+            TransactionField.TRANSACTION_TIME -> {
+                val cal = calendar()
+                String.format(Locale.US, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+            }
             TransactionField.TRANSACTION_DAY_OF_WEEK -> {
                 // Map Sunday=1 .. Saturday=7 to ISO Monday=1 .. Sunday=7
-                val day = cal.get(Calendar.DAY_OF_WEEK)
+                val day = calendar().get(Calendar.DAY_OF_WEEK)
                 val isoDay = if (day == Calendar.SUNDAY) 7 else day - 1
                 isoDay.toString()
             }
-            TransactionField.TRANSACTION_DAY_OF_MONTH -> String.format(Locale.US, "%02d", cal.get(Calendar.DAY_OF_MONTH))
-            TransactionField.TRANSACTION_DATE -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+            TransactionField.TRANSACTION_DAY_OF_MONTH -> String.format(Locale.US, "%02d", calendar().get(Calendar.DAY_OF_MONTH))
+            TransactionField.TRANSACTION_DATE -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calendar().time)
             TransactionField.ACCOUNT -> {
                 // Keyed "BankName||Last4"
                 val bank = account?.bankName ?: transaction.paymentMode

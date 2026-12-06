@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -11,7 +12,7 @@ class BankOfBarodaParser : BaseIndianBankParser() {
     override fun getBankName() = "Bank of Baroda"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("BOB") ||
                 normalizedSender.contains("BARODA") ||
                 normalizedSender.contains("BOBSMS") ||
@@ -298,7 +299,7 @@ class BankOfBarodaParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Credit card transactions - BOBCARD
@@ -337,7 +338,14 @@ class BankOfBarodaParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Credit-card bill-payment confirmation, e.g.
         // "Payment of Rs X received for your BOBCARD ending NNNN ...".

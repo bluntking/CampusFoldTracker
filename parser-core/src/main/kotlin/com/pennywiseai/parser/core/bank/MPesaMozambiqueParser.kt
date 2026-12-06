@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -35,7 +36,7 @@ class MPesaMozambiqueParser : BankParser() {
     override fun isMobileWallet() = true
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         // M-Pesa Mozambique uses the same sender ID; differentiation is by content.
         return normalizedSender.contains("MPESA") ||
                 normalizedSender.contains("M-PESA")
@@ -92,7 +93,7 @@ class MPesaMozambiqueParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("transferiste") -> TransactionType.EXPENSE
             lower.contains("operacao de compra") -> TransactionType.EXPENSE
@@ -181,7 +182,7 @@ class MPesaMozambiqueParser : BankParser() {
         if (!isMozambiqueMessage(message)) {
             return false
         }
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         val keywords = listOf(
             "transferiste",
             "operacao de compra",

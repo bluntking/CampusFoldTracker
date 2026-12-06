@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -34,12 +35,12 @@ class MoniepointParser : BankParser() {
     override fun getCurrency() = "NGN"
 
     override fun canHandle(sender: String): Boolean {
-        val upper = sender.uppercase()
+        val upper = sender.uppercase(Locale.ROOT)
         return upper.contains("MONIEPOINT") || upper.contains("MONNIFY")
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         if (lower.contains("otp") || lower.contains("verification code")) {
             return false
         }

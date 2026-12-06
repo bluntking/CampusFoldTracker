@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -35,7 +36,7 @@ class EMolaParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return lower.contains("you transfered") ||
                 lower.contains("you received") ||
                 lower.contains("you withdrew")
@@ -64,7 +65,7 @@ class EMolaParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("you transfered") -> TransactionType.EXPENSE
             lower.contains("you withdrew") -> TransactionType.EXPENSE

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -22,7 +23,7 @@ class MBankCZParser : BankParser() {
     override fun getCurrency() = "CZK"
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase()
+        val normalized = sender.uppercase(Locale.ROOT)
         return normalized.contains("MBANK") && normalized.contains("CZ") ||
                 normalized == "MBANK"
     }
@@ -47,7 +48,7 @@ class MBankCZParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         return when {
             lower.contains("příchozí") -> TransactionType.INCOME       // incoming
@@ -99,11 +100,11 @@ class MBankCZParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        return message.lowercase().contains("platba kartou")
+        return message.lowercase(Locale.ROOT).contains("platba kartou")
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         if (lower.contains("otp") || lower.contains("heslo") || lower.contains("kód")) {
             return false

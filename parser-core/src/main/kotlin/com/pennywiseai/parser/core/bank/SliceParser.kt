@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -12,7 +13,7 @@ class SliceParser : BankParser() {
     override fun getBankName() = "Slice"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("SLICE") ||
                 normalizedSender.contains("SLICEIT") ||
                 normalizedSender.contains("SLCEIT") ||  // Matches JD-SLCEIT-S and similar
@@ -20,7 +21,7 @@ class SliceParser : BankParser() {
     }
 
     private fun isSuccessMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         // Use word boundaries to avoid matching "unsuccessful"
         return Regex("""\bsuccessful\b""").containsMatchIn(lower) || 
                Regex("""\bsuccess\b""").containsMatchIn(lower) || 
@@ -29,7 +30,7 @@ class SliceParser : BankParser() {
     }
 
     private fun isFailureMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return lower.contains("declined") ||
                lower.contains("failed") ||
                lower.contains("rejected") ||
@@ -45,7 +46,7 @@ class SliceParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // OTP / authorization messages are not completed transactions.
         // (e.g. "is your OTP for txn of Rs. ... on slice card ending ...")
@@ -61,12 +62,11 @@ class SliceParser : BankParser() {
             return false
         }
 
+        if (isNonTransactionMessage(message)) return false
+
         // Slice uses "sent" for UPI transfers, and the base class transaction
-        // keyword list does not include "sent" — so accept it explicitly.
-        // Collect/payment requests do not use "sent" wording and are filtered
-        // by the base class below (it rejects "collect request" / "payment
-        // request" / "has requested" / "have received payment" etc.).
-        if (lowerMessage.contains("sent")) {
+        // keyword list does not include "sent" — so accept it explicitly when not a failure.
+        if (lowerMessage.contains("sent") && !isFailureMessage(message)) {
             return true
         }
 
@@ -85,7 +85,7 @@ class SliceParser : BankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // --- Slice SFB (banking) formats ---
 
@@ -163,7 +163,7 @@ class SliceParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         // Slice SFB card-spend format:
         // "Your transaction of Rs. X at MERCHANT from a/c ... is successful"
         // carries an a/c reference (which the base detector treats as non-card),
@@ -225,7 +225,7 @@ class SliceParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         val cardContext = hasCardContext(lowerMessage)
 
         return when {

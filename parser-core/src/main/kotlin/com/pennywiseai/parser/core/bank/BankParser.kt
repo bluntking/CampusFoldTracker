@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.CompiledPatterns
 import com.pennywiseai.parser.core.Constants
 import com.pennywiseai.parser.core.ParsedTransaction
@@ -67,6 +68,10 @@ abstract class BankParser {
             return null
         }
 
+        if (amount <= BigDecimal.ZERO && type != TransactionType.BALANCE_UPDATE) {
+            return null
+        }
+
         // Extract available limit for credit card transactions
         val availableLimit = if (type == TransactionType.CREDIT) {
             val limit = extractAvailableLimit(smsBody)
@@ -131,7 +136,7 @@ abstract class BankParser {
             "spent", "received", "transferred", "paid"
         )
 
-        return message.lowercase().let { lower -> transactionKeywords.any { lower.contains(it) } }
+        return message.lowercase(Locale.ROOT).let { lower -> transactionKeywords.any { lower.contains(it) } }
     }
 
     /**
@@ -143,7 +148,7 @@ abstract class BankParser {
      * through as real spends.
      */
     protected fun isNonTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP messages
         if (lowerMessage.contains("otp") ||
@@ -259,7 +264,7 @@ abstract class BankParser {
         // Default implementation - try to find currency pattern
         val currencyPattern = Regex("""([A-Z]{3})\s*[0-9,]+(?:\.\d{2})?""", RegexOption.IGNORE_CASE)
         currencyPattern.find(message)?.let { match ->
-            return match.groupValues[1].uppercase()
+            return match.groupValues[1].uppercase(Locale.ROOT)
         }
         return null
     }
@@ -287,7 +292,7 @@ abstract class BankParser {
      * Extracts the transaction type (INCOME/EXPENSE/INVESTMENT).
      */
     protected open fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Check for investment transactions first (highest priority)
         if (isInvestmentTransaction(lowerMessage)) {
@@ -550,7 +555,7 @@ abstract class BankParser {
      * First excludes account-related patterns, then checks for actual card patterns.
      */
     protected open fun detectIsCard(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // FIRST: Explicitly exclude account-related patterns - these are NOT cards
         val accountPatterns = listOf(
@@ -625,7 +630,7 @@ abstract class BankParser {
 
         return name.length >= Constants.Parsing.MIN_MERCHANT_NAME_LENGTH &&
                 name.any { it.isLetter() } &&
-                name.uppercase() !in commonWords &&
+                name.uppercase(Locale.ROOT) !in commonWords &&
                 !name.all { it.isDigit() } &&
                 !name.contains("@") // Not a UPI ID
     }

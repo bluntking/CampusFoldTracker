@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -54,7 +55,7 @@ class AlRajhiBankParser : BankParser() {
     }
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase()
+        val normalized = sender.uppercase(Locale.ROOT)
         // Al Rajhi Jordan ("AlRajhi JO") quotes JOD; this parser would book it as SAR.
         if (normalized.endsWith(" JO")) return false
         return normalized.contains("ALRAJHI") ||
@@ -307,7 +308,12 @@ class AlRajhiBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        if (isDeclinedOrFailedMessage(message)) return false
+        if (SaudiTransactionMessageGuards.isDeclinedOrFailed(message) ||
+            SaudiTransactionMessageGuards.isPromotionalOrOperationalNotice(message) ||
+            isNonTransactionMessage(message)
+        ) {
+            return false
+        }
 
         // Skip OTP / verification (Arabic + English)
         if (message.contains("رمز") || message.contains("OTP", ignoreCase = true) ||
@@ -382,18 +388,5 @@ class AlRajhiBankParser : BankParser() {
             val merchant = cleanMerchantName(match.groupValues[1].trim())
             merchant.takeIf { isValidMerchantName(it) }
         }
-    }
-
-    private fun isDeclinedOrFailedMessage(message: String): Boolean {
-        val lower = message.lowercase()
-        val english = listOf(
-            "declined", "failed", "not successful", "rejected",
-            "could not be completed", "was not completed"
-        )
-        val arabic = listOf(
-            "عملية مرفوضة", "تم رفض العملية", "فشل العملية",
-            "عملية فاشلة", "تعذر إتمام العملية", "عملية غير ناجحة"
-        )
-        return english.any { lower.contains(it) } || arabic.any { message.contains(it) }
     }
 }

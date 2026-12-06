@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -19,7 +20,7 @@ class OneCardParser : BankParser() {
     override fun getBankName() = "OneCard"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("ONECRD") ||
                 normalizedSender.contains("ONECARD") ||
                 // DLT patterns for transactions (-S suffix)
@@ -39,11 +40,12 @@ class OneCardParser : BankParser() {
     override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         val parsed = super.parse(smsBody, sender, timestamp) ?: return null
 
-        // OneCard transactions are always credit card transactions
-        // All spending on OneCard should be marked as CREDIT type
-        return parsed.copy(
-            type = TransactionType.CREDIT
-        )
+        // OneCard spending is credit card spend, but preserve INCOME for refunds/credits/reversals
+        return if (parsed.type == TransactionType.INCOME) {
+            parsed
+        } else {
+            parsed.copy(type = TransactionType.CREDIT)
+        }
     }
 
     override fun extractAmount(message: String): BigDecimal? {
@@ -153,7 +155,14 @@ class OneCardParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip promotional messages
         if (lowerMessage.contains("offer") ||
@@ -182,5 +191,15 @@ class OneCardParser : BankParser() {
 
         // Fall back to base class for other checks
         return super.isTransactionMessage(message)
+    }
+
+    override fun extractTransactionType(message: String): TransactionType? {
+        super.extractTransactionType(message)?.let { return it }
+        val lower = message.lowercase(Locale.ROOT)
+        return if (lower.contains("made a") || lower.contains("on card ending")) {
+            TransactionType.CREDIT
+        } else {
+            null
+        }
     }
 }

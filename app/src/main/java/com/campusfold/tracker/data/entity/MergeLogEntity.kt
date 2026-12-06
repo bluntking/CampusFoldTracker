@@ -18,5 +18,7 @@ data class MergeLogEntity(
     val movedTransactionIds: String,   // JSON array of moved transaction IDs
     val mode: MergeMode = MergeMode.MANUAL,
     val createdAt: Long = System.currentTimeMillis(),
-    val undoneAt: Long? = null
+    val undoneAt: Long? = null,
+    val survivingAccountSnapshot: String? = null, // JSON snapshot of surviving account pre-merge
+    val mergedAliasesJson: String? = null         // JSON array of merged account's aliases pre-merge
 )

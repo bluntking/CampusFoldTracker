@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -10,7 +11,7 @@ class PrimeCommercialBankParser : BankParser() {
     override fun getCurrency() = "NPR"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase().replace("-", "_")
+        val normalizedSender = sender.uppercase(Locale.ROOT).replace("-", "_")
         return normalizedSender.contains("PCBLNPKA") ||
                 normalizedSender == "PRIME_ALERT" ||
                 normalizedSender.contains("PRIME")
@@ -24,7 +25,7 @@ class PrimeCommercialBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("withdrawn") -> TransactionType.EXPENSE
             lower.contains("deposited") -> TransactionType.INCOME
@@ -48,7 +49,7 @@ class PrimeCommercialBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return lower.contains("npr") &&
                 (lower.contains("withdrawn") || lower.contains("deposited"))
     }

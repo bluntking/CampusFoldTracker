@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import com.campusfold.tracker.util.KeystoreHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +37,19 @@ object AiDiagnostics {
     private const val KEY_LAST_CRASH_TIME = "last_uncaught_exception_time"
     private const val MAX_EVENTS = 50
 
+    private val EMAIL_REGEX = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
+    private val CURRENCY_REGEX = Regex("""(?:Rs\.?|INR|₹)\s*[\d,]+(?:\.\d{1,2})?""", RegexOption.IGNORE_CASE)
+    private val ACCOUNT_REF_REGEX = Regex("""(?i)\b(?:a/c|acct|account|card|upi|ref|utr|rrn)\s*(?:no\.?|num)?[:\s#-]*(?:xx|x+|\*+)?[A-Za-z0-9*-]{3,}""")
+    private val LONG_DIGITS_REGEX = Regex("""\b\d{8,}\b""")
+
+    fun scrubPii(input: String): String {
+        return input
+            .replace(EMAIL_REGEX, "[REDACTED_EMAIL]")
+            .replace(CURRENCY_REGEX, "[REDACTED_AMOUNT]")
+            .replace(ACCOUNT_REF_REGEX, "[REDACTED_ACCOUNT]")
+            .replace(LONG_DIGITS_REGEX, "[REDACTED_NUM]")
+    }
+
     private val lock = Any()
     private val inMemoryEvents = mutableListOf<DiagnosticEvent>()
 
@@ -51,10 +65,11 @@ object AiDiagnostics {
         val app = context.applicationContext
         appContext = app
 
-        // Load existing events from SharedPreferences
+        // Load existing events from encrypted SharedPreferences
         synchronized(lock) {
             val prefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val json = prefs.getString(KEY_EVENTS_JSON, null)
+            val rawEvents = prefs.getString(KEY_EVENTS_JSON, null)
+            val json = rawEvents?.let { KeystoreHelper.decrypt(it) }
             if (!json.isNullOrBlank()) {
                 try {
                     val array = JSONArray(json)
@@ -65,8 +80,8 @@ object AiDiagnostics {
                             DiagnosticEvent(
                                 timestamp = obj.getLong("timestamp"),
                                 type = obj.getString("type"),
-                                message = obj.getString("message"),
-                                details = if (obj.isNull("details")) null else obj.getString("details")
+                                message = scrubPii(obj.getString("message")),
+                                details = if (obj.isNull("details")) null else scrubPii(obj.getString("details"))
                             )
                         )
                     }
@@ -77,13 +92,14 @@ object AiDiagnostics {
             }
 
             // Check for previous uncaught crash
-            val savedTrace = prefs.getString(KEY_LAST_CRASH_TRACE, null)
+            val rawTrace = prefs.getString(KEY_LAST_CRASH_TRACE, null)
+            val savedTrace = rawTrace?.let { KeystoreHelper.decrypt(it) }
             val crashTime = prefs.getLong(KEY_LAST_CRASH_TIME, 0L)
             if (!savedTrace.isNullOrBlank()) {
                 val formattedTime = if (crashTime > 0) {
                     SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(crashTime))
                 } else "Previous launch"
-                _lastCrashTrace.value = "[$formattedTime]\n$savedTrace"
+                _lastCrashTrace.value = "[$formattedTime]\n${scrubPii(savedTrace)}"
             }
         }
 
@@ -97,18 +113,21 @@ object AiDiagnostics {
             try {
                 val sw = StringWriter()
                 throwable.printStackTrace(PrintWriter(sw))
-                val stackTrace = sw.toString()
+                val stackTrace = scrubPii(sw.toString())
 
                 appContext?.let { ctx ->
                     val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    prefs.edit()
-                        .putString(KEY_LAST_CRASH_TRACE, stackTrace)
-                        .putLong(KEY_LAST_CRASH_TIME, System.currentTimeMillis())
-                        .commit() // Commit synchronously before process terminates
+                    val encryptedTrace = runCatching { KeystoreHelper.encrypt(stackTrace) }.getOrNull()
+                    if (encryptedTrace != null) {
+                        prefs.edit()
+                            .putString(KEY_LAST_CRASH_TRACE, encryptedTrace)
+                            .putLong(KEY_LAST_CRASH_TIME, System.currentTimeMillis())
+                            .commit() // Commit synchronously before process terminates
+                    }
 
                     recordEvent(
                         type = "UNCAUGHT_EXCEPTION",
-                        message = "Fatal uncaught exception on thread ${thread.name}: ${throwable.localizedMessage}",
+                        message = "Fatal uncaught exception on thread ${thread.name}: ${scrubPii(throwable.localizedMessage ?: "")}",
                         details = stackTrace
                     )
                 }
@@ -124,8 +143,8 @@ object AiDiagnostics {
         val event = DiagnosticEvent(
             timestamp = System.currentTimeMillis(),
             type = type,
-            message = message,
-            details = details
+            message = scrubPii(message),
+            details = details?.let { scrubPii(it) }
         )
         synchronized(lock) {
             inMemoryEvents.add(event)
@@ -150,10 +169,13 @@ object AiDiagnostics {
                 }
                 array.put(obj)
             }
-            ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_EVENTS_JSON, array.toString())
-                .apply()
+            val encryptedPayload = runCatching { KeystoreHelper.encrypt(array.toString()) }.getOrNull()
+            if (encryptedPayload != null) {
+                ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_EVENTS_JSON, encryptedPayload)
+                    .apply()
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to persist diagnostic events", e)
         }
@@ -219,7 +241,7 @@ object AiDiagnostics {
     }
 
     fun shareLog(context: Context) {
-        val log = exportLogSummary(context)
+        val log = scrubPii(exportLogSummary(context))
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "CampusFold AI Diagnostics Report")
@@ -227,6 +249,6 @@ object AiDiagnostics {
         }
         val chooser = Intent.createChooser(intent, "Share CampusFold Diagnostics Log")
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(chooser)
+        runCatching { context.startActivity(chooser) }
     }
 }

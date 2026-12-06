@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -16,7 +17,7 @@ class FaysalBankParser : BankParser() {
     override fun getCurrency() = "PKR"
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase().replace(" ", "")
+        val normalized = sender.uppercase(Locale.ROOT).replace(" ", "")
         return normalized.contains("FAYSAL") ||
                 normalized.contains("FBL") ||
                 normalized.contains("AVANZA.AMBITWIZFBL") ||
@@ -24,7 +25,14 @@ class FaysalBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
         val hasCurrency = lowerMessage.contains("pkr")
         val hasTransferKeyword = lowerMessage.contains("sent to") ||
                 lowerMessage.contains("transfer") ||
@@ -57,7 +65,7 @@ class FaysalBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return when {
             lowerMessage.contains("debit card purchase") -> TransactionType.EXPENSE
             lowerMessage.contains("atm cash withdrawal") -> TransactionType.EXPENSE
@@ -92,11 +100,11 @@ class FaysalBankParser : BankParser() {
             return match.groupValues[1].trim().replace("\\s+".toRegex(), " ")
         }
 
-        if (message.lowercase().contains("atm cash withdrawal")) {
+        if (message.lowercase(Locale.ROOT).contains("atm cash withdrawal")) {
             return "ATM Cash Withdrawal"
         }
 
-        if (message.lowercase().contains("received from")) {
+        if (message.lowercase(Locale.ROOT).contains("received from")) {
             val fallbackPattern = Regex("""received from\s+([A-Za-z\s.]+)""", RegexOption.IGNORE_CASE)
             fallbackPattern.find(message)?.let { match ->
                 val merchant = cleanMerchantName(match.groupValues[1].trim())
@@ -133,7 +141,7 @@ class FaysalBankParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        if (message.lowercase().contains("debit card purchase")) {
+        if (message.lowercase(Locale.ROOT).contains("debit card purchase")) {
             return true
         }
         return super.detectIsCard(message)

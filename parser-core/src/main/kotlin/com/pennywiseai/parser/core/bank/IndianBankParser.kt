@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.MandateInfo
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -17,7 +18,7 @@ class IndianBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Indian Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase()
+        val normalized = sender.uppercase(Locale.ROOT)
         return normalized.contains("INDIAN BANK") ||
                 normalized.contains("INDIANBANK") ||
                 normalized.contains("INDIANBK") ||
@@ -258,7 +259,7 @@ class IndianBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Indian Bank specific patterns
         return when {
@@ -285,7 +286,7 @@ class IndianBankParser : BaseIndianBankParser() {
      */
     override fun isTransactionMessage(message: String): Boolean {
         if (super.isTransactionMessage(message)) return true
-        return message.lowercase().contains("sent rs")
+        return message.lowercase(Locale.ROOT).contains("sent rs")
     }
 
     /**
@@ -295,7 +296,7 @@ class IndianBankParser : BaseIndianBankParser() {
      * txn verb here, so exclude it. Bank-local override keeps other banks unaffected.
      */
     override fun isBalanceUpdateNotification(message: String): Boolean {
-        if (message.lowercase().contains("sent rs")) return false
+        if (message.lowercase(Locale.ROOT).contains("sent rs")) return false
         return super.isBalanceUpdateNotification(message)
     }
 

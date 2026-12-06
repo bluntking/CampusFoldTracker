@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -30,7 +31,7 @@ class NationalBankOfEgyptParser : BankParser() {
     override fun getCurrency() = "EGP"
 
     override fun canHandle(sender: String): Boolean =
-        sender.uppercase().replace(Regex("""[\s\-_]"""), "").contains("ALAHLY")
+        sender.uppercase(Locale.ROOT).replace(Regex("""[\s\-_]"""), "").contains("ALAHLY")
 
     private val cardPattern = Regex(
         """تم\s*خصم\s*([\d,]+(?:\.\d+)?)\s*(?:جم|EGP)\s*من\s*بطاقة\s*(الائتمان|الخصم\s*المباشر)\s*""" +

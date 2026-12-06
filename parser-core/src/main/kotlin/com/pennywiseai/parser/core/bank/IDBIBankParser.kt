@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import java.math.BigDecimal
 
 /**
@@ -18,7 +19,7 @@ class IDBIBankParser : BankParser() {
     override fun getBankName() = "IDBI Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("IDBIBK") ||
                 normalizedSender.contains("IDBIBANK") ||
                 normalizedSender.contains("IDBI") ||
@@ -183,7 +184,7 @@ class IDBIBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip UPI block instructions (not a transaction)
         if (lowerMessage.contains("to block upi") && lowerMessage.contains("send sms")) {

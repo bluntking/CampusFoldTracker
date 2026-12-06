@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -19,7 +20,7 @@ abstract class BaseElSalvadorBankParser : BankParser() {
     protected open val accountPatterns: List<Regex> = emptyList()
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         if (lower.contains("codigo") || lower.contains("clave") || lower.contains("otp")) return false
         if (FinancialMessageSafety.isSecurityCode(message)) return false
         if (FinancialMessageSafety.isOperationalOrPromotionalNotice(message)) return false
@@ -36,7 +37,7 @@ abstract class BaseElSalvadorBankParser : BankParser() {
         AMOUNT.find(message)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull()
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             // "Ha recibido un Credito/Abono ..." — money in, even when the body also says
             // "Tarjeta de Debito" or "Transferencia", so this is checked first.

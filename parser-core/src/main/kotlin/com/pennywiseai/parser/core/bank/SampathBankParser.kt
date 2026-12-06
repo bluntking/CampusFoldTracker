@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -26,7 +27,7 @@ class SampathBankParser : BankParser() {
     override fun getCurrency() = "LKR"  // Sri Lankan Rupee (default; foreign-currency variants override per-message)
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase()
+        val normalized = sender.uppercase(Locale.ROOT)
         // Containment covers bare senders and any operator/DLT prefix or suffix
         // (e.g. "AD-SAMPATHTXN", "SAMPATHTXN-S").
         return normalized.contains("SAMPATHTXN") || normalized.contains("SAMPCCTXN")
@@ -35,7 +36,7 @@ class SampathBankParser : BankParser() {
     override fun detectIsCard(message: String): Boolean {
         // Sampath credit-card SMS use "Cr Crd no..**0282"; the base class only
         // recognises "card no."/"credit card", so detect the abbreviated form here.
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         if (lower.contains("crd no") || lower.contains("cr crd")) {
             return true
         }
@@ -50,7 +51,7 @@ class SampathBankParser : BankParser() {
         // Match the FIRST "<CODE> <amount>" occurrence to capture the transaction currency
         // (balance amounts share the same code, so first match is fine).
         val pattern = Regex("""\b([A-Z]{3})\s+[0-9,]+\.\d{2}""")
-        pattern.find(message)?.let { return it.groupValues[1].uppercase() }
+        pattern.find(message)?.let { return it.groupValues[1].uppercase(Locale.ROOT) }
         return getCurrency()
     }
 
@@ -83,7 +84,7 @@ class SampathBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("credited to") -> TransactionType.INCOME
             lower.contains("debited from") -> TransactionType.EXPENSE
@@ -160,7 +161,19 @@ class SampathBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        // Sampath Bank appends "Get protected -Do not Share OTP" to real transaction SMSes
+        val sanitized = message.replace(
+            Regex("""do\s+not\s+share\s+otp""", RegexOption.IGNORE_CASE),
+            ""
+        )
+        if (isNonTransactionMessage(sanitized) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(sanitized) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lower = message.lowercase(Locale.ROOT)
         if (lower.contains("credited to") ||
             lower.contains("debited from") ||
             lower.contains("auth pmt")

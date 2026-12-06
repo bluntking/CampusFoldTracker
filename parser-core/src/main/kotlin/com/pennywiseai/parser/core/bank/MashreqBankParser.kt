@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -62,7 +63,7 @@ class MashreqBankParser : UAEBankParser() {
     }
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         // "SHREQ" is the common tail of every Mashreq header — MASHREQ, MSHREQ, and the
         // bare "Shreq" alphanumeric header some users see — so one check covers them all.
         return upperSender.contains("SHREQ") ||
@@ -207,7 +208,7 @@ class MashreqBankParser : UAEBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Debit card purchases are expenses (any currency)
@@ -251,7 +252,7 @@ class MashreqBankParser : UAEBankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Mashreq-specific card indicators
         val mashreqCardPatterns = listOf(
@@ -268,7 +269,14 @@ class MashreqBankParser : UAEBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip non-transaction messages specific to Mashreq
         val nonTransactionKeywords = listOf(
@@ -325,7 +333,7 @@ class MashreqBankParser : UAEBankParser() {
 
         for (pattern in currencyPatterns) {
             pattern.find(message)?.let { match ->
-                val currencyCode = match.groupValues[1].uppercase()
+                val currencyCode = match.groupValues[1].uppercase(Locale.ROOT)
 
                 // Validate it's a 3-letter code (standard ISO currency format) but not month names
                 if (currencyCode.matches(Regex("""[A-Z]{3}""")) &&

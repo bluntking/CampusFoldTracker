@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.CompiledPatterns
 import com.pennywiseai.parser.core.MandateInfo
 import com.pennywiseai.parser.core.TransactionType
@@ -19,7 +20,7 @@ class HDFCBankParser : BaseIndianBankParser() {
     override fun getBankName() = "HDFC Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
 
         // Common HDFC sender IDs
         val hdfcSenders = setOf(
@@ -300,7 +301,7 @@ class HDFCBankParser : BaseIndianBankParser() {
             super.detectIsCard(message)
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Use base class investment detection
         if (isInvestmentTransaction(lowerMessage)) {
@@ -487,7 +488,7 @@ class HDFCBankParser : BaseIndianBankParser() {
             return false
         }
 
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip NACH mandate processing notifications (not actual transactions)
         if (lowerMessage.contains("nach mandate") && lowerMessage.contains("received") &&

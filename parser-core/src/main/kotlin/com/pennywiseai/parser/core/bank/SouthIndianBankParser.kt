@@ -1,11 +1,8 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
-import kotlinx.datetime.Instant
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import java.math.BigDecimal
 
 /**
@@ -20,7 +17,7 @@ class SouthIndianBankParser : BaseIndianBankParser() {
     override fun getBankName() = "South Indian Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
 
         // Common South Indian Bank sender IDs
         val sibSenders = setOf(
@@ -64,10 +61,6 @@ class SouthIndianBankParser : BaseIndianBankParser() {
         val reference = extractReference(smsBody)
         val accountLast4 = extractAccountLast4(smsBody)
         val balance = extractBalance(smsBody)
-
-        // Parse date/time from message if available, otherwise use SMS timestamp
-        val dateTime = extractDateTime(smsBody) ?: Instant.fromEpochMilliseconds(timestamp)
-            .toLocalDateTime(TimeZone.currentSystemDefault())
 
         return ParsedTransaction(
             amount = amount,
@@ -212,7 +205,7 @@ class SouthIndianBankParser : BaseIndianBankParser() {
         return super.extractMerchant(message, sender)
     }
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Debit keywords
@@ -337,49 +330,15 @@ class SouthIndianBankParser : BaseIndianBankParser() {
         return super.extractBalance(message)
     }
 
-    /**
-     * Extract date and time from message.
-     * Format: "20-08-25 12:13:23" (YY-MM-DD HH:MM:SS)
-     */
-    private fun extractDateTime(message: String): LocalDateTime? {
-        // Pattern for "20-08-25 12:13:23" format
-        val dateTimePattern = Regex("""(\d{2}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})""")
-        dateTimePattern.find(message)?.let { match ->
-            val dateStr = match.groupValues[1]
-            val timeStr = match.groupValues[2]
-
-            return try {
-                // Parse YY-MM-DD format
-                val parts = dateStr.split("-")
-                if (parts.size == 3) {
-                    val year = 2000 + parts[0].toInt()
-                    val month = parts[1].toInt()
-                    val day = parts[2].toInt()
-
-                    // Parse HH:MM:SS format
-                    val timeParts = timeStr.split(":")
-                    if (timeParts.size == 3) {
-                        val hour = timeParts[0].toInt()
-                        val minute = timeParts[1].toInt()
-                        val second = timeParts[2].toInt()
-
-                        LocalDateTime(year, month, day, hour, minute, second)
-                    } else {
-                        null
-                    }
-                } else {
-                    null
-                }
-            } catch (e: Exception) {
-                null
-            }
-        }
-
-        return null
-    }
-
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP and promotional messages
         if (lowerMessage.contains("otp") ||

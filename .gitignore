@@ -18,3 +18,7 @@ local.properties
 
 # Reference repos
 reference_repos/
+
+# Signing keystores & secrets
+*.jks
+*.keystore

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -20,7 +21,7 @@ class OldHickoryParser : BankParser() {
             cleanSender == "8775907589" -> true
 
             // Text-based senders
-            sender.uppercase().let { upper ->
+            sender.uppercase(Locale.ROOT).let { upper ->
                 upper == "OLDHICKORY" ||
                         upper == "OHCU" ||
                         upper.contains("HICKORY") ||
@@ -28,7 +29,7 @@ class OldHickoryParser : BankParser() {
             } -> true
 
             // DLT patterns for US credit unions
-            sender.uppercase().matches(Regex("""^[A-Z]{2}-HICKORY-[A-Z]$""")) -> true
+            sender.uppercase(Locale.ROOT).matches(Regex("""^[A-Z]{2}-HICKORY-[A-Z]$""")) -> true
 
             else -> false
         }
@@ -57,7 +58,7 @@ class OldHickoryParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Posted transactions are typically expenses (debit transactions)
@@ -110,7 +111,14 @@ class OldHickoryParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Old Hickory specific transaction keywords
         val hickoryTransactionKeywords = listOf(

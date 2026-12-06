@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -15,7 +16,7 @@ class BankOfIndiaParser : BaseIndianBankParser() {
     override fun getBankName() = "Bank of India"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
 
         // Direct sender IDs
         val boiSenders = setOf(
@@ -82,7 +83,7 @@ class BankOfIndiaParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // BOI specific: Cash deposits should be INCOME (not investment)
         if (lowerMessage.contains("deposited in your account") ||
@@ -359,10 +360,18 @@ class BankOfIndiaParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip future debit notifications
         if (lowerMessage.contains("will be")) {
+            return false
+        }
+
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
             return false
         }
 

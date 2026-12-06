@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.components.*
 import com.campusfold.tracker.ui.theme.*
+import com.campusfold.tracker.util.CurrencyUtils
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -308,10 +309,11 @@ fun AccountsScreen(
                                 onUpdateBalance = { accountForManualBalance = account },
                                 onUseBankBalance = {
                                     viewModel.updateAccountAnchor(
-                                        account.id,
-                                        account.balancePaise,
-                                        account.balancePaise,
-                                        account.balanceAsOf
+                                        accountId = account.id,
+                                        balancePaise = account.balancePaise,
+                                        owedPaise = 0L,
+                                        asOf = account.balanceAsOf,
+                                        source = BalanceSource.AUTO
                                     )
                                 },
                                 onEdit = {
@@ -357,10 +359,11 @@ fun AccountsScreen(
                                 onUpdateBalance = { accountForManualBalance = card },
                                 onUseBankBalance = {
                                     viewModel.updateAccountAnchor(
-                                        card.id,
-                                        card.balancePaise,
-                                        card.balancePaise,
-                                        card.balanceAsOf
+                                        accountId = card.id,
+                                        balancePaise = 0L,
+                                        owedPaise = card.balancePaise,
+                                        asOf = card.balanceAsOf,
+                                        source = BalanceSource.AUTO
                                     )
                                 },
                                 onEdit = {
@@ -1024,7 +1027,7 @@ fun SetManualBalanceDialog(
             Button(
                 onClick = {
                     val amtDouble = amountInput.toDoubleOrNull() ?: 0.0
-                    val amtPaise = (amtDouble * 100).toLong().coerceAtLeast(0L)
+                    val amtPaise = CurrencyUtils.rupeesToPaise(amtDouble).coerceAtLeast(0L)
                     if (isCreditCard) {
                         onSaveAnchor(0L, amtPaise, selectedAsOf)
                     } else {

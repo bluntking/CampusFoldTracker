@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -51,7 +52,7 @@ class MixxByYasParser : BankParser() {
     override fun canHandle(sender: String): Boolean {
         // Normalize by stripping spaces, dashes and underscores so "MIXX BY YAS",
         // "MIXX-BY-YAS" and "MixxByYas" all collapse to MIXXBYYAS.
-        val normalized = sender.uppercase().replace(Regex("""[\s\-_]"""), "")
+        val normalized = sender.uppercase(Locale.ROOT).replace(Regex("""[\s\-_]"""), "")
         return normalized.contains("MIXXBYYAS")
     }
 
@@ -93,7 +94,7 @@ class MixxByYasParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             // Inbound: push transfer, interest reward
             lower.contains("you have received") -> TransactionType.INCOME
@@ -113,7 +114,7 @@ class MixxByYasParser : BankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // #1 Outbound P2P to a (masked) phone number — never emit the number.
         if (lower.contains("money sent successfully")) {
@@ -182,7 +183,14 @@ class MixxByYasParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lower = message.lowercase(Locale.ROOT)
 
         // Must look like a Mixx wallet message.
         if (!lower.contains("tsh") && !lower.contains("payment successful")) {

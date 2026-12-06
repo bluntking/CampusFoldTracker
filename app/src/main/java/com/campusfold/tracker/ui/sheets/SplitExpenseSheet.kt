@@ -31,6 +31,7 @@ import com.campusfold.tracker.ui.components.FoldCard
 import com.campusfold.tracker.ui.components.MonospaceCurrencyText
 import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.theme.*
+import com.campusfold.tracker.util.CurrencyUtils
 import kotlin.math.round
 
 enum class SplitMode {
@@ -451,7 +452,8 @@ fun SplitExpenseSheet(
                     onSaveSplits(calculatedSplits)
                     onDismiss()
                 },
-                enabled = selectedPersonIds.isNotEmpty(),
+                enabled = selectedPersonIds.isNotEmpty() &&
+                        CurrencyUtils.rupeesToPaise(friendsTotalOwed) <= transaction.amountPaise,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = NeonEmerald,
                     contentColor = OledBlack

@@ -11,7 +11,7 @@ android {
     defaultConfig {
         applicationId = "com.campusfold.tracker"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 35
         versionCode = 203
         versionName = "2.0.3"
         manifestPlaceholders["appName"] = "CampusFold"
@@ -22,26 +22,40 @@ android {
         }
     }
 
+    val releaseKeystorePath = System.getenv("KEYSTORE_PATH")
+    val releaseKeystorePassword = System.getenv("KEYSTORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("KEY_PASSWORD")
+    val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
+        !releaseKeystorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
+
     signingConfigs {
-        create("release") {
-            storeFile = file("keystore/campusfold.jks")
-            storePassword = "campusfold123"
-            keyAlias = "campusfold"
-            keyPassword = "campusfold123"
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            // Uses default Android debug keystore
         }
     }
 
@@ -63,10 +77,6 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
-            excludes += "META-INF/NOTICE.md"
-            excludes += "META-INF/LICENSE.md"
-            excludes += "META-INF/NOTICE"
-            excludes += "META-INF/LICENSE"
         }
     }
 }
@@ -96,6 +106,10 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 
+    // SQLCipher for encrypted Room database
+    implementation("net.zetetic:sqlcipher-android:4.6.1")
+    implementation("androidx.sqlite:sqlite-ktx:2.4.0")
+
     // LiteRT-LM >= 0.14 calls SendChannel.close$default as an interface static; only
     // coroutines >= 1.11.0 provides it (LiteRT-LM 0.14+ otherwise fails with NoSuchMethodError).
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
@@ -116,10 +130,6 @@ dependencies {
 
     // WorkManager
     implementation("androidx.work:work-runtime-ktx:2.9.1")
-
-    // Jakarta/JavaMail for Android (MIME parsing, IMAP SSL, incremental UID sync)
-    implementation("com.sun.mail:android-mail:1.6.7")
-    implementation("com.sun.mail:android-activation:1.6.7")
 
     // Unit Testing
     testImplementation("junit:junit:4.13.2")

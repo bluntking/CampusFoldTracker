@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -31,7 +32,7 @@ class NMBTanzaniaParser : BankParser() {
     override fun getCurrency() = "TZS"
 
     override fun canHandle(sender: String): Boolean {
-        return sender.uppercase().contains("NMB")
+        return sender.uppercase(Locale.ROOT).contains("NMB")
     }
 
     // Currency token allowing the doubled "TZS TZS" form: "TZS", "TSH", "Tsh",
@@ -54,7 +55,7 @@ class NMBTanzaniaParser : BankParser() {
             "kimetumwa"       // fallback; amount usually precedes this in Swahili sends
         )
 
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         for (anchor in anchors) {
             val idx = lower.indexOf(anchor)
             if (idx < 0) continue
@@ -82,7 +83,7 @@ class NMBTanzaniaParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             // INCOME — first-person "received".
             lower.contains("umepokea") -> TransactionType.INCOME
@@ -167,7 +168,7 @@ class NMBTanzaniaParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // Reject OTP / secret-code noise (never emit "namba ya siri").
         if (lower.contains("otp") ||

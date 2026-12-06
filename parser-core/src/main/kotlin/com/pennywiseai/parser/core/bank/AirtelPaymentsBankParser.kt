@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -17,7 +18,7 @@ class AirtelPaymentsBankParser : BankParser() {
     override fun getBankName() = "Airtel Payments Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         // Only handle Airtel Payments Bank, not prepaid recharges (Airtel-S)
         return normalizedSender.contains("AIRBNK")
     }
@@ -48,7 +49,7 @@ class AirtelPaymentsBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return when {
             lowerMessage.contains("credited with") -> TransactionType.INCOME
             lowerMessage.contains("is credited") -> TransactionType.INCOME
@@ -66,7 +67,7 @@ class AirtelPaymentsBankParser : BankParser() {
         // For basic credit/debit transactions, use bank name
         // In future, can enhance to extract merchant info from more detailed messages
 
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return when {
             lowerMessage.contains("airtel payments bank") -> "Airtel Payments Bank Transaction"
             else -> super.extractMerchant(message, sender) ?: "Airtel Payments Bank"
@@ -132,7 +133,7 @@ class AirtelPaymentsBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP and non-transaction messages
         if (lowerMessage.contains("otp") ||

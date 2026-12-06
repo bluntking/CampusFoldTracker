@@ -1,5 +1,7 @@
 package com.pennywiseai.parser.core.bank
 
+
+import java.util.Locale
 /**
  * TTB (TMBThanachart Bank) parser for Thai banking SMS messages.
  */
@@ -8,7 +10,7 @@ class TTBBankParser : BaseThailandBankParser() {
     override fun getBankName() = "TTB"
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         // Not contains("TMB"): that also captured India's Tamilnad Mercantile Bank
         // ("VA-TMBANK-S") and dropped every one of its SMS (#917).
         return upperSender == "TTB" ||

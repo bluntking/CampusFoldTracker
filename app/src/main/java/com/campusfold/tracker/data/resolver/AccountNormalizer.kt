@@ -17,26 +17,34 @@ object AccountNormalizer {
         }
     }
 
+    private val WORD_YES = Regex("""\byes\b""")
+    private val WORD_BOB = Regex("""\bbob\b""")
+    private val WORD_SC = Regex("""\bsc\b""")
+    private val WORD_RBL = Regex("""\brbl\b""")
+    private val WORD_PNB = Regex("""\bpnb\b""")
+    private val WORD_SBI = Regex("""\bsbi\b""")
+    private val WORD_IDBI = Regex("""\bidbi\b""")
+
     fun normalizeBank(rawBankName: String?): Pair<String, String> {
         val s = rawBankName?.trim() ?: ""
         val lower = s.lowercase(Locale.US)
         return when {
             lower.contains("axis") -> Pair("axis", "Axis Bank")
             lower.contains("hdfc") -> Pair("hdfc", "HDFC Bank")
-            lower.contains("sbi") || lower.contains("state bank") -> Pair("sbi", "State Bank of India")
+            WORD_SBI.containsMatchIn(lower) || lower.contains("state bank") -> Pair("sbi", "State Bank of India")
             lower.contains("icici") -> Pair("icici", "ICICI Bank")
-            lower.contains("pnb") || lower.contains("punjab national") -> Pair("pnb", "Punjab National Bank")
+            WORD_PNB.containsMatchIn(lower) || lower.contains("punjab national") -> Pair("pnb", "Punjab National Bank")
             lower.contains("kotak") -> Pair("kotak", "Kotak Mahindra Bank")
             lower.contains("jupiter") || lower.contains("federal") -> Pair("federal", "Federal Bank")
             lower.contains("indusind") -> Pair("indusind", "IndusInd Bank")
             lower.contains("idfc") -> Pair("idfc", "IDFC FIRST Bank")
-            lower.contains("baroda") || lower.contains("bob") -> Pair("bob", "Bank of Baroda")
+            lower.contains("baroda") || WORD_BOB.containsMatchIn(lower) -> Pair("bob", "Bank of Baroda")
             lower.contains("canara") -> Pair("canara", "Canara Bank")
             lower.contains("union") -> Pair("union", "Union Bank of India")
-            lower.contains("yes") -> Pair("yes", "Yes Bank")
-            lower.contains("rbl") -> Pair("rbl", "RBL Bank")
-            lower.contains("idbi") -> Pair("idbi", "IDBI Bank")
-            lower.contains("sc ") || lower.contains("standard chartered") -> Pair("sc", "Standard Chartered")
+            WORD_YES.containsMatchIn(lower) || lower.contains("yes bank") -> Pair("yes", "Yes Bank")
+            WORD_RBL.containsMatchIn(lower) -> Pair("rbl", "RBL Bank")
+            WORD_IDBI.containsMatchIn(lower) -> Pair("idbi", "IDBI Bank")
+            WORD_SC.containsMatchIn(lower) || lower.contains("standard chartered") -> Pair("sc", "Standard Chartered")
             lower.contains("hsbc") -> Pair("hsbc", "HSBC")
             lower.contains("onecard") -> Pair("onecard", "OneCard")
             lower.contains("slice") -> Pair("slice", "Slice")

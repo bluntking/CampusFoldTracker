@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -33,7 +34,7 @@ class StandardBankMozambiqueParser : BankParser() {
     override fun getCurrency() = "MZN"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("STDBANK") ||
                 normalizedSender == "7832265"
     }
@@ -64,7 +65,14 @@ class StandardBankMozambiqueParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lower = message.lowercase(Locale.ROOT)
         return lower.contains("credito") ||
                 lower.contains("debito") ||
                 lower.contains("operacao de compra")
@@ -103,7 +111,7 @@ class StandardBankMozambiqueParser : BankParser() {
             """de\s+[0-9.]+,[0-9]{2},?\s+([A-Za-z]{2,3})(?=\s|,|${'$'})""",
             RegexOption.IGNORE_CASE
         )
-        val token = pattern.find(message)?.groupValues?.get(1)?.uppercase() ?: return null
+        val token = pattern.find(message)?.groupValues?.get(1)?.uppercase(Locale.ROOT) ?: return null
         return when (token) {
             "MT", "MZN" -> "MZN"
             "USD" -> "USD"
@@ -112,7 +120,7 @@ class StandardBankMozambiqueParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("credito") -> TransactionType.INCOME
             lower.contains("debito") -> TransactionType.EXPENSE

@@ -1,8 +1,10 @@
 package com.campusfold.tracker.ui.components
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +75,7 @@ fun BalanceCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize()
                 .padding(20.dp)
         ) {
             // Header Row: Label & Eye Toggle
@@ -124,23 +127,27 @@ fun BalanceCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Headline Net Amount
+            // Headline Net Amount (animated count-up with tabular numerals)
             val netRupees = netOverview.netAvailableBalance
-            val formattedNet = if (isBalanceHidden) {
-                "₹ ••••••••"
+            if (isBalanceHidden) {
+                Text(
+                    text = "₹ ••••••••",
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    letterSpacing = (-0.5).sp
+                )
             } else {
                 val sign = if (netOverview.netAvailableBalancePaise < 0) "-" else ""
-                val absFormatted = currencyFormatter.format(kotlin.math.abs(netRupees))
-                "$sign$absFormatted"
+                AnimatedCurrencyText(
+                    targetAmount = kotlin.math.abs(netRupees),
+                    prefix = "${sign}₹",
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (netOverview.netAvailableBalancePaise < 0) NeonRose else TextPrimary,
+                    style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-0.6).sp)
+                )
             }
-
-            Text(
-                text = formattedNet,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (netOverview.netAvailableBalancePaise < 0) NeonRose else TextPrimary,
-                letterSpacing = (-0.5).sp
-            )
 
             Spacer(modifier = Modifier.height(16.dp))
             Divider(color = BorderCharcoal.copy(alpha = 0.6f), thickness = 1.dp)
@@ -160,12 +167,21 @@ fun BalanceCard(
                         fontFamily = FontFamily.Monospace
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (isBalanceHidden) "₹ •••••" else currencyFormatter.format(netOverview.totalSavingsBalance),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary
-                    )
+                    if (isBalanceHidden) {
+                        Text(
+                            text = "₹ •••••",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary
+                        )
+                    } else {
+                        AnimatedCurrencyText(
+                            targetAmount = netOverview.totalSavingsBalance,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NeonEmerald
+                        )
+                    }
                 }
 
                 // Credit Card Owed Column
@@ -180,12 +196,21 @@ fun BalanceCard(
                         fontFamily = FontFamily.Monospace
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (isBalanceHidden) "₹ •••••" else currencyFormatter.format(netOverview.totalCardOwed),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (netOverview.totalCardOwedPaise > 0) NeonAmber else TextSecondary
-                    )
+                    if (isBalanceHidden) {
+                        Text(
+                            text = "₹ •••••",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (netOverview.totalCardOwedPaise > 0) NeonAmber else TextSecondary
+                        )
+                    } else {
+                        AnimatedCurrencyText(
+                            targetAmount = netOverview.totalCardOwed,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (netOverview.totalCardOwedPaise > 0) NeonAmber else TextSecondary
+                        )
+                    }
                 }
             }
 

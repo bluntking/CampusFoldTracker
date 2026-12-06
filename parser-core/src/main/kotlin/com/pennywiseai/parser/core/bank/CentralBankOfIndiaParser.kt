@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -12,7 +13,7 @@ class CentralBankOfIndiaParser : BankParser() {
     override fun getBankName() = "Central Bank of India"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("CENTBK") ||
                 normalizedSender.contains("CBOI") ||
                 normalizedSender.contains("CENTRALBANK") ||
@@ -174,7 +175,7 @@ class CentralBankOfIndiaParser : BankParser() {
         )
         totalBalPattern.find(message)?.let { match ->
             val balanceStr = match.groupValues[1].replace(",", "")
-            val type = match.groupValues[2].uppercase()
+            val type = match.groupValues[2].uppercase(Locale.ROOT)
             return try {
                 val balance = BigDecimal(balanceStr)
                 // If DR (debit), make it negative
@@ -191,7 +192,7 @@ class CentralBankOfIndiaParser : BankParser() {
         )
         clearBalPattern.find(message)?.let { match ->
             val balanceStr = match.groupValues[1].replace(",", "")
-            val type = match.groupValues[2].uppercase()
+            val type = match.groupValues[2].uppercase(Locale.ROOT)
             return try {
                 val balance = BigDecimal(balanceStr)
                 if (type == "DR") balance.negate() else balance
@@ -217,7 +218,7 @@ class CentralBankOfIndiaParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             lowerMessage.contains("credited") -> TransactionType.INCOME
@@ -231,7 +232,14 @@ class CentralBankOfIndiaParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Check for CBoI-specific transaction keywords
         if ((lowerMessage.contains("credited by") ||

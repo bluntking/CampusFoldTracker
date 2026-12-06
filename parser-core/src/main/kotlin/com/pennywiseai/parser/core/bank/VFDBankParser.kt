@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -31,12 +32,12 @@ class VFDBankParser : BankParser() {
     override fun getCurrency() = "NGN"
 
     override fun canHandle(sender: String): Boolean {
-        val upper = sender.uppercase()
+        val upper = sender.uppercase(Locale.ROOT)
         return upper.contains("VFD")
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         if (lower.contains("otp") || lower.contains("verification code")) {
             return false
         }
@@ -48,7 +49,7 @@ class VFDBankParser : BankParser() {
     override fun extractTransactionType(message: String): TransactionType? {
         val match = Regex("""(?i)Amt:\s*N\s*[0-9,]+(?:\.\d{1,2})?\s*(DR|CR)\b""")
             .find(message) ?: return null
-        return when (match.groupValues[1].uppercase()) {
+        return when (match.groupValues[1].uppercase(Locale.ROOT)) {
             "DR" -> TransactionType.EXPENSE
             "CR" -> TransactionType.INCOME
             else -> null

@@ -38,18 +38,20 @@ class AccountMergeManager(
 
     @Suppress("UNCHECKED_CAST")
     private suspend fun <T> runInTransaction(block: suspend () -> T): T {
-        return if (transactionRunner != null) {
-            transactionRunner.invoke { block() } as T
+        if (transactionRunner != null) {
+            return transactionRunner.invoke { block() } as T
+        }
+        val hasOpenHelper = try {
+            db.openHelper
+            true
+        } catch (_: Throwable) {
+            false
+        }
+        return if (hasOpenHelper) {
+            db.withTransaction { block() }
         } else {
-            try {
-                db.withTransaction { block() }
-            } catch (e: Exception) {
-                if (e is NullPointerException || e is IllegalStateException) {
-                    block()
-                } else {
-                    throw e
-                }
-            }
+            // Test-only FakeAppDatabase without an initialized Room openHelper
+            block()
         }
     }
 
@@ -132,6 +134,38 @@ class AccountMergeManager(
                 val list = mutableListOf<Long>()
                 for (i in 0 until arr.length()) {
                     list.add(arr.getLong(i))
+                }
+                list
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+        fun serializeAliases(aliases: List<AccountAliasEntity>): String {
+            val arr = JSONArray()
+            aliases.forEach { alias ->
+                arr.put(JSONObject().apply {
+                    put("bankKey", alias.bankKey)
+                    put("last4", alias.last4)
+                })
+            }
+            return arr.toString()
+        }
+
+        fun deserializeAliases(jsonStr: String?, accountId: Long): List<AccountAliasEntity> {
+            if (jsonStr.isNullOrBlank()) return emptyList()
+            return try {
+                val arr = JSONArray(jsonStr)
+                val list = mutableListOf<AccountAliasEntity>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    list.add(
+                        AccountAliasEntity(
+                            accountId = accountId,
+                            bankKey = obj.getString("bankKey"),
+                            last4 = obj.getString("last4")
+                        )
+                    )
                 }
                 list
             } catch (_: Exception) {
@@ -440,8 +474,12 @@ class AccountMergeManager(
         )
         accountDao.updateAccount(updatedSurviving)
 
-        // 3. Move existing aliases from merged to surviving
-        accountAliasDao.reassignAliases(merged.id, surviving.id)
+        // 3. Move existing aliases from merged to surviving without PK collision
+        val mergedAliases = accountAliasDao.getAliasesForAccountSync(merged.id)
+        if (mergedAliases.isNotEmpty()) {
+            accountAliasDao.insertAliases(mergedAliases.map { it.copy(accountId = surviving.id) })
+            accountAliasDao.deleteAliasesForAccount(merged.id)
+        }
 
         // 4. Record merged account's own identifier as an alias for surviving account
         if (merged.bankKey.isNotBlank() && merged.last4.isNotBlank()) {
@@ -456,6 +494,8 @@ class AccountMergeManager(
 
         // 5. Snapshot and create merge_log entry
         val snapshotJson = serializeAccountSnapshot(merged)
+        val survivingSnapshotJson = serializeAccountSnapshot(surviving)
+        val mergedAliasesJson = serializeAliases(mergedAliases)
         val movedTxIdsJson = serializeMovedTransactionIds(movedTxIds)
 
         val logId = mergeLogDao.insertMergeLog(
@@ -465,7 +505,9 @@ class AccountMergeManager(
                 movedTransactionIds = movedTxIdsJson,
                 mode = mode,
                 createdAt = System.currentTimeMillis(),
-                undoneAt = null
+                undoneAt = null,
+                survivingAccountSnapshot = survivingSnapshotJson,
+                mergedAliasesJson = mergedAliasesJson
             )
         )
 
@@ -476,7 +518,8 @@ class AccountMergeManager(
     }
 
     /**
-     * Undoes a previous merge, restoring the original merged account and its transactions.
+     * Undoes a previous merge, restoring the original merged account, surviving account state,
+     * aliases, and moved transactions.
      */
     suspend fun undoMerge(mergeLogId: Long): Boolean = runInTransaction {
         val log = mergeLogDao.getMergeLogById(mergeLogId) ?: return@runInTransaction false
@@ -484,21 +527,41 @@ class AccountMergeManager(
 
         val restoredAccount = deserializeAccountSnapshot(log.mergedAccountSnapshot)
 
-        // 1. Re-insert the restored account
+        // 1. Restore surviving account's pre-merge state if snapshotted
+        log.survivingAccountSnapshot?.let { snap ->
+            accountDao.updateAccount(deserializeAccountSnapshot(snap))
+        }
+
+        // 2. Re-insert the restored account
         accountDao.insertAccount(restoredAccount)
 
-        // 2. Move original transactions back to restored account
+        // 3. Move original transactions back to restored account in safe SQLite variable chunks
         val movedTxIds = deserializeMovedTransactionIds(log.movedTransactionIds)
         if (movedTxIds.isNotEmpty()) {
-            transactionDao.updateAccountIdForTransactionIds(movedTxIds, restoredAccount.id)
+            movedTxIds.chunked(500).forEach { chunk ->
+                transactionDao.updateAccountIdForTransactionIds(chunk, restoredAccount.id)
+            }
         }
 
-        // 3. Remove the alias created during merge
+        // 4. Remove the alias created during merge and restore merged account's original aliases
         if (restoredAccount.bankKey.isNotBlank() && restoredAccount.last4.isNotBlank()) {
-            accountAliasDao.deleteAliasByBankKeyAndLast4(restoredAccount.bankKey, restoredAccount.last4)
+            accountAliasDao.deleteAlias(
+                AccountAliasEntity(
+                    accountId = log.survivingAccountId,
+                    bankKey = restoredAccount.bankKey,
+                    last4 = restoredAccount.last4
+                )
+            )
+        }
+        val originalAliases = deserializeAliases(log.mergedAliasesJson, restoredAccount.id)
+        if (originalAliases.isNotEmpty()) {
+            originalAliases.forEach { alias ->
+                accountAliasDao.deleteAlias(alias.copy(accountId = log.survivingAccountId))
+            }
+            accountAliasDao.insertAliases(originalAliases)
         }
 
-        // 4. Mark merge log as undone
+        // 5. Mark merge log as undone
         mergeLogDao.markUndone(log.id, System.currentTimeMillis())
 
         true

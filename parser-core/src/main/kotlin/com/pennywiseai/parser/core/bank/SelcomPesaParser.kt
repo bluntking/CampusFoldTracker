@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -28,7 +29,7 @@ class SelcomPesaParser : BankParser() {
     override fun getCurrency() = "TZS"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("SELCOM") ||
                 normalizedSender.contains("SELCOMPESA") ||
                 normalizedSender == "SELCOM PESA" ||
@@ -54,7 +55,7 @@ class SelcomPesaParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Received money = income
@@ -197,7 +198,7 @@ class SelcomPesaParser : BankParser() {
     override fun isMobileWallet(): Boolean = true
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Must contain "Confirmed" or "Accepted"
         if (!lowerMessage.contains("confirmed") && !lowerMessage.contains("accepted")) {
@@ -217,7 +218,7 @@ class SelcomPesaParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Card transactions mention "card ending with" or "using your card"
         return lowerMessage.contains("card ending") ||

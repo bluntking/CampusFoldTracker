@@ -1,7 +1,8 @@
 package com.campusfold.tracker.ui.components
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,7 +41,10 @@ fun SpendingGauge(
     val progress = min(1.0f, (spent / budgetLimit).toFloat()).coerceAtLeast(0.0f)
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
-        animationSpec = tween(durationMillis = 800),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
         label = "gaugeProgress"
     )
 
@@ -74,7 +78,7 @@ fun SpendingGauge(
             .height(160.dp),
         contentAlignment = Alignment.Center
     ) {
-        val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        val trackColor = BorderCharcoal.copy(alpha = 0.8f)
 
         Canvas(
             modifier = Modifier
@@ -121,13 +125,13 @@ fun SpendingGauge(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp
                 ),
-                color = MaterialTheme.colorScheme.onSurface
+                color = TextPrimary
             )
 
             Text(
                 text = "of ${currencyFormatter.format(budgetLimit)} limit",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = TextSecondary
             )
 
             Spacer(modifier = Modifier.height(6.dp))

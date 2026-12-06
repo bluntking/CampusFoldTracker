@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 
@@ -20,7 +21,7 @@ class Trading212Parser : BankParser() {
     override fun getCurrency() = "GBP"
 
     override fun canHandle(sender: String): Boolean =
-        sender.uppercase().replace(Regex("""[\s_-]"""), "") == "TRADING212"
+        sender.uppercase(Locale.ROOT).replace(Regex("""[\s_-]"""), "") == "TRADING212"
 
     private val interestPattern = Regex(
         """earned\s+£\s*([0-9,]+(?:\.\d{1,2})?)\s+interest""",

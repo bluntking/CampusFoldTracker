@@ -425,9 +425,9 @@ object CampusSmsParser {
         val detectedBank = detectBankName(body, sender)
 
         if (detectedBank != null && extractedTail != null) {
-            val isCard = lowerBody.contains("credit card") || lowerBody.contains("card") || lowerBody.contains(" cc ") || extractedTail == "8598"
-            val isSavings = lowerBody.contains("savings") || lowerBody.contains("saving") || extractedTail == "5557" || extractedTail == "5476"
-            val isJupiter = lowerBody.contains("jupiter") || extractedTail == "2548"
+            val isCard = lowerBody.contains("credit card") || lowerBody.contains("card") || lowerBody.contains(" cc ")
+            val isSavings = lowerBody.contains("savings") || lowerBody.contains("saving")
+            val isJupiter = lowerBody.contains("jupiter")
 
             return when {
                 isJupiter -> "$detectedBank (Jupiter) $extractedTail"

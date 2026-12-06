@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -16,7 +17,7 @@ class YesBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Yes Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         // DLT patterns for Yes Bank (XX-YESBNK-S format)
         return normalizedSender.matches(Regex("^[A-Z]{2}-YESBNK-S$")) ||
                 normalizedSender.matches(Regex("^[A-Z]{2}-YESBNK$")) ||
@@ -126,7 +127,7 @@ class YesBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Check for investment transactions first
         if (isInvestmentTransaction(lowerMessage)) {
@@ -159,7 +160,14 @@ class YesBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP and non-transaction messages
         if (lowerMessage.contains("otp") ||
@@ -197,7 +205,7 @@ class YesBankParser : BaseIndianBankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Yes Bank card patterns
         if (lowerMessage.contains("yes bank card")) {

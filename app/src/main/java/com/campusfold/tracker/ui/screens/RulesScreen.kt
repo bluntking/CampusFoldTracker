@@ -1109,6 +1109,9 @@ fun AddRuleDialog(
                                     text = { Text(at.name, fontSize = 11.sp, color = TextPrimary) },
                                     onClick = {
                                         actionType = at
+                                        if (at == ActionType.BLOCK || at == ActionType.CLEAR) {
+                                            actionValue = ""
+                                        }
                                         actionTypeMenuExpanded = false
                                     }
                                 )
@@ -1139,6 +1142,11 @@ fun AddRuleDialog(
                                         text = { Text(af.name, fontSize = 11.sp, color = TextPrimary) },
                                         onClick = {
                                             actionField = af
+                                            actionValue = if (af == TransactionField.CATEGORY) {
+                                                categories.firstOrNull()?.name ?: ""
+                                            } else {
+                                                ""
+                                            }
                                             actionFieldMenuExpanded = false
                                         }
                                     )
@@ -1227,7 +1235,10 @@ fun AddRuleDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            if (conditionValue.isNotBlank()) {
+                            val hasValidActionValue = actionType == ActionType.BLOCK ||
+                                    actionType == ActionType.CLEAR ||
+                                    actionValue.isNotBlank()
+                            if (conditionValue.isNotBlank() && hasValidActionValue) {
                                 val condition = RuleCondition(
                                     field = field,
                                     operator = operator,
@@ -1249,7 +1260,8 @@ fun AddRuleDialog(
                                 onAddRule(newRule)
                             }
                         },
-                        enabled = conditionValue.isNotBlank(),
+                        enabled = conditionValue.isNotBlank() &&
+                                (actionType == ActionType.BLOCK || actionType == ActionType.CLEAR || actionValue.isNotBlank()),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = NeonEmerald,
                             contentColor = OledBlack

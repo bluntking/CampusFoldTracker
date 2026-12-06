@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import java.math.BigDecimal
 
 /**
@@ -18,7 +19,7 @@ class UnionBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Union Bank of India"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("UNIONB") ||
                 normalizedSender.contains("UNIONBANK") ||
                 normalizedSender.contains("UBOI") ||
@@ -32,7 +33,20 @@ class UnionBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        // Union Bank includes "Never Share OTP/PIN/CVV" warning in transaction messages;
+        // strip that warning phrase before running base non-transaction / OTP guards.
+        val sanitized = message.replace(
+            Regex("""never\s+share\s+otp(?:/pin/cvv)?""", RegexOption.IGNORE_CASE),
+            ""
+        )
+        if (isNonTransactionMessage(sanitized) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(sanitized) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Union Bank includes "Never Share OTP/PIN/CVV" warning in transaction messages
         // Check if it's actually a transaction first before rejecting due to OTP keyword
@@ -197,7 +211,7 @@ class UnionBankParser : BaseIndianBankParser() {
     }
 
     private fun parseUPIMerchant(vpa: String): String {
-        val cleanVPA = vpa.lowercase()
+        val cleanVPA = vpa.lowercase(Locale.ROOT)
 
         return when {
             // Common payment apps and merchants
@@ -219,7 +233,7 @@ class UnionBankParser : BaseIndianBankParser() {
             else -> {
                 val parts = cleanVPA.split(".", "-", "_")
                 val matched = parts.firstOrNull { it.length > 3 && !it.all { char -> char.isDigit() } } ?: "merchant"
-                if (matched.isEmpty()) matched else matched.substring(0, 1).uppercase() + matched.substring(1)
+                if (matched.isEmpty()) matched else matched.substring(0, 1).uppercase(Locale.ROOT) + matched.substring(1)
             }
         }
     }

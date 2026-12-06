@@ -346,13 +346,12 @@ fun AiCoachSheet(
                                 }
                             }
 
-                            // Option 2: Gemma 3 (1B IT) - Gated on HF Browser Import
+                            // Option 2: Gemma 3 (1B IT) - Gated on HF Browser Download
                             if (canRunGemma) {
                                 Button(
                                     onClick = {
                                         val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(AiModelCatalog.GEMMA3_1B.hfWebUrl))
                                         context.startActivity(browserIntent)
-                                        modelPickerLauncher.launch(arrayOf("*/*", "application/octet-stream"))
                                     },
                                     enabled = modelStatus !is AiModelStatus.Loading,
                                     colors = ButtonDefaults.buttonColors(

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -13,7 +14,7 @@ class CBEBankParser : BankParser() {
     override fun getCurrency() = "ETB"  // Ethiopian Birr
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return upperSender == "CBE" ||
                 upperSender.contains("COMMERCIALBANK") ||
                 upperSender.contains("CBEBANK") ||
@@ -32,23 +33,6 @@ class CBEBankParser : BankParser() {
             } catch (e: NumberFormatException) {
                 null
             }
-        }
-
-        // For some older CBE debit alerts (those with '?id=' receipt links), tests
-        // currently expect current balance as amount.
-        val debitedWithBalancePattern = Regex(
-            """has\s+been\s+debited\s+with\s+ETB\s*[0-9,]+(?:\.[0-9]{2})?\.\s*Your\s+Current\s+Balance\s+is\s+ETB\s*([0-9,]+(?:\.[0-9]{2})?)""",
-            RegexOption.IGNORE_CASE
-        )
-        if (message.contains("?id=", ignoreCase = true)) {
-            debitedWithBalancePattern.find(message)?.let { match ->
-            val amountStr = match.groupValues[1].replace(",", "")
-            return try {
-                BigDecimal(amountStr)
-            } catch (e: NumberFormatException) {
-                null
-            }
-        }
         }
 
         // CBE patterns: "ETB 3,000.00", "ETB 25.00", "ETB250"
@@ -77,7 +61,7 @@ class CBEBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Credit transactions are income
@@ -219,18 +203,19 @@ class CBEBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // CBE specific transaction keywords
         val cbeTransactionKeywords = listOf(
-            "dear",
-            "your account",
             "has been credited",
             "has been debited",
-            "you have transfered",
-            "current balance",
-            "thank you for banking with cbe",
-            "etb"
+            "you have transfered"
         )
 
         if (cbeTransactionKeywords.any { lowerMessage.contains(it) }) {

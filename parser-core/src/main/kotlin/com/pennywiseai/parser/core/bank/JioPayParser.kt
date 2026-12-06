@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -15,7 +16,7 @@ class JioPayParser : BankParser() {
     override fun getBankName() = "JioPay"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("JIOPAY") ||
                 normalizedSender.endsWith("-JIOPAY-S") ||
                 normalizedSender.endsWith("-JIOPAY-T") ||
@@ -56,7 +57,7 @@ class JioPayParser : BankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Jio Recharge
@@ -122,7 +123,7 @@ class JioPayParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         // Bill payment confirmations ("Payment of Rs... has been received") are expenses
         if (lowerMessage.contains("payment of") && lowerMessage.contains("has been received")) {
             return TransactionType.EXPENSE
@@ -133,7 +134,7 @@ class JioPayParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Reject bill notifications and reminders (not actual transactions)
         if (lowerMessage.contains("e-bill") ||

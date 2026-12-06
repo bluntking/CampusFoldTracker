@@ -50,10 +50,10 @@ interface PersonDao {
     """)
     suspend fun getPersonWithBalance(personId: Long): PersonWithBalance?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertPerson(person: PersonEntity): Long
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertPersons(persons: List<PersonEntity>): List<Long>
 
     @Update

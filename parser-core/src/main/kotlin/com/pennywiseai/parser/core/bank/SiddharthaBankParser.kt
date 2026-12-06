@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -21,7 +22,7 @@ class SiddharthaBankParser : BankParser() {
     override fun getCurrency() = "NPR"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase().replace("-", "_")
+        val normalizedSender = sender.uppercase(Locale.ROOT).replace("-", "_")
         return normalizedSender.contains("SBL") ||
                 normalizedSender == "SBL_ALERT" ||
                 normalizedSender.contains("SIDDHARTHA")
@@ -46,7 +47,7 @@ class SiddharthaBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Withdrawn = expense (debit)
         if (lowerMessage.contains("withdrawn")) {
@@ -62,7 +63,7 @@ class SiddharthaBankParser : BankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Pattern 1: "QR Payment to FALCHA KHAJA GHAR - falcha"
         val qrPattern = Regex(
@@ -149,7 +150,7 @@ class SiddharthaBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP and promotional messages
         if (lowerMessage.contains("otp") ||

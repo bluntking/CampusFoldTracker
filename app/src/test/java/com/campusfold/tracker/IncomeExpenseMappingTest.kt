@@ -1,126 +1,120 @@
 package com.campusfold.tracker
 
+import android.content.Context
+import android.content.ContextWrapper
+import com.campusfold.tracker.data.TransactionRepository
 import com.campusfold.tracker.data.entity.TransactionEntity
 import com.campusfold.tracker.data.entity.TransactionType
-import com.campusfold.tracker.util.CurrencyUtils
-import org.junit.Assert.*
+import com.campusfold.tracker.data.pref.AppPreferences
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class IncomeExpenseMappingTest {
 
-    @Test
-    fun testReimbursementReducesExpenseShare() {
-        val originalExpense = TransactionEntity(
-            id = 10,
-            amount = 1200.0,
-            myActualShare = 1200.0,
-            type = TransactionType.EXPENSE,
-            paymentMode = "Axis Bank XX2003",
-            rawMerchant = "Bistro Dinner",
-            friendlyVendorName = "Bistro Dinner",
-            timestamp = System.currentTimeMillis()
-        )
+    private lateinit var tempDir: File
+    private lateinit var fakeDb: TestFakeAppDatabase
+    private lateinit var repo: TransactionRepository
 
-        val friendPayment = TransactionEntity(
-            id = 11,
-            amount = 400.0,
-            myActualShare = 400.0,
-            type = TransactionType.INCOME,
-            paymentMode = "UPI",
-            rawMerchant = "Pratosh via UPI",
-            friendlyVendorName = "Pratosh via UPI",
-            timestamp = System.currentTimeMillis()
-        )
+    private class FakeFilesContext(private val rootDir: File) : ContextWrapper(null) {
+        override fun getApplicationContext(): Context = this
+        override fun getFilesDir(): File = rootDir
+    }
 
-        // Simulate link calculation
-        val offsetAmount = friendPayment.amount
-        val updatedExpenseShare = (originalExpense.myActualShare - offsetAmount).coerceAtLeast(0.0)
-        val updatedExpense = originalExpense.copy(myActualSharePaise = CurrencyUtils.rupeesToPaise(updatedExpenseShare))
-
-        val updatedIncome = friendPayment.copy(
-            type = TransactionType.SPLIT_SETTLEMENT,
-            friendlyVendorName = "Reimbursement for ${originalExpense.friendlyVendorName}"
-        )
-
-        assertEquals(800.0, updatedExpense.myActualShare, 0.001)
-        assertEquals(TransactionType.SPLIT_SETTLEMENT, updatedIncome.type)
-        assertEquals("Reimbursement for Bistro Dinner", updatedIncome.friendlyVendorName)
+    @Before
+    fun setUp() {
+        tempDir = Files.createTempDirectory("income_expense_map_test").toFile()
+        fakeDb = TestFakeAppDatabase()
+        val ctx = FakeFilesContext(tempDir)
+        repo = TransactionRepository(fakeDb, AppPreferences(ctx), ctx)
     }
 
     @Test
-    fun testReimbursementExceedingShareClampsToZero() {
-        val originalExpense = TransactionEntity(
-            id = 20,
-            amount = 300.0,
-            myActualShare = 200.0,
-            type = TransactionType.EXPENSE,
-            paymentMode = "Axis Bank XX2003",
-            rawMerchant = "Coffee",
-            friendlyVendorName = "Coffee",
-            timestamp = System.currentTimeMillis()
-        )
+    fun testLinkAndUnlinkIncomeToExpensePreservesNormalIncomeType(): Unit = runBlocking {
+        try {
+            fakeDb.transactionDaoInstance.transactions[10L] = TransactionEntity(
+                id = 10L,
+                amountPaise = 1200_00L,
+                myActualSharePaise = 1200_00L,
+                type = TransactionType.EXPENSE,
+                paymentMode = "Axis Bank XX2003",
+                rawMerchant = "Bistro Dinner",
+                friendlyVendorName = "Bistro Dinner",
+                timestamp = 1_750_000_000_000L
+            )
+            fakeDb.transactionDaoInstance.transactions[11L] = TransactionEntity(
+                id = 11L,
+                amountPaise = 400_00L,
+                myActualSharePaise = 400_00L,
+                type = TransactionType.INCOME,
+                paymentMode = "UPI",
+                rawMerchant = "Pratosh via UPI",
+                friendlyVendorName = "Pratosh via UPI",
+                timestamp = 1_750_000_100_000L
+            )
 
-        val offsetAmount = 250.0
-        val updatedExpenseShare = (originalExpense.myActualShare - offsetAmount).coerceAtLeast(0.0)
+            repo.linkIncomeToExpensePaise(incomeTransactionId = 11L, expenseTransactionId = 10L)
 
-        assertEquals(0.0, updatedExpenseShare, 0.001)
+            val linkedExpense = fakeDb.transactionDaoInstance.transactions[10L]!!
+            val linkedIncome = fakeDb.transactionDaoInstance.transactions[11L]!!
+
+            assertEquals(800_00L, linkedExpense.myActualSharePaise)
+            assertEquals(11L, linkedExpense.linkedIncomeId)
+            assertEquals(400_00L, linkedExpense.reimbursedOffsetPaise)
+            assertEquals(1200_00L, linkedExpense.previousSharePaise)
+
+            // v2.0.2+ preserves INCOME type and original vendor name
+            assertEquals(TransactionType.INCOME, linkedIncome.type)
+            assertEquals(10L, linkedIncome.linkedExpenseId)
+            assertEquals("Pratosh via UPI", linkedIncome.friendlyVendorName)
+
+            repo.unlinkTransaction(11L)
+
+            val unlinkedExpense = fakeDb.transactionDaoInstance.transactions[10L]!!
+            val unlinkedIncome = fakeDb.transactionDaoInstance.transactions[11L]!!
+            assertEquals(1200_00L, unlinkedExpense.myActualSharePaise)
+            assertNull(unlinkedExpense.linkedIncomeId)
+            assertNull(unlinkedIncome.linkedExpenseId)
+            assertEquals(TransactionType.INCOME, unlinkedIncome.type)
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 
     @Test
-    fun testUnlinkRestoresExpenseShareAndIncomeType() {
-        val originalExpense = TransactionEntity(
-            id = 30,
-            amountPaise = 150000L,
-            myActualSharePaise = 150000L,
-            type = TransactionType.EXPENSE,
-            paymentMode = "Axis Bank XX2003",
-            rawMerchant = "Dinner",
-            friendlyVendorName = "Dinner",
-            timestamp = 1000L
-        )
+    fun testReimbursementExceedingShareClampsToZero(): Unit = runBlocking {
+        try {
+            fakeDb.transactionDaoInstance.transactions[20L] = TransactionEntity(
+                id = 20L,
+                amountPaise = 300_00L,
+                myActualSharePaise = 200_00L,
+                type = TransactionType.EXPENSE,
+                paymentMode = "Axis Bank XX2003",
+                rawMerchant = "Coffee",
+                friendlyVendorName = "Coffee",
+                timestamp = 1_750_000_000_000L
+            )
+            fakeDb.transactionDaoInstance.transactions[21L] = TransactionEntity(
+                id = 21L,
+                amountPaise = 500_00L,
+                myActualSharePaise = 500_00L,
+                type = TransactionType.INCOME,
+                paymentMode = "UPI",
+                rawMerchant = "Friend",
+                friendlyVendorName = "Friend",
+                timestamp = 1_750_000_100_000L
+            )
 
-        val incomeTx = TransactionEntity(
-            id = 31,
-            amountPaise = 50000L,
-            myActualSharePaise = 50000L,
-            type = TransactionType.INCOME,
-            paymentMode = "UPI",
-            rawMerchant = "Alex Morgan",
-            friendlyVendorName = "Alex Morgan",
-            timestamp = 2000L
-        )
+            repo.linkIncomeToExpensePaise(incomeTransactionId = 21L, expenseTransactionId = 20L)
 
-        // Perform link
-        val offsetPaise = 50000L
-        val linkedExpense = originalExpense.copy(
-            myActualSharePaise = originalExpense.myActualSharePaise - offsetPaise,
-            description = "[LINKED_INCOME:${incomeTx.id}|OFFSET:$offsetPaise]"
-        )
-        val linkedIncome = incomeTx.copy(
-            type = TransactionType.SPLIT_SETTLEMENT,
-            friendlyVendorName = "Reimbursement for ${originalExpense.friendlyVendorName}",
-            description = "[LINKED_TO_EXPENSE:${originalExpense.id}|OFFSET:$offsetPaise|PREV_SHARE:${originalExpense.myActualSharePaise}]"
-        )
-
-        assertEquals(100000L, linkedExpense.myActualSharePaise)
-        assertEquals(TransactionType.SPLIT_SETTLEMENT, linkedIncome.type)
-
-        // Perform unlink logic
-        val incomeLinkMatch = Regex("""\[LINKED_TO_EXPENSE:(\d+)\|OFFSET:(\d+)(?:\|PREV_SHARE:(\d+))?\]""").find(linkedIncome.description!!)
-        assertNotNull(incomeLinkMatch)
-        val prevShare = incomeLinkMatch!!.groupValues[3].toLong()
-        val restoredExpense = linkedExpense.copy(
-            myActualSharePaise = prevShare,
-            description = null
-        )
-        val restoredIncome = linkedIncome.copy(
-            type = TransactionType.INCOME,
-            friendlyVendorName = linkedIncome.rawMerchant,
-            description = null
-        )
-
-        assertEquals("Expense share must be restored to original share", 150000L, restoredExpense.myActualSharePaise)
-        assertEquals("Income type must be restored to INCOME", TransactionType.INCOME, restoredIncome.type)
-        assertEquals("Vendor name must be restored to original raw merchant", "Alex Morgan", restoredIncome.friendlyVendorName)
+            val updatedExpense = fakeDb.transactionDaoInstance.transactions[20L]!!
+            assertEquals(0L, updatedExpense.myActualSharePaise)
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }

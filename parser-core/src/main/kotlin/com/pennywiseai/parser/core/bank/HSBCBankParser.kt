@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -12,7 +13,7 @@ class HSBCBankParser : BankParser() {
     override fun getBankName() = "HSBC Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("HSBC") ||
                 normalizedSender.contains("HSBCIN") ||
                 // DLT patterns
@@ -52,7 +53,7 @@ class HSBCBankParser : BankParser() {
 
     private fun detectCurrency(message: String): String {
         val currencyPattern = Regex("""(EGP|INR|USD|GBP|EUR|AED|SAR|OMR|BHD|KWD|QAR)\s+[\d,]+""", RegexOption.IGNORE_CASE)
-        return currencyPattern.find(message)?.groupValues?.get(1)?.uppercase() ?: "INR"
+        return currencyPattern.find(message)?.groupValues?.get(1)?.uppercase(Locale.ROOT) ?: "INR"
     }
 
     override fun extractAmount(message: String): BigDecimal? {
@@ -297,7 +298,7 @@ class HSBCBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Debit card transactions - "Thank you for using HSBC Debit Card"
@@ -327,7 +328,7 @@ class HSBCBankParser : BankParser() {
      * Pattern: "your NEFT transaction... has been credited to the [BANK] A/c... of [NAME]"
      */
     private fun isOutgoingNeftTransfer(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Must be a NEFT/RTGS/IMPS transaction
         if (!lowerMessage.contains("neft") &&
@@ -342,7 +343,7 @@ class HSBCBankParser : BankParser() {
             RegexOption.IGNORE_CASE
         )
         creditedToOtherBankPattern.find(message)?.let { match ->
-            val bankName = match.groupValues[1].uppercase()
+            val bankName = match.groupValues[1].uppercase(Locale.ROOT)
             // If credited to a non-HSBC account, it's an outgoing transfer
             if (bankName != "HSBC") {
                 return true
@@ -359,7 +360,14 @@ class HSBCBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP messages
         if (lowerMessage.contains("otp is") || lowerMessage.contains("otp valid for")) {

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -14,7 +15,7 @@ class JuspayParser : BaseIndianBankParser() {
     override fun getCurrency() = "INR"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("JUSPAY") ||
                 normalizedSender.contains("APAY") ||
                 normalizedSender == "AMAZON PAY"
@@ -67,7 +68,7 @@ class JuspayParser : BaseIndianBankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Pattern 1: "successful at merchant" - improved to capture multi-word merchants
         // Captures everything between "successful at" and the period or "Updated Balance"
@@ -96,15 +97,15 @@ class JuspayParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             lowerMessage.contains("debited") -> TransactionType.EXPENSE
             lowerMessage.contains("payment") -> TransactionType.EXPENSE
             lowerMessage.contains("charged") -> TransactionType.EXPENSE
-            lowerMessage.contains("credited") -> TransactionType.CREDIT
-            lowerMessage.contains("refunded") -> TransactionType.CREDIT
-            lowerMessage.contains("received") -> TransactionType.CREDIT
+            lowerMessage.contains("credited") -> TransactionType.INCOME
+            lowerMessage.contains("refunded") -> TransactionType.INCOME
+            lowerMessage.contains("received") -> TransactionType.INCOME
             else -> null
         }
     }
@@ -132,15 +133,17 @@ class JuspayParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) || FinancialMessageSafety.hasExplicitFailure(message)) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Check for transaction keywords
         val transactionKeywords = listOf(
             "debited for",
             "payment of rs",
             "using apay balance",
-            "transaction reference number",
-            "updated balance is"
+            "transaction reference number"
         )
 
         return transactionKeywords.any { lowerMessage.contains(it) } ||

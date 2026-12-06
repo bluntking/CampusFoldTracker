@@ -322,7 +322,8 @@ object BackupManager {
                         val obj = arr.getJSONObject(i)
                         val displayName = obj.optString("displayName", obj.optString("name", "Account"))
                         val bankName = obj.optString("bankName", "")
-                        val bankKey = obj.optString("bankKey", bankName.trim().uppercase())
+                        val bankKey = obj.optString("bankKey").takeIf { it.isNotBlank() }
+                            ?: com.campusfold.tracker.data.resolver.AccountNormalizer.normalizeBank(bankName).first
                         val last4 = obj.optString("last4", "")
                         val typeStr = obj.optString("type", obj.optString("accountType", "UNASSIGNED"))
                         val type = try {

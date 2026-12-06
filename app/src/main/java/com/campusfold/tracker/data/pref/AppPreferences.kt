@@ -19,6 +19,7 @@ class AppPreferences(private val context: Context) {
     companion object {
         private val LAST_SMS_SYNC = longPreferencesKey("last_sms_sync_timestamp")
         private val OVERALL_MONTHLY_BUDGET = doublePreferencesKey("overall_monthly_budget")
+        private val OVERALL_MONTHLY_BUDGET_PAISE = longPreferencesKey("overall_monthly_budget_paise")
         private val SAVED_AI_MODEL_PATH = stringPreferencesKey("saved_ai_model_path")
         private val GMAIL_SYNC_EMAIL = stringPreferencesKey("gmail_sync_email")
         private val GMAIL_SYNC_APP_PASSWORD = stringPreferencesKey("gmail_sync_app_password")
@@ -41,6 +42,13 @@ class AppPreferences(private val context: Context) {
         private val CUSTOM_BANK_SENDERS = stringSetPreferencesKey("custom_bank_senders")
         private val SCAN_ALL_SENDERS = booleanPreferencesKey("scan_all_senders")
         private val GMAIL_LAST_SYNC_STATS_JSON = stringPreferencesKey("gmail_last_sync_stats_json")
+        private val GMAIL_OAUTH_ACCESS_TOKEN = stringPreferencesKey("gmail_oauth_access_token")
+        private val GMAIL_OAUTH_REFRESH_TOKEN = stringPreferencesKey("gmail_oauth_refresh_token")
+        private val GMAIL_OAUTH_TOKEN_EXPIRY = longPreferencesKey("gmail_oauth_token_expiry")
+        private val GMAIL_OAUTH_CLIENT_ID = stringPreferencesKey("gmail_oauth_client_id")
+        private val GMAIL_HISTORY_ID = stringPreferencesKey("gmail_history_id")
+        private val GMAIL_PKCE_VERIFIER = stringPreferencesKey("gmail_pkce_verifier")
+        private val GMAIL_PKCE_STATE = stringPreferencesKey("gmail_pkce_state")
     }
 
     // ─── Onboarding & Appearance Preferences ──────────────────────────────────
@@ -60,18 +68,36 @@ class AppPreferences(private val context: Context) {
         }
     }
 
+    private fun encryptPrefValue(plain: String): String {
+        if (plain.isEmpty()) return ""
+        val enc = KeystoreHelper.encrypt(plain)
+        check(!enc.startsWith("PLAIN:")) { "Android Keystore encryption unavailable; refusing to store plaintext secret" }
+        return "ENC:$enc"
+    }
+
+    private fun decryptPrefValue(stored: String?): String? {
+        if (stored.isNullOrBlank()) return null
+        return when {
+            stored.startsWith("ENC:") -> KeystoreHelper.decrypt(stored.removePrefix("ENC:"))
+            stored.startsWith("PLAIN:") -> null
+            else -> stored // Legacy unencrypted preference before upgrade
+        }
+    }
+
     val userName: Flow<String> = context.dataStore.data.map { preferences ->
-        preferences[USER_NAME] ?: ""
+        decryptPrefValue(preferences[USER_NAME]) ?: ""
     }
 
     suspend fun getUserNameSync(): String {
         val prefs = context.dataStore.data.first()
-        return prefs[USER_NAME] ?: ""
+        return decryptPrefValue(prefs[USER_NAME]) ?: ""
     }
 
     suspend fun setUserName(name: String) {
+        val trimmed = name.trim()
+        val encrypted = if (trimmed.isEmpty()) "" else encryptPrefValue(trimmed)
         context.dataStore.edit { preferences ->
-            preferences[USER_NAME] = name.trim()
+            preferences[USER_NAME] = encrypted
         }
     }
 
@@ -96,7 +122,7 @@ class AppPreferences(private val context: Context) {
     }
 
     val dynamicColor: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[DYNAMIC_COLOR] ?: true
+        preferences[DYNAMIC_COLOR] ?: false
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {
@@ -158,25 +184,23 @@ class AppPreferences(private val context: Context) {
     }
 
     val gmailSyncEmail: Flow<String?> = context.dataStore.data.map { preferences ->
-        preferences[GMAIL_SYNC_EMAIL]
+        decryptPrefValue(preferences[GMAIL_SYNC_EMAIL])
     }
 
     /**
      * Decrypts the Gmail app password with Android Keystore on flow emissions.
-     * Returns null if decryption fails (never returns raw ciphertext).
+     * Returns null if decryption fails (never returns raw ciphertext or PLAIN: fallback).
      */
     val gmailSyncAppPassword: Flow<String?> = context.dataStore.data.map { preferences ->
         val raw = preferences[GMAIL_SYNC_APP_PASSWORD]
-        if (raw.isNullOrBlank()) null
-        else if (raw.startsWith("PLAIN:")) raw.removePrefix("PLAIN:")
+        if (raw.isNullOrBlank() || raw.startsWith("PLAIN:")) null
         else KeystoreHelper.decrypt(raw)
     }.flowOn(Dispatchers.IO)
 
     val isKeystoreDecryptionFailed: Flow<Boolean> = context.dataStore.data.map { preferences ->
         val raw = preferences[GMAIL_SYNC_APP_PASSWORD]
-        if (!raw.isNullOrBlank() && !raw.startsWith("PLAIN:")) {
-            val decrypted = KeystoreHelper.decrypt(raw)
-            decrypted == null
+        if (!raw.isNullOrBlank()) {
+            raw.startsWith("PLAIN:") || KeystoreHelper.decrypt(raw) == null
         } else {
             false
         }
@@ -231,17 +255,18 @@ class AppPreferences(private val context: Context) {
     suspend fun getGmailCredentialsSync(): Pair<String?, String?> {
         val prefs = context.dataStore.data.first()
         val rawPassword = prefs[GMAIL_SYNC_APP_PASSWORD]
-        val decryptedPassword = if (rawPassword.isNullOrBlank()) null
-        else if (rawPassword.startsWith("PLAIN:")) rawPassword.removePrefix("PLAIN:")
+        val decryptedPassword = if (rawPassword.isNullOrBlank() || rawPassword.startsWith("PLAIN:")) null
         else KeystoreHelper.decrypt(rawPassword)
-        return Pair(prefs[GMAIL_SYNC_EMAIL], decryptedPassword)
+        return Pair(decryptPrefValue(prefs[GMAIL_SYNC_EMAIL]), decryptedPassword)
     }
 
     suspend fun saveGmailCredentials(email: String, appPassword: String) {
         val sanitizedPassword = appPassword.replace(" ", "").trim()
         val encryptedPassword = KeystoreHelper.encrypt(sanitizedPassword)
+        check(!encryptedPassword.startsWith("PLAIN:")) { "Android Keystore encryption unavailable; refusing to store plaintext password" }
+        val encryptedEmail = encryptPrefValue(email.trim())
         context.dataStore.edit { preferences ->
-            preferences[GMAIL_SYNC_EMAIL] = email.trim()
+            preferences[GMAIL_SYNC_EMAIL] = encryptedEmail
             preferences[GMAIL_SYNC_APP_PASSWORD] = encryptedPassword
         }
     }
@@ -298,12 +323,123 @@ class AppPreferences(private val context: Context) {
         }
     }
 
+    // ─── Gmail REST API + OAuth 2.0 PKCE Storage ─────────────────────────────
+
+    val gmailOAuthConnected: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        !preferences[GMAIL_OAUTH_REFRESH_TOKEN].isNullOrBlank()
+    }
+
+    val gmailOAuthClientId: Flow<String?> = context.dataStore.data.map { preferences ->
+        decryptPrefValue(preferences[GMAIL_OAUTH_CLIENT_ID])
+    }
+
+    suspend fun getGmailOAuthClientIdSync(): String? {
+        return decryptPrefValue(context.dataStore.data.first()[GMAIL_OAUTH_CLIENT_ID])?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setGmailOAuthClientId(clientId: String) {
+        val trimmed = clientId.trim()
+        val encrypted = if (trimmed.isBlank()) null else encryptPrefValue(trimmed)
+        context.dataStore.edit { preferences ->
+            if (encrypted == null) preferences.remove(GMAIL_OAUTH_CLIENT_ID)
+            else preferences[GMAIL_OAUTH_CLIENT_ID] = encrypted
+        }
+    }
+
+    suspend fun saveGmailPkceSession(verifier: String, state: String) {
+        val encVerifier = encryptPrefValue(verifier)
+        val encState = encryptPrefValue(state)
+        context.dataStore.edit { preferences ->
+            preferences[GMAIL_PKCE_VERIFIER] = encVerifier
+            preferences[GMAIL_PKCE_STATE] = encState
+        }
+    }
+
+    suspend fun getAndClearGmailPkceSession(): Pair<String?, String?> {
+        val prefs = context.dataStore.data.first()
+        val verifier = decryptPrefValue(prefs[GMAIL_PKCE_VERIFIER])
+        val state = decryptPrefValue(prefs[GMAIL_PKCE_STATE])
+        context.dataStore.edit { preferences ->
+            preferences.remove(GMAIL_PKCE_VERIFIER)
+            preferences.remove(GMAIL_PKCE_STATE)
+        }
+        return verifier to state
+    }
+
+    suspend fun saveGmailOAuthTokens(
+        email: String?,
+        accessToken: String,
+        refreshToken: String?,
+        expiresInSeconds: Long
+    ) {
+        val encAccess = KeystoreHelper.encrypt(accessToken)
+        check(!encAccess.startsWith("PLAIN:")) { "Android Keystore encryption unavailable; refusing to store plaintext OAuth access token" }
+        val encRefresh = refreshToken?.takeIf { it.isNotBlank() }?.let {
+            val enc = KeystoreHelper.encrypt(it)
+            check(!enc.startsWith("PLAIN:")) { "Android Keystore encryption unavailable; refusing to store plaintext OAuth refresh token" }
+            enc
+        }
+        val encEmail = email?.takeIf { it.isNotBlank() }?.let { encryptPrefValue(it.trim()) }
+        val expiryMillis = System.currentTimeMillis() + (expiresInSeconds * 1000L)
+        context.dataStore.edit { preferences ->
+            if (encEmail != null) {
+                preferences[GMAIL_SYNC_EMAIL] = encEmail
+            }
+            preferences[GMAIL_OAUTH_ACCESS_TOKEN] = encAccess
+            if (encRefresh != null) {
+                preferences[GMAIL_OAUTH_REFRESH_TOKEN] = encRefresh
+            }
+            preferences[GMAIL_OAUTH_TOKEN_EXPIRY] = expiryMillis
+        }
+    }
+
+    suspend fun getGmailOAuthTokensSync(): Triple<String?, String?, Long> {
+        val prefs = context.dataStore.data.first()
+        val rawAccess = prefs[GMAIL_OAUTH_ACCESS_TOKEN]
+        val rawRefresh = prefs[GMAIL_OAUTH_REFRESH_TOKEN]
+        val access = rawAccess?.takeIf { it.isNotBlank() && !it.startsWith("PLAIN:") }?.let {
+            KeystoreHelper.decrypt(it)
+        }
+        val refresh = rawRefresh?.takeIf { it.isNotBlank() && !it.startsWith("PLAIN:") }?.let {
+            KeystoreHelper.decrypt(it)
+        }
+        val expiry = prefs[GMAIL_OAUTH_TOKEN_EXPIRY] ?: 0L
+        return Triple(access, refresh, expiry)
+    }
+
+    suspend fun clearGmailOAuthSession() {
+        context.dataStore.edit { preferences ->
+            preferences.remove(GMAIL_OAUTH_ACCESS_TOKEN)
+            preferences.remove(GMAIL_OAUTH_REFRESH_TOKEN)
+            preferences.remove(GMAIL_OAUTH_TOKEN_EXPIRY)
+            preferences.remove(GMAIL_HISTORY_ID)
+            preferences.remove(GMAIL_SYNC_EMAIL)
+        }
+    }
+
+    suspend fun getGmailHistoryIdSync(): String? {
+        return context.dataStore.data.first()[GMAIL_HISTORY_ID]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setGmailHistoryId(historyId: String?) {
+        context.dataStore.edit { preferences ->
+            if (historyId.isNullOrBlank()) preferences.remove(GMAIL_HISTORY_ID)
+            else preferences[GMAIL_HISTORY_ID] = historyId
+        }
+    }
+
     val lastSmsSyncTimestamp: Flow<Long> = context.dataStore.data.map { preferences ->
         preferences[LAST_SMS_SYNC] ?: 0L
     }
 
-    val overallMonthlyBudget: Flow<Double> = context.dataStore.data.map { preferences ->
-        preferences[OVERALL_MONTHLY_BUDGET] ?: 20000.0
+    val overallMonthlyBudgetPaise: Flow<Long> = context.dataStore.data.map { preferences ->
+        preferences[OVERALL_MONTHLY_BUDGET_PAISE]
+            ?: preferences[OVERALL_MONTHLY_BUDGET]?.let { com.campusfold.tracker.util.CurrencyUtils.rupeesToPaise(it) }
+            ?: 2_000_000L
+    }
+
+    val overallMonthlyBudget: Flow<Double> = overallMonthlyBudgetPaise.map { paise ->
+        com.campusfold.tracker.util.CurrencyUtils.paiseToRupees(paise)
     }
 
     suspend fun setLastSmsSyncTimestamp(timestamp: Long) {
@@ -312,15 +448,26 @@ class AppPreferences(private val context: Context) {
         }
     }
 
-    suspend fun setOverallMonthlyBudget(budget: Double) {
+    suspend fun setOverallMonthlyBudgetPaise(budgetPaise: Long) {
         context.dataStore.edit { preferences ->
-            preferences[OVERALL_MONTHLY_BUDGET] = budget
+            preferences[OVERALL_MONTHLY_BUDGET_PAISE] = budgetPaise
+            preferences[OVERALL_MONTHLY_BUDGET] = com.campusfold.tracker.util.CurrencyUtils.paiseToRupees(budgetPaise)
         }
     }
 
-    suspend fun getOverallMonthlyBudgetSync(): Double {
+    suspend fun setOverallMonthlyBudget(budget: Double) {
+        setOverallMonthlyBudgetPaise(com.campusfold.tracker.util.CurrencyUtils.rupeesToPaise(budget))
+    }
+
+    suspend fun getOverallMonthlyBudgetPaiseSync(): Long {
         val prefs = context.dataStore.data.first()
-        return prefs[OVERALL_MONTHLY_BUDGET] ?: 20000.0
+        return prefs[OVERALL_MONTHLY_BUDGET_PAISE]
+            ?: prefs[OVERALL_MONTHLY_BUDGET]?.let { com.campusfold.tracker.util.CurrencyUtils.rupeesToPaise(it) }
+            ?: 2_000_000L
+    }
+
+    suspend fun getOverallMonthlyBudgetSync(): Double {
+        return com.campusfold.tracker.util.CurrencyUtils.paiseToRupees(getOverallMonthlyBudgetPaiseSync())
     }
 
     // ─── Budget Alert Threshold Tracking (50, 70, 90, 100) ───────────────────

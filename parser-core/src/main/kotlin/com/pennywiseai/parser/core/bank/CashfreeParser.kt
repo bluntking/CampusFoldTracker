@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -25,11 +26,11 @@ class CashfreeParser : BankParser() {
     override fun canHandle(sender: String): Boolean {
         // Match the CSHfre token case-insensitively. Covers headers like
         // JX-CSHfre-S, VK-CSHfre-S, JD-CSHfre-T, and plain "CSHFRE".
-        return sender.uppercase().contains("CSHFRE")
+        return sender.uppercase(Locale.ROOT).contains("CSHFRE")
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Reject OTP / verification messages first so a Cashfree-sender
         // promo or deep-link that happens to contain "payment" + "confirmed
@@ -70,7 +71,7 @@ class CashfreeParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Cashfree messages are outgoing payment confirmations.
         if (lowerMessage.contains("payment") &&

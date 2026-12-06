@@ -9,6 +9,8 @@ import com.campusfold.tracker.util.CampusSmsParser
 import com.campusfold.tracker.util.CurrencyUtils
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.bank.BankParserFactory
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.Locale
 import java.util.regex.Pattern
 
@@ -115,6 +117,16 @@ object MessageExtractor {
     // Refund / Reversal patterns
     private val REFUND_PATTERN = Regex("""\b(refund|reversal|refunded|reversed|cashback)\b""", RegexOption.IGNORE_CASE)
 
+    // Strong credit/debit disambiguation patterns for email & SMS
+    private val CREDIT_SIGNAL_REGEX = Regex(
+        """\b(was\s+credited|has\s+been\s+credited|is\s+credited|amount\s+credited|credited\s+(?:to|in|into|with|by)|salary\s+credited|received\s+(?:in|into|from)|money\s+received|amount\s+received|deposited\s+(?:in|into|to)|refunded|reversed|cashback\s+credited|cr\s+to\s+a/c)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val DEBIT_SIGNAL_REGEX = Regex(
+        """\b(was\s+debited|has\s+been\s+debited|is\s+debited|amount\s+debited|debited\s+(?:from|for|by)|deducted|withdrawn|spent\s+(?:on|at)|charged\s+(?:to|on)|paid\s+to|sent\s+to|purchased\s+at)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
     // Self-transfer / Own-transfer phrasing
     private val SELF_TRANSFER_PHRASES = Regex(
         """\b(self\s+transfer|transfer\s+to\s+(?:own|self|another)\s+a/c|own\s+account\s+transfer|internal\s+transfer|transfer\s+to\s+self)\b""",
@@ -139,28 +151,66 @@ object MessageExtractor {
         knownAccounts: List<AccountEntity> = emptyList(),
         recentTransactions: List<TransactionEntity> = emptyList()
     ): ExtractionResult {
-        val cleanBody = rawMessage.body.trim()
-        if (cleanBody.isBlank()) {
+        val rawBody = rawMessage.body.trim()
+        if (rawBody.isBlank()) {
             return ExtractionResult.Unparsed(rawMessage, "Message body is empty")
         }
 
+        val isEmailOrHtml = rawMessage.source == MessageSource.EMAIL ||
+                rawBody.contains("<html", ignoreCase = true) ||
+                rawBody.contains("<body", ignoreCase = true) ||
+                rawMessage.sender.contains("@")
+
+        val cleanSubject = if (isEmailOrHtml) {
+            AxisBankEmailParser.decodeMimeHeader(rawMessage.subject ?: "")
+        } else {
+            rawMessage.subject ?: ""
+        }
+
+        val cleanBody = if (isEmailOrHtml) {
+            AxisBankEmailParser.stripHtmlAndNormalize(rawBody)
+        } else {
+            rawBody
+        }
+
+        val primaryBody = if (isEmailOrHtml) {
+            AxisBankEmailParser.removeBoilerplateAndFooter(cleanBody).ifBlank { cleanBody }
+        } else {
+            cleanBody
+        }
+
+        val normalizedMessage = if (isEmailOrHtml) {
+            val combinedBody = if (cleanSubject.isNotBlank() && !primaryBody.contains(cleanSubject, ignoreCase = true)) {
+                "$cleanSubject\n$primaryBody"
+            } else {
+                primaryBody
+            }
+            rawMessage.copy(body = combinedBody, subject = cleanSubject)
+        } else {
+            rawMessage
+        }
+
         // Step 1: Check for Ignored Messages (No content stored)
-        val ignoreReason = classifyIgnored(cleanBody)
+        val ignoreReason = classifyIgnored(normalizedMessage.body)
         if (ignoreReason != null) {
             return ExtractionResult.Ignored(ignoreReason)
         }
 
         // Step 2: Check for Balance-Only Alerts
-        val balanceAlert = checkBalanceAlert(cleanBody, rawMessage.sender, rawMessage.timestamp)
+        val balanceAlert = checkBalanceAlert(normalizedMessage.body, rawMessage.sender, rawMessage.timestamp)
         if (balanceAlert != null) {
             return ExtractionResult.BalanceOnly(balanceAlert)
         }
 
-        // If email or HTML, try CampusFold Specialized Parsers (AxisBankEmailParser) first
-        val isEmailOrHtml = rawMessage.source == MessageSource.EMAIL || cleanBody.contains("<html>", ignoreCase = true) || rawMessage.sender.contains("@")
-        if (isEmailOrHtml) {
+        // If Axis Bank email, try specialized AxisBankEmailParser first
+        val isAxisEmail = isEmailOrHtml && (
+                rawMessage.sender.contains("axis", ignoreCase = true) ||
+                cleanSubject.contains("axis", ignoreCase = true) ||
+                primaryBody.contains("axis bank", ignoreCase = true)
+            )
+        if (isAxisEmail) {
             val emailParsed = AxisBankEmailParser.parse(
-                subject = rawMessage.subject ?: "",
+                subject = cleanSubject,
                 body = cleanBody,
                 emailTimestamp = rawMessage.timestamp,
                 accounts = knownAccounts
@@ -172,7 +222,7 @@ object MessageExtractor {
                 val tx = emailParsed.transaction
                 val direction = if (emailParsed.isCredit) Direction.CREDIT else Direction.DEBIT
                 val last4 = extractLast4Digits(tx.paymentMode)
-                val bank = CampusSmsParser.detectBankName(cleanBody, rawMessage.sender) ?: "Bank"
+                val bank = CampusSmsParser.detectBankName(cleanBody, rawMessage.sender) ?: "Axis Bank"
 
                 val emailTx = ExtractedTransaction(
                     amountPaise = tx.amountPaise,
@@ -191,29 +241,29 @@ object MessageExtractor {
                     confidence = 0.90f,
                     parserId = "campusfold:AxisBankEmailParser"
                 )
-                val adjusted = checkOwnTransfer(emailTx, cleanBody, knownAccounts, recentTransactions)
+                val adjusted = checkOwnTransfer(emailTx, normalizedMessage.body, knownAccounts, recentTransactions)
                 return ExtractionResult.Transaction(adjusted)
             }
         }
 
         // Step 3: Attempt PennyWise Bank Parsers
-        val pennyWiseTx = tryPennyWiseParser(rawMessage)
+        val pennyWiseTx = tryPennyWiseParser(normalizedMessage)
         if (pennyWiseTx != null) {
-            val adjusted = checkOwnTransfer(pennyWiseTx, cleanBody, knownAccounts, recentTransactions)
+            val adjusted = checkOwnTransfer(pennyWiseTx, normalizedMessage.body, knownAccounts, recentTransactions)
             return ExtractionResult.Transaction(adjusted)
         }
 
         // Step 4: Attempt CampusFold Specialized Parsers
-        val campusFoldTx = tryCampusFoldParsers(rawMessage, knownAccounts)
+        val campusFoldTx = tryCampusFoldParsers(normalizedMessage, knownAccounts, skipAxisEmail = isAxisEmail)
         if (campusFoldTx != null) {
-            val adjusted = checkOwnTransfer(campusFoldTx, cleanBody, knownAccounts, recentTransactions)
+            val adjusted = checkOwnTransfer(campusFoldTx, normalizedMessage.body, knownAccounts, recentTransactions)
             return ExtractionResult.Transaction(adjusted)
         }
 
         // Step 5: Attempt Generic Regex Fallback
-        val genericTx = tryGenericRegexParser(rawMessage, knownAccounts)
+        val genericTx = tryGenericRegexParser(normalizedMessage, knownAccounts)
         if (genericTx != null) {
-            val adjusted = checkOwnTransfer(genericTx, cleanBody, knownAccounts, recentTransactions)
+            val adjusted = checkOwnTransfer(genericTx, normalizedMessage.body, knownAccounts, recentTransactions)
             return ExtractionResult.Transaction(adjusted)
         }
 
@@ -366,17 +416,17 @@ object MessageExtractor {
             return null // Balance-only handled separately
         }
 
-        val amountPaise = CurrencyUtils.rupeesToPaise(parsedTx.amount.toDouble())
+        val amountPaise = bigDecimalToPaise(parsedTx.amount)
         if (amountPaise <= 0L) return null
 
-        val balancePaise = parsedTx.balance?.toDouble()?.let { CurrencyUtils.rupeesToPaise(it) }
-        val creditLimitPaise = parsedTx.creditLimit?.toDouble()?.let { CurrencyUtils.rupeesToPaise(it) }
+        val balancePaise = parsedTx.balance?.let { bigDecimalToPaise(it) }
+        val creditLimitPaise = parsedTx.creditLimit?.let { bigDecimalToPaise(it) }
             ?: Regex("""(?:Avl|Available)\s+limit[\s:]*(?:Rs\.?|INR|₹)?\s*([\d,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
-                .find(cleanBody)?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
-                ?.let { CurrencyUtils.rupeesToPaise(it) }
+                .find(cleanBody)?.groupValues?.getOrNull(1)?.replace(",", "")?.toBigDecimalOrNull()
+                ?.let { bigDecimalToPaise(it) }
 
         // Determine Direction & TransactionType
-        val (direction, type) = mapPennyWiseType(parsedTx, cleanBody)
+        val (direction, type) = mapPennyWiseType(parsedTx, cleanBody, rawMessage.subject ?: "")
 
         val instrumentType = when {
             parsedTx.isFromCard -> "CARD"
@@ -409,17 +459,19 @@ object MessageExtractor {
 
     private fun mapPennyWiseType(
         parsedTx: ParsedTransaction,
-        body: String
+        body: String,
+        subject: String = ""
     ): Pair<Direction, TransactionType> {
         val lower = body.lowercase()
+        val combined = if (subject.isNotBlank()) "$subject\n$body" else body
 
         return when (parsedTx.type) {
             com.pennywiseai.parser.core.TransactionType.INCOME -> {
                 // Check if card bill payment confirmation
-                if (INBOUND_CC_BILL_CONFIRMATION_PATTERN.containsMatchIn(body) ||
+                if (INBOUND_CC_BILL_CONFIRMATION_PATTERN.containsMatchIn(combined) ||
                     (lower.contains("payment received") && (lower.contains("card") || lower.contains("cc")))) {
                     Direction.CREDIT to TransactionType.CC_BILL_TRANSFER
-                } else if (REFUND_PATTERN.containsMatchIn(body)) {
+                } else if (REFUND_PATTERN.containsMatchIn(combined)) {
                     Direction.CREDIT to TransactionType.REFUND
                 } else {
                     Direction.CREDIT to TransactionType.INCOME
@@ -428,16 +480,22 @@ object MessageExtractor {
 
             com.pennywiseai.parser.core.TransactionType.CREDIT,
             com.pennywiseai.parser.core.TransactionType.EXPENSE -> {
-                // If the message body or subject explicitly states credited or money received,
-                // it is an INCOME transaction, not an expense!
-                val hasCreditPhrase = lower.contains("was credited") ||
-                        lower.contains("amount credited") ||
-                        lower.contains("credited to your") ||
-                        lower.contains("credited to a/c") ||
-                        lower.contains("credited with")
+                val subjHasCredit = subject.isNotBlank() && CREDIT_SIGNAL_REGEX.containsMatchIn(subject)
+                val subjHasDebit = subject.isNotBlank() && DEBIT_SIGNAL_REGEX.containsMatchIn(subject)
+                val bodyHasCredit = CREDIT_SIGNAL_REGEX.containsMatchIn(body)
+                val bodyHasDebit = DEBIT_SIGNAL_REGEX.containsMatchIn(body)
 
-                if (hasCreditPhrase && !lower.contains("was debited") && !lower.contains("amount debited")) {
-                    Direction.CREDIT to TransactionType.INCOME
+                val isExplicitCredit = (subjHasCredit && !subjHasDebit) ||
+                        (bodyHasCredit && !bodyHasDebit) ||
+                        (parsedTx.type == com.pennywiseai.parser.core.TransactionType.CREDIT && !parsedTx.isFromCard && bodyHasCredit)
+
+                if (isExplicitCredit) {
+                    val creditType = if (REFUND_PATTERN.containsMatchIn(combined)) {
+                        TransactionType.REFUND
+                    } else {
+                        TransactionType.INCOME
+                    }
+                    Direction.CREDIT to creditType
                 } else {
                     val isCcBill = OUTBOUND_CC_BILL_PATTERN.containsMatchIn(parsedTx.merchant ?: "") ||
                             OUTBOUND_CC_BILL_PATTERN.containsMatchIn(body)
@@ -474,14 +532,15 @@ object MessageExtractor {
 
     private fun tryCampusFoldParsers(
         rawMessage: RawMessage,
-        knownAccounts: List<AccountEntity>
+        knownAccounts: List<AccountEntity>,
+        skipAxisEmail: Boolean = false
     ): ExtractedTransaction? {
         val cleanBody = rawMessage.body.trim()
         val sender = rawMessage.sender.trim()
         val timestamp = rawMessage.timestamp
 
-        // A. If email, try AxisBankEmailParser
-        if (rawMessage.source == MessageSource.EMAIL || cleanBody.contains("<html>", ignoreCase = true) || sender.contains("@")) {
+        // A. If email (and not already tried in Step 2), try AxisBankEmailParser
+        if (!skipAxisEmail && (rawMessage.source == MessageSource.EMAIL || cleanBody.contains("<html>", ignoreCase = true) || sender.contains("@"))) {
             val emailParsed = AxisBankEmailParser.parse(
                 subject = rawMessage.subject ?: "",
                 body = cleanBody,
@@ -489,6 +548,7 @@ object MessageExtractor {
                 accounts = knownAccounts
             )
             if (emailParsed != null) {
+                if (emailParsed.isConflict) return null
                 val tx = emailParsed.transaction
                 val direction = if (emailParsed.isCredit) Direction.CREDIT else Direction.DEBIT
                 val last4 = extractLast4Digits(tx.paymentMode)
@@ -583,10 +643,10 @@ object MessageExtractor {
         val isInvestment = INVESTMENT_PATTERN.containsMatchIn(cleanBody)
 
         val type = when {
-            isCcBill -> TransactionType.CC_BILL_TRANSFER
+            isCcBill && direction == Direction.DEBIT -> TransactionType.CC_BILL_TRANSFER
             isRefund -> TransactionType.REFUND
-            isAtm -> TransactionType.ATM
-            isEmi -> TransactionType.EMI
+            isAtm && direction == Direction.DEBIT -> TransactionType.ATM
+            isEmi && direction == Direction.DEBIT -> TransactionType.EMI
             isInvestment && direction == Direction.DEBIT -> TransactionType.INVESTMENT
             direction == Direction.CREDIT && !cleanBody.contains("ipo", ignoreCase = true) -> TransactionType.INCOME
             else -> TransactionType.EXPENSE
@@ -775,6 +835,10 @@ object MessageExtractor {
     }
 
     // ─── Utility Helpers ──────────────────────────────────────────────────────
+
+    private fun bigDecimalToPaise(value: BigDecimal): Long {
+        return value.movePointRight(2).setScale(0, RoundingMode.HALF_UP).toLong()
+    }
 
     private fun extractLast4Digits(text: String?): String? {
         if (text.isNullOrBlank()) return null

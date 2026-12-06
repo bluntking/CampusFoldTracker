@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -202,19 +203,25 @@ class AiService : Service() {
     private fun handleComplete(reqId: String, prompt: String, maxTokens: Int, replyTo: Messenger?) {
         val job = serviceScope.launch {
             try {
-                val conv = conversation
-                if (conv == null || engine == null) {
+                val resultText = lifecycleMutex.withLock {
+                    val conv = conversation
+                    if (conv == null || engine == null) {
+                        null
+                    } else {
+                        Log.d(TAG, "Generating response for reqId: $reqId (maxTokens=$maxTokens)")
+                        val chunks = conv.sendMessageAsync(prompt).toList()
+                        chunks.joinToString("") { m ->
+                            m.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+                        }
+                    }
+                }
+
+                if (resultText == null) {
                     sendReply(replyTo, MSG_COMPLETE_ERROR) {
                         putString(KEY_REQUEST_ID, reqId)
                         putString(KEY_ERROR_MESSAGE, "AI Engine not initialized")
                     }
                     return@launch
-                }
-
-                Log.d(TAG, "Generating response for reqId: $reqId")
-                val chunks = conv.sendMessageAsync(prompt).toList()
-                val resultText = chunks.joinToString("") { m ->
-                    m.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
                 }
 
                 sendReply(replyTo, MSG_COMPLETE_SUCCESS) {
@@ -289,12 +296,9 @@ class AiService : Service() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
         Log.i(TAG, "AiService onDestroy")
-        serviceScope.launch {
-            lifecycleMutex.withLock {
-                resetLockedQuietly()
-            }
-        }
+        serviceScope.cancel()
+        resetLockedQuietly()
+        super.onDestroy()
     }
 }

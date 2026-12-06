@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -56,7 +57,7 @@ class CIBEgyptParser : BankParser() {
     }
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender == "CIB" ||
                 normalizedSender.contains("CIB") ||
                 normalizedSender.matches(Regex("^[A-Z]{2}-CIB$")) ||
@@ -64,7 +65,14 @@ class CIBEgyptParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP and promotional messages
         if (lowerMessage.contains("otp") ||
@@ -87,7 +95,7 @@ class CIBEgyptParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Refund is income
@@ -131,7 +139,7 @@ class CIBEgyptParser : BankParser() {
             RegexOption.IGNORE_CASE
         )
         currencyPattern.find(message)?.let { match ->
-            return match.groupValues[1].uppercase()
+            return match.groupValues[1].uppercase(Locale.ROOT)
         }
 
         return super.extractCurrency(message)
@@ -152,7 +160,7 @@ class CIBEgyptParser : BankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Pattern 1: Charge transaction - "at SAOOD MARKET on"
         if (lowerMessage.contains("was charged") || lowerMessage.contains("was debited") ||
@@ -206,7 +214,7 @@ class CIBEgyptParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // CIB messages explicitly mention credit card
         return lowerMessage.contains("credit card") ||

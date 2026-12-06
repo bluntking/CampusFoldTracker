@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 
@@ -12,7 +13,7 @@ class KTCCreditCardParser : BaseThailandBankParser() {
     override fun getBankName() = "KTC"
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return upperSender == "KTC" ||
                 upperSender.contains("KRUNGTHAI CARD")
     }

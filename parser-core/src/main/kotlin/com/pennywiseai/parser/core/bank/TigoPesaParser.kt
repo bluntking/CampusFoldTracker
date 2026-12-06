@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -43,7 +44,7 @@ class TigoPesaParser : BankParser() {
     override fun isMobileWallet(): Boolean = true
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("TIGOPESA") ||
                 normalizedSender.contains("TIGO PESA") ||
                 normalizedSender.contains("MIXX BY YAS") ||
@@ -95,7 +96,7 @@ class TigoPesaParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Cash-In = income (money received from agent)
@@ -263,7 +264,7 @@ class TigoPesaParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Must contain TSh currency indicator (Tigo Pesa specific)
         if (!lowerMessage.contains("tsh")) {

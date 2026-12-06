@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -26,14 +27,14 @@ class EmiratesIslamicParser : UAEBankParser() {
         // Sender is "EI SMS"; normalize by uppercasing and stripping spaces.
         // Match the exact "EISMS" token and the full bank name, but never a bare
         // two-letter "EI" substring (far too broad; would steal other banks' SMS).
-        val normalizedSender = sender.uppercase().replace(Regex("\\s+"), "")
+        val normalizedSender = sender.uppercase(Locale.ROOT).replace(Regex("\\s+"), "")
         return normalizedSender == "EISMS" ||
                 normalizedSender == "EMIRATESISLAMIC" ||
                 normalizedSender == "EMIRATESISLAMICBANK"
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP / verification messages.
         if (lowerMessage.contains("otp") ||
@@ -67,7 +68,7 @@ class EmiratesIslamicParser : UAEBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Income: incoming telegraphic transfers and salary deposits.

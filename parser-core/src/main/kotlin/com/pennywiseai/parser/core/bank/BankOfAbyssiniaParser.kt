@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -19,7 +20,7 @@ class BankOfAbyssiniaParser : BankParser() {
     override fun getCurrency() = "ETB"  // Ethiopian Birr
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase().trim()
+        val upperSender = sender.uppercase(Locale.ROOT).trim()
         return upperSender == "BOA" ||
                 upperSender.contains("ABYSSINIA") ||
                 // DLT-style variants such as "AB-BOA-S"
@@ -46,7 +47,7 @@ class BankOfAbyssiniaParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return when {
             lowerMessage.contains("credited with") -> TransactionType.INCOME
             lowerMessage.contains("debited with") -> TransactionType.EXPENSE

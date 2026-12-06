@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -14,7 +15,7 @@ class LazyPayParser : BankParser() {
     override fun getBankName() = "LazyPay"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("LZYPAY") ||
                 normalizedSender.contains("LAZYPAY")
     }
@@ -95,7 +96,7 @@ class LazyPayParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip failed payment messages
         if (lowerMessage.contains("could not be processed") ||

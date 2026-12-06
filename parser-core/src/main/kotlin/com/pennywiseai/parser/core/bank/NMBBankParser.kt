@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -21,7 +22,7 @@ class NMBBankParser : BankParser() {
     override fun getCurrency() = "NPR"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("NMB") ||
                 normalizedSender == "NMB_ALERT" ||
                 normalizedSender == "NMBBANK" ||
@@ -61,7 +62,7 @@ class NMBBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Fund transfer = expense (money sent)
         if (lowerMessage.contains("fund transfer") ||
@@ -181,17 +182,19 @@ class NMBBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
-
-        // Skip OTP and promotional messages
-        if (lowerMessage.contains("otp") ||
-            lowerMessage.contains("password") ||
-            lowerMessage.contains("click here to learn more") && !lowerMessage.contains("withdrawn")
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message)
         ) {
-            // Exception: "Enjoy the new features... A/C withdrawn" is still a transaction
-            if (!lowerMessage.contains("withdrawn")) {
-                return false
-            }
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
+
+        // Skip password/promotional notices
+        if (lowerMessage.contains("password") ||
+            (lowerMessage.contains("click here to learn more") && !lowerMessage.contains("withdrawn"))
+        ) {
+            return false
         }
 
         // Must contain transaction keywords

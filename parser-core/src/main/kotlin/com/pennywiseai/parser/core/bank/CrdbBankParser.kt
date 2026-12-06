@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -26,7 +27,7 @@ class CrdbBankParser : BankParser() {
     override fun getCurrency() = "TZS"
 
     override fun canHandle(sender: String): Boolean {
-        return sender.uppercase().contains("CRDB")
+        return sender.uppercase(Locale.ROOT).contains("CRDB")
     }
 
     /**
@@ -60,7 +61,7 @@ class CrdbBankParser : BankParser() {
             RegexOption.IGNORE_CASE
         )
         paidCurrency.find(message)?.let { match ->
-            val code = match.groupValues[1].uppercase()
+            val code = match.groupValues[1].uppercase(Locale.ROOT)
             if (code.all { it.isLetter() }) return code
         }
         return null
@@ -95,7 +96,7 @@ class CrdbBankParser : BankParser() {
         // Use the FIRST TZS amount that is not the balance.
         for (match in tzsPattern.findAll(message)) {
             // Skip the balance figure ("Balance is TZS ..." / "Bal:TZS...").
-            val precedingText = message.substring(0, match.range.first).takeLast(20).lowercase()
+            val precedingText = message.substring(0, match.range.first).takeLast(20).lowercase(Locale.ROOT)
             if (precedingText.contains("bal")) continue
             parseAmount(match.groupValues[1])?.let { return it }
         }
@@ -113,7 +114,7 @@ class CrdbBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // Keywords are tiered by signal strength so weaker directional words ("kwenda",
         // "received") can't override an unambiguous first-person verb. A deposit SMS may
@@ -270,7 +271,14 @@ class CrdbBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lower = message.lowercase(Locale.ROOT)
 
         // Reject OTP / promotional noise.
         if (lower.contains("otp") ||

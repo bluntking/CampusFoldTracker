@@ -11,7 +11,6 @@ import com.campusfold.tracker.data.resolver.ResolvedEntities
 import com.campusfold.tracker.parser.model.Direction
 import com.campusfold.tracker.parser.model.MessageSource
 import com.campusfold.tracker.parser.model.RawMessage
-import com.campusfold.tracker.util.MimeMessageDecoder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -332,43 +331,6 @@ class MessageIngestorTest {
         storedLastUid = 10L
         assertEquals(20002L, storedUidValidity)
         assertEquals(10L, storedLastUid)
-    }
-
-    // ─── 5. MIME Decoding ─────────────────────────────────────────────────────
-
-    @Test
-    fun testMimeDecoding_QuotedPrintable() {
-        // Quoted printable with soft line breaks and encoded bytes (=20 is space)
-        val qpInput = "Dear=20Customer,=20Rs.=201,250.00=20was=20debited=20from=20A/c=20XX2003"
-        val decoded = MimeMessageDecoder.decodeQuotedPrintable(qpInput)
-        assertEquals("Dear Customer, Rs. 1,250.00 was debited from A/c XX2003", decoded)
-    }
-
-    @Test
-    fun testMimeDecoding_Base64() {
-        // "A/C XX2003 debited by INR 500.00 via UPI" base64-encoded
-        val base64Input = "QS9DIFhYMjAwMyBkZWJpdGVkIGJ5IElOUiA1MDAuMDAgdmlhIFVQSQ=="
-        val decoded = MimeMessageDecoder.decodeBase64(base64Input)
-        assertEquals("A/C XX2003 debited by INR 500.00 via UPI", decoded.trim())
-    }
-
-    @Test
-    fun testMimeDecoding_HtmlToPlainText() {
-        val htmlInput = """
-            <html>
-                <head><style>.alert { color: red; }</style></head>
-                <body>
-                    <h2>Transaction Alert</h2>
-                    <p>Dear Customer,<br/>Your account <b>XX2003</b> was debited for &#8377;&nbsp;1,200.00 at Flipkart.</p>
-                </body>
-            </html>
-        """.trimIndent()
-
-        val plainText = MimeMessageDecoder.htmlToPlainText(htmlInput)
-        assertTrue(plainText.contains("Transaction Alert"))
-        assertTrue(plainText.contains("Your account XX2003 was debited for ₹ 1,200.00 at Flipkart."))
-        assertFalse(plainText.contains("<style>"))
-        assertFalse(plainText.contains("<p>"))
     }
 }
 

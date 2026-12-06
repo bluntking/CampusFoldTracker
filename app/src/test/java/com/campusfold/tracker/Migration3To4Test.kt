@@ -1,112 +1,124 @@
 package com.campusfold.tracker
 
+import android.database.Cursor
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteQuery
 import com.campusfold.tracker.data.AppDatabase
-import com.campusfold.tracker.util.CurrencyUtils
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Proxy
 
 class Migration3To4Test {
 
     @Test
-    fun testMigrationVersion() {
+    fun testMigration3To4ExecutesRealSqlWithInsertOrIgnore() {
+        val executedSql = mutableListOf<String>()
+        val db = createRecordingDb(executedSql)
+
         val migration = AppDatabase.MIGRATION_3_4
         assertEquals(3, migration.startVersion)
         assertEquals(4, migration.endVersion)
-    }
 
-    @Test
-    fun testAccountTypeMappingLogic() {
-        // Test account type mapping from legacy string to new AccountType
-        fun mapType(legacy: String): String = when (legacy) {
-            "CREDIT_CARD" -> "CREDIT_CARD"
-            "SAVINGS" -> "SAVINGS"
-            "WALLET" -> "WALLET"
-            else -> "UNASSIGNED"
-        }
+        migration.migrate(db)
 
-        assertEquals("CREDIT_CARD", mapType("CREDIT_CARD"))
-        assertEquals("SAVINGS", mapType("SAVINGS"))
-        assertEquals("WALLET", mapType("WALLET"))
-        assertEquals("UNASSIGNED", mapType("OTHER"))
-        assertEquals("UNASSIGNED", mapType("UNKNOWN"))
-    }
-
-    @Test
-    fun testBankKeyNormalizationLogic() {
-        fun normalizeBankKey(bankName: String): String = bankName.trim().uppercase()
-
-        assertEquals("PNB", normalizeBankKey("PNB"))
-        assertEquals("AXIS BANK", normalizeBankKey("Axis Bank"))
-        assertEquals("FEDERAL BANK", normalizeBankKey(" Federal Bank "))
-    }
-
-    @Test
-    fun testAccountBalancesRoutingLogic() {
-        // If CREDIT_CARD, creditLimitOrBalance goes to creditLimitPaise; else balancePaise
-        fun routeBalances(type: String, amount: Double): Pair<Long, Long> {
-            val paise = CurrencyUtils.rupeesToPaise(amount)
-            return if (type == "CREDIT_CARD") {
-                Pair(0L, paise) // balancePaise, creditLimitPaise
-            } else {
-                Pair(paise, 0L)
-            }
-        }
-
-        val cc = routeBalances("CREDIT_CARD", 59396.93)
-        assertEquals(0L, cc.first)
-        assertEquals(5939693L, cc.second)
-
-        val savings = routeBalances("SAVINGS", 15420.50)
-        assertEquals(1542050L, savings.first)
-        assertEquals(0L, savings.second)
-    }
-
-    @Test
-    fun testTransactionToAccountLinkingLogic() {
-        data class AccountMock(val id: Long, val displayName: String, val last4: String)
-
-        val accounts = listOf(
-            AccountMock(1, "PNB Credit Card 8598", "8598"),
-            AccountMock(2, "Axis Bank XX2003", "2003"),
-            AccountMock(3, "Federal Jupiter 2548", "2548")
+        assertTrue(
+            "Expected categories_new table creation and rename",
+            executedSql.any { it.contains("CREATE TABLE IF NOT EXISTS `categories_new`") } &&
+                executedSql.any { it.contains("ALTER TABLE `categories_new` RENAME TO `categories`") }
         )
-
-        fun linkTransactionToAccount(paymentMode: String): Long? {
-            return accounts.firstOrNull { acc ->
-                (acc.last4.isNotEmpty() && paymentMode.contains(acc.last4)) ||
-                        paymentMode.lowercase().contains(acc.displayName.lowercase())
-            }?.id
-        }
-
-        // Exact last4 match
-        assertEquals(1L, linkTransactionToAccount("PNB CC 8598"))
-        assertEquals(2L, linkTransactionToAccount("Axis Bank XX2003"))
-        assertEquals(3L, linkTransactionToAccount("Jupiter 2548"))
-
-        // Unmatched falls back to null
-        assertEquals(null, linkTransactionToAccount("Cash/Manual"))
-        assertEquals(null, linkTransactionToAccount("Unknown UPI"))
+        assertTrue(
+            "Expected accounts_new table creation with anchor/balance columns",
+            executedSql.any { it.contains("CREATE TABLE IF NOT EXISTS `accounts_new`") && it.contains("`balancePaise`") }
+        )
+        assertTrue(
+            "Expected INSERT OR IGNORE INTO `vendors` to deduplicate legacy keywords",
+            executedSql.any { it.contains("INSERT OR IGNORE INTO `vendors`", ignoreCase = true) }
+        )
+        assertTrue(
+            "Expected transactions_new table with amountPaise integer conversion",
+            executedSql.any { it.contains("CREATE TABLE IF NOT EXISTS `transactions_new`") && it.contains("`amountPaise`") }
+        )
     }
 
-    @Test
-    fun testVendorMappingKeyNormalization() {
-        fun normalizeVendorKey(rawSmsKeyword: String): String = rawSmsKeyword.trim().lowercase()
-
-        assertEquals("sekar store", normalizeVendorKey("Sekar store"))
-        assertEquals("karthik", normalizeVendorKey(" KARTHIK "))
-        assertEquals("dd store", normalizeVendorKey("DD STORE"))
-    }
-
-    @Test
-    fun testCategoryBudgetConversionLogic() {
-        fun convertBudget(monthlyBudget: Double): Long? {
-            return if (monthlyBudget > 0.0) CurrencyUtils.rupeesToPaise(monthlyBudget) else null
+    companion object {
+        fun createRecordingDb(
+            executedSql: MutableList<String>,
+            executedArgs: MutableList<Pair<String, List<Any?>>> = mutableListOf(),
+            queryHandler: (String) -> Cursor = { emptyCursor() }
+        ): SupportSQLiteDatabase {
+            return Proxy.newProxyInstance(
+                SupportSQLiteDatabase::class.java.classLoader,
+                arrayOf(SupportSQLiteDatabase::class.java)
+            ) { _, method, args ->
+                when (method.name) {
+                    "execSQL" -> {
+                        val sql = args[0] as String
+                        executedSql.add(sql)
+                        if (args.size > 1 && args[1] is Array<*>) {
+                            @Suppress("UNCHECKED_CAST")
+                            executedArgs.add(sql to (args[1] as Array<Any?>).toList())
+                        }
+                        null
+                    }
+                    "query" -> {
+                        val sql = when (val first = args[0]) {
+                            is String -> first
+                            is SupportSQLiteQuery -> first.sql
+                            else -> ""
+                        }
+                        queryHandler(sql)
+                    }
+                    "isOpen" -> true
+                    "inTransaction" -> false
+                    else -> defaultReturnValue(method.returnType)
+                }
+            } as SupportSQLiteDatabase
         }
 
-        assertEquals(500000L, convertBudget(5000.0)) // ₹5,000.00 -> 500,000 paise
-        assertEquals(null, convertBudget(0.0))
-        assertEquals(null, convertBudget(-10.0))
+        fun emptyCursor(onClose: () -> Unit = {}): Cursor {
+            return rowCursor(emptyList(), onClose)
+        }
+
+        fun rowCursor(rows: List<List<Any?>>, onClose: () -> Unit = {}): Cursor {
+            var index = -1
+            var closed = false
+            return Proxy.newProxyInstance(
+                Cursor::class.java.classLoader,
+                arrayOf(Cursor::class.java)
+            ) { _, method, args ->
+                when (method.name) {
+                    "moveToNext" -> {
+                        index++
+                        index < rows.size
+                    }
+                    "moveToFirst" -> {
+                        index = 0
+                        rows.isNotEmpty()
+                    }
+                    "getCount" -> rows.size
+                    "getLong" -> (rows[index][args[0] as Int] as Number).toLong()
+                    "getInt" -> (rows[index][args[0] as Int] as Number).toInt()
+                    "getString" -> rows[index][args[0] as Int] as? String
+                    "isNull" -> rows[index][args[0] as Int] == null
+                    "close" -> {
+                        closed = true
+                        onClose()
+                        null
+                    }
+                    "isClosed" -> closed
+                    else -> defaultReturnValue(method.returnType)
+                }
+            } as Cursor
+        }
+
+        private fun defaultReturnValue(returnType: Class<*>): Any? = when (returnType) {
+            Boolean::class.javaPrimitiveType -> false
+            Int::class.javaPrimitiveType -> 0
+            Long::class.javaPrimitiveType -> 0L
+            Double::class.javaPrimitiveType -> 0.0
+            Float::class.javaPrimitiveType -> 0f
+            else -> null
+        }
     }
 }

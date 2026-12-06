@@ -1,5 +1,7 @@
 package com.pennywiseai.parser.core.bank
 
+
+import java.util.Locale
 /**
  * Banco Cuscatlan (El Salvador) — sender "B.CUSCATLAN", Spanish, USD.
  *
@@ -12,7 +14,7 @@ class BancoCuscatlanParser : BaseElSalvadorBankParser() {
     override fun getBankName() = "Banco Cuscatlan"
 
     override fun canHandle(sender: String): Boolean {
-        val s = sender.uppercase().replace(".", "").replace(" ", "")
+        val s = sender.uppercase(Locale.ROOT).replace(".", "").replace(" ", "")
         return s == "BCUSCATLAN" || s == "CUSCATLAN" || s == "BANCOCUSCATLAN"
     }
 

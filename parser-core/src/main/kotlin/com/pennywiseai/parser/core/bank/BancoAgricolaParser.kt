@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 
 /**
@@ -12,7 +13,7 @@ class BancoAgricolaParser : BaseElSalvadorBankParser() {
     override fun getBankName() = "Banco Agricola"
 
     override fun canHandle(sender: String): Boolean {
-        val s = sender.uppercase()
+        val s = sender.uppercase(Locale.ROOT)
         return s.contains("AGRICOLA") || s.contains("TRANSFER365")
     }
 
@@ -20,7 +21,7 @@ class BancoAgricolaParser : BaseElSalvadorBankParser() {
         // Transfer365 is El Salvador's shared instant-payment rail — other banks send from
         // that sender too, so only claim it when the body actually names Banco Agricola.
         // Content-aware dispatch in BankParserFactory then lets another parser try it.
-        if (!sender.uppercase().contains("AGRICOLA") && !smsBody.uppercase().contains("AGRICOLA")) {
+        if (!sender.uppercase(Locale.ROOT).contains("AGRICOLA") && !smsBody.uppercase(Locale.ROOT).contains("AGRICOLA")) {
             return null
         }
         return super.parse(smsBody, sender, timestamp)

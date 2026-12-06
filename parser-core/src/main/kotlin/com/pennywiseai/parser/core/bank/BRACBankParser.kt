@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -19,7 +20,7 @@ class BRACBankParser : BankParser() {
     override fun getCurrency() = "BDT"
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase().replace(Regex("""[\s_-]"""), "")
+        val normalized = sender.uppercase(Locale.ROOT).replace(Regex("""[\s_-]"""), "")
         return normalized.contains("BRACBANK") || normalized.contains("BRACBNK")
     }
 
@@ -33,7 +34,7 @@ class BRACBankParser : BankParser() {
             .find(message)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull()
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("credited to") -> TransactionType.INCOME
             lower.contains("withdrawn") || lower.contains("transacted at") ||
@@ -43,7 +44,7 @@ class BRACBankParser : BankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         if (lower.contains("withdrawn") && lower.contains(" atm")) return "ATM Withdrawal"
         if (lower.contains("npsb transfer")) return "NPSB Transfer"
         Regex("""transacted\s+at\s+(.+?)\s+on\s+\d""", RegexOption.IGNORE_CASE).find(message)?.let { m ->

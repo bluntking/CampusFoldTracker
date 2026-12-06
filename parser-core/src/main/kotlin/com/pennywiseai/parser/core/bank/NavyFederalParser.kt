@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -13,7 +14,7 @@ class NavyFederalParser : BankParser() {
     override fun getCurrency() = "USD"
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return upperSender == "NFCU" ||
                 upperSender == "21398" || // NFCU's US alert shortcode (#852)
                 upperSender == "NAVYFED" ||
@@ -76,14 +77,14 @@ class NavyFederalParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             lowerMessage.contains("was approved") -> TransactionType.EXPENSE
             lowerMessage.contains("was withdrawn") -> TransactionType.EXPENSE
             lowerMessage.contains("was declined") -> null // Don't track declined transactions
-            lowerMessage.contains("payment received") -> TransactionType.CREDIT
-            lowerMessage.contains("deposit") -> TransactionType.CREDIT
+            lowerMessage.contains("payment received") -> TransactionType.INCOME
+            lowerMessage.contains("deposit") -> TransactionType.INCOME
             else -> null
         }
     }
@@ -114,7 +115,7 @@ class NavyFederalParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // NFCU specific transaction keywords
         val nfcuTransactionKeywords = listOf(
@@ -135,7 +136,7 @@ class NavyFederalParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             lowerMessage.contains("debit card") -> true

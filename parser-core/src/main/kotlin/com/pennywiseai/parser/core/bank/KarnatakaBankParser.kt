@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import java.math.BigDecimal
 
 /**
@@ -17,7 +18,7 @@ class KarnatakaBankParser : BankParser() {
     override fun getBankName() = "Karnataka Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("KARNATAKA BANK") ||
                 normalizedSender.contains("KARNATAKABANK") ||
                 normalizedSender.contains("KBLBNK") ||
@@ -108,7 +109,7 @@ class KarnatakaBankParser : BankParser() {
         }
 
         // Pattern 4: Check for specific transaction types
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return when {
             lowerMessage.contains("lic of india") -> "LIC of India"
             lowerMessage.contains("upi") && fromPattern.find(message) == null -> "UPI Transaction"

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import kotlinx.datetime.LocalDateTime
 import java.math.BigDecimal
@@ -17,7 +18,7 @@ class IndusIndBankParser : BaseIndianBankParser() {
     override fun getBankName() = "IndusInd Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val s = sender.uppercase()
+        val s = sender.uppercase(Locale.ROOT)
 
         // Common short/long forms
         if (s == "INDUSB" || s == "INDUSIND" || s.contains("INDUSIND BANK")) return true
@@ -34,7 +35,7 @@ class IndusIndBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         // IndusInd typically uses standard verbs; fall back to base for most, but
         // explicitly treat "spent" and "purchase" as expenses to avoid ambiguity.
         return when {
@@ -58,7 +59,7 @@ class IndusIndBankParser : BaseIndianBankParser() {
      * Force non-card detection for ACH/NACH messages since these are account debits/credits.
      */
     override fun detectIsCard(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         val isAchOrNach =
             lower.contains("ach db") || lower.contains("ach cr") || lower.contains("nach")
         if (isAchOrNach) return false
@@ -81,7 +82,7 @@ class IndusIndBankParser : BaseIndianBankParser() {
      *  - "Your A/C 2134***12345 has Avl BAL of INR 1,234.56 as on 05/10/25 04:10 AM ..."
      */
     override fun isBalanceUpdateNotification(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         val hasBalanceCue = lower.contains("avl bal") ||
                 lower.contains("available bal") ||
                 lower.contains("account balance") ||
@@ -124,7 +125,7 @@ class IndusIndBankParser : BaseIndianBankParser() {
         val asOfDate = datePattern.find(message)?.let { match ->
             val dateParts = match.groupValues[1].split("/")
             val timeParts = match.groupValues[2].split(":")
-            val ampm = match.groupValues[3].uppercase()
+            val ampm = match.groupValues[3].uppercase(Locale.ROOT)
             runCatching {
                 val day = dateParts[0].toInt()
                 val month = dateParts[1].toInt()
@@ -150,7 +151,7 @@ class IndusIndBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         // Skip interest payout on deposits as per requirement
         if (lower.contains("net interest") && lower.contains("deposit no")) {
             return false

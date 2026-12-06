@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import java.math.BigDecimal
 
 /**
@@ -24,7 +25,7 @@ class PluxeeBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Pluxee"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         // Match the DLT-wrapped entity name (XX-PLUXEE-S) as well as bare senders.
         return normalizedSender.contains("PLUXEE")
     }

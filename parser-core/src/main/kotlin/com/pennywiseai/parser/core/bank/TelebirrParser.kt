@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -13,7 +14,7 @@ class TelebirrParser: BankParser() {
     override fun getCurrency() = "ETB"  // Ethiopian Birr
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase().trim()
+        val upperSender = sender.uppercase(Locale.ROOT).trim()
         return upperSender == "127" ||
                 upperSender.contains("127") ||
                 // DLT patterns for Ethiopia: "XX-127-X" format
@@ -49,7 +50,7 @@ class TelebirrParser: BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Savings flows have reversed direction relative to the saving account:
@@ -301,20 +302,20 @@ class TelebirrParser: BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Telebirr specific transaction keywords
         val telebirrTransactionKeywords = listOf(
-            "dear",
             "you have received",
             "you have paid",
             "you have transferred",
-            "current balance",
-            "e-money account balance",
-            "telebirr account balance",
-            "thank you for using telebirr",
-            "etb",
-            "transaction number"
+            "you have successfully withdraw"
         )
 
         if (telebirrTransactionKeywords.any { lowerMessage.contains(it) }) {

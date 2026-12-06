@@ -112,9 +112,9 @@ fun TransactionDetailBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // Link Income <-> Expense state
-    var showLinkIncomeExpenseDialog by remember { mutableStateOf(false) }
-    var showMergeDuplicateDialog by remember { mutableStateOf(false) }
-    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showLinkIncomeExpenseDialog by remember(transaction.id) { mutableStateOf(false) }
+    var showMergeDuplicateDialog by remember(transaction.id) { mutableStateOf(false) }
+    var showDeleteConfirmDialog by remember(transaction.id) { mutableStateOf(false) }
 
     // Edited fields tracking
     val editedFieldsSet = remember(transaction.editedFields) {
@@ -127,24 +127,24 @@ fun TransactionDetailBottomSheet(
     }
 
     // Form states
-    var amountText by remember { mutableStateOf(transaction.amount.toString()) }
-    var friendlyVendor by remember { mutableStateOf(transaction.friendlyVendorName) }
-    var descriptionText by remember { mutableStateOf(transaction.description ?: "") }
-    var selectedCategoryId by remember { mutableStateOf(transaction.categoryId) }
-    var selectedAccountId by remember { mutableStateOf(transaction.accountId) }
-    var selectedType by remember { mutableStateOf(transaction.type) }
-    var paymentMode by remember { mutableStateOf(transaction.paymentMode) }
-    var showPaidFriendSection by remember { mutableStateOf(false) }
-    var showAccountDropdown by remember { mutableStateOf(false) }
+    var amountText by remember(transaction.id) { mutableStateOf(transaction.amount.toString()) }
+    var friendlyVendor by remember(transaction.id) { mutableStateOf(transaction.friendlyVendorName) }
+    var descriptionText by remember(transaction.id) { mutableStateOf(transaction.description ?: "") }
+    var selectedCategoryId by remember(transaction.id) { mutableStateOf(transaction.categoryId) }
+    var selectedAccountId by remember(transaction.id) { mutableStateOf(transaction.accountId) }
+    var selectedType by remember(transaction.id) { mutableStateOf(transaction.type) }
+    var paymentMode by remember(transaction.id) { mutableStateOf(transaction.paymentMode) }
+    var showPaidFriendSection by remember(transaction.id) { mutableStateOf(false) }
+    var showAccountDropdown by remember(transaction.id) { mutableStateOf(false) }
 
     // Split state
-    var showSplitSection by remember { mutableStateOf(false) }
-    var showFullSplitSheet by remember { mutableStateOf(false) }
-    val splitList = remember { mutableStateListOf<SplitItemEntity>() }
-    var newSplitPersonId by remember { mutableStateOf(allPersons.firstOrNull()?.id ?: 0L) }
-    var newSplitAmountText by remember { mutableStateOf("") }
+    var showSplitSection by remember(transaction.id) { mutableStateOf(false) }
+    var showFullSplitSheet by remember(transaction.id) { mutableStateOf(false) }
+    val splitList = remember(transaction.id) { mutableStateListOf<SplitItemEntity>() }
+    var newSplitPersonId by remember(transaction.id) { mutableStateOf(allPersons.firstOrNull()?.id ?: 0L) }
+    var newSplitAmountText by remember(transaction.id) { mutableStateOf("") }
 
-    LaunchedEffect(initialSplits) {
+    LaunchedEffect(transaction.id, initialSplits) {
         if (initialSplits.isNotEmpty() && splitList.isEmpty()) {
             splitList.addAll(initialSplits)
             showSplitSection = true
@@ -159,8 +159,8 @@ fun TransactionDetailBottomSheet(
         currentAmount
     }
 
-    val dateFormat = SimpleDateFormat("dd MMMM yyyy, hh:mm a", Locale.getDefault())
-    val formattedDate = dateFormat.format(Date(transaction.timestamp))
+    val dateFormat = remember { SimpleDateFormat("dd MMMM yyyy, hh:mm a", Locale.getDefault()) }
+    val formattedDate = remember(transaction.timestamp) { dateFormat.format(Date(transaction.timestamp)) }
 
     // Check if rawMerchant is already in vendor mappings
     val isAlreadyMapped = vendorMappings.any {

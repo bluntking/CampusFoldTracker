@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -14,7 +15,7 @@ class ZemenBankParser : BankParser() {
     override fun getCurrency() = "ETB"  // Ethiopian Birr
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase().trim()
+        val normalized = sender.uppercase(Locale.ROOT).trim()
         // Support plain and DLT-style senders for Zemen Bank
         return normalized == "ZEMEN BANK" ||
                 normalized.replace(" ", "") == "ZEMENBANK" ||
@@ -44,7 +45,7 @@ class ZemenBankParser : BankParser() {
      * "debited"/"credited" wording, so we extend the standard logic.
      */
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Credit transactions are income
@@ -234,22 +235,21 @@ class ZemenBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Zemen-specific transaction keywords
         val zemenKeywords = listOf(
-            "dear customer",
-            "your account",
             "has been credited",
             "has been debited",
             "fund transfer has been made from",
             "pos transaction has been made from",
-            "atm cash withdrawal has been made from",
-            "current balance",
-            "available bal.",
-            "thank you for banking with zemen bank",
-            "etb",
-            "birr"
+            "atm cash withdrawal has been made from"
         )
 
         if (zemenKeywords.any { lowerMessage.contains(it) }) {

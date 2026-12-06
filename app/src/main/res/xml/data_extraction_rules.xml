@@ -4,12 +4,12 @@
         <exclude domain="database" path="campus_fold_tracker.db" />
         <exclude domain="database" path="campus_fold_tracker.db-wal" />
         <exclude domain="database" path="campus_fold_tracker.db-shm" />
-        <exclude domain="sharedpref" path="campus_fold_prefs.preferences_pb" />
+        <exclude domain="file" path="datastore/campus_fold_prefs.preferences_pb" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="campus_fold_tracker.db" />
         <exclude domain="database" path="campus_fold_tracker.db-wal" />
         <exclude domain="database" path="campus_fold_tracker.db-shm" />
-        <exclude domain="sharedpref" path="campus_fold_prefs.preferences_pb" />
+        <exclude domain="file" path="datastore/campus_fold_prefs.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

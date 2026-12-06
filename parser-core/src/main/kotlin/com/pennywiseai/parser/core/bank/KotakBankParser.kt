@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -15,7 +16,7 @@ class KotakBankParser : BankParser() {
     override fun getBankName() = "Kotak Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
 
         // DLT patterns for Kotak Bank — covers KOTAKB, KOTAKD, and similar variants
         if (normalizedSender.matches(Regex("^[A-Z]{2}-KOTAK[A-Z]-[ST]$"))) {
@@ -173,7 +174,7 @@ class KotakBankParser : BankParser() {
      * rather than a human-readable username or phone number.
      */
     private fun isPaymentAppGeneratedId(name: String): Boolean {
-        val lowerName = name.lowercase()
+        val lowerName = name.lowercase(Locale.ROOT)
 
         // Common patterns for generated QR code IDs
         val generatedIdPrefixes = listOf(
@@ -207,7 +208,7 @@ class KotakBankParser : BankParser() {
      * Extract meaningful merchant name from UPI bank codes
      */
     private fun extractMerchantFromBankCode(bankCode: String): String? {
-        return when (bankCode.lowercase()) {
+        return when (bankCode.lowercase(Locale.ROOT)) {
             "okaxis" -> "Axis Bank"
             "okbizaxis" -> "Axis Bank Business"
             "okhdfcbank" -> "HDFC Bank"
@@ -228,7 +229,7 @@ class KotakBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Credit card transactions: "Avl limit" indicates credit card usage
         if (lowerMessage.contains("avl limit") || lowerMessage.contains("avl lmt")) {
@@ -346,7 +347,7 @@ class KotakBankParser : BankParser() {
         // as an expense.
         if (isNonTransactionMessage(message)) return false
 
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Kotak specific transaction keywords
         val kotakTransactionKeywords = listOf(

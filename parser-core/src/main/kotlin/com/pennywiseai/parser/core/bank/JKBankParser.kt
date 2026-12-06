@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.md5Hex
@@ -19,7 +20,7 @@ class JKBankParser : BaseIndianBankParser() {
     override fun getBankName() = "JK Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
 
         // Common JK Bank sender IDs
         val jkBankSenders = setOf(
@@ -108,34 +109,6 @@ class JKBankParser : BaseIndianBankParser() {
         }
 
         return md5Hex(hashData)
-    }
-
-    private fun extractJKBankReference(message: String): String? {
-        val patterns = listOf(
-            // RTGS-JAKAH25085024027
-            Regex("""RTGS-([A-Z0-9]+)"""),
-            // NEFT/IMPS references
-            Regex("""NEFT-([A-Z0-9]+)"""),
-            Regex("""IMPS-([A-Z0-9]+)"""),
-            // UTR/TRN numbers
-            Regex("""UTR\s+([A-Z0-9]+)"""),
-            Regex("""TRN\s+([A-Z0-9]+)"""),
-            // CHRGS/RTGS/BWY - unique charge reference
-            Regex("""by\s+(CHRGS/[^.]+)"""),
-            // eTFR/mTFR references
-            Regex("""by\s+(eTFR/[^.]+)"""),
-            Regex("""by\s+(mTFR/\d+/[^.]+)"""),
-            // UPI reference
-            Regex("""UPI\s+Ref[:\s]+(\d+)""", RegexOption.IGNORE_CASE)
-        )
-
-        for (pattern in patterns) {
-            pattern.find(message)?.let { match ->
-                return match.groupValues[1].trim()
-            }
-        }
-
-        return null
     }
 
     private fun extractTransactionTime(message: String): String? {
@@ -365,7 +338,7 @@ class JKBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Check for investment-related transactions first
         if (lowerMessage.contains("clearing corpo") ||
@@ -494,7 +467,14 @@ class JKBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP and verification messages
         if (lowerMessage.contains("otp") ||

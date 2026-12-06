@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -22,7 +23,7 @@ class TBankParser : BankParser() {
     override fun getCurrency() = "RUB"
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase()
+        val normalized = sender.uppercase(Locale.ROOT)
         return normalized.contains("TBANK") ||
                 normalized.contains("T-BANK") ||
                 normalized.contains("TINKOFF")
@@ -50,7 +51,7 @@ class TBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         return when {
             // Income
@@ -95,7 +96,7 @@ class TBankParser : BankParser() {
         fallbackPattern.find(message)?.let { match ->
             val merchant = cleanMerchantName(match.groupValues[1].trim())
             if (isValidMerchantName(merchant) &&
-                !merchant.lowercase().let { it.startsWith("доступно") || it.startsWith("баланс") }
+                !merchant.lowercase(Locale.ROOT).let { it.startsWith("доступно") || it.startsWith("баланс") }
             ) {
                 return merchant
             }
@@ -118,7 +119,7 @@ class TBankParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         // "счет карты" = card account, "карта" = card
         if (lower.contains("карты") || lower.contains("карта")) {
             return true
@@ -146,7 +147,7 @@ class TBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // Skip OTP / verification messages
         if (lower.contains("код") || lower.contains("пароль") || lower.contains("otp")) {

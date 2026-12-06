@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.CompiledPatterns
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
@@ -70,7 +71,7 @@ open class FABParser : UAEBankParser() {
     }
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return upperSender == "FAB" ||
                 upperSender.contains("FABBANK") ||
                 upperSender.contains("ADFAB") ||
@@ -93,7 +94,7 @@ open class FABParser : UAEBankParser() {
 
         for (pattern in patterns) {
             pattern.find(message)?.let { match ->
-                val currencyCode = match.groupValues[1].uppercase()
+                val currencyCode = match.groupValues[1].uppercase(Locale.ROOT)
                 var amountStr = match.groupValues[2].replace(",", "")
 
                 // Handle asterisks as placeholders - replace with 0s or treat as missing amount
@@ -404,7 +405,7 @@ open class FABParser : UAEBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip administrative and non-transaction messages
         val nonTransactionKeywords = listOf(

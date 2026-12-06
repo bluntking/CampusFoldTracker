@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -22,7 +23,7 @@ class AwashBankParser : BankParser() {
     override fun getCurrency() = "ETB"  // Ethiopian Birr
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase().trim()
+        val normalized = sender.uppercase(Locale.ROOT).trim()
         return normalized == "AWASH BANK" ||
                 normalized == "AWASHBANK" ||
                 normalized == "AWASH" ||
@@ -53,7 +54,7 @@ class AwashBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("has been credited") -> TransactionType.INCOME
             lower.contains("credited to your account") -> TransactionType.INCOME
@@ -137,7 +138,14 @@ class AwashBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lower = message.lowercase(Locale.ROOT)
         val keywords = listOf(
             "has been credited",
             "has been debited",

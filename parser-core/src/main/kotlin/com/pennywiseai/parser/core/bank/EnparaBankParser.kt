@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -47,7 +48,7 @@ class EnparaBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // Skip OTP / verification codes if they ever appear in notifications.
         if (lower.contains("otp") ||
@@ -84,7 +85,7 @@ class EnparaBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("giriş oldu") -> TransactionType.INCOME
             lower.contains("harcama yapıldı") -> TransactionType.EXPENSE

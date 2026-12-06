@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -10,7 +11,7 @@ class DOPBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Department of Post"
 
     override fun canHandle(sender: String): Boolean {
-        val upper = sender.uppercase()
+        val upper = sender.uppercase(Locale.ROOT)
         return upper.contains("DOPBNK") ||
                 upper.contains("DEPARTMENT OF POST") ||
                 upper.contains("DOP-") ||
@@ -60,7 +61,7 @@ class DOPBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("credit") -> TransactionType.INCOME
             lower.contains("debit") -> TransactionType.EXPENSE
@@ -98,7 +99,14 @@ class DOPBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lower = message.lowercase(Locale.ROOT)
         val hasKeyword = lower.contains("account") || lower.contains("a/c") || lower.contains("dop")
         val hasType = lower.contains("credit") || lower.contains("debit")
         return hasKeyword && hasType

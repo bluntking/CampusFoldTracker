@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -36,10 +37,10 @@ class BSFBankParser : BankParser() {
     override fun getCurrency() = "SAR"
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase().replace(Regex("[\\s\\-_]"), "")
+        val normalized = sender.uppercase(Locale.ROOT).replace(Regex("[\\s\\-_]"), "")
         if (normalized == "BSF" || normalized.contains("BSFR")) return true
         // DLT-style headers e.g. "AD-BSF-S", "VK-BSF-T"
-        if (Regex("""(?:^|[^A-Z])BSF(?:[^A-Z]|$)""").containsMatchIn(sender.uppercase())) return true
+        if (Regex("""(?:^|[^A-Z])BSF(?:[^A-Z]|$)""").containsMatchIn(sender.uppercase(Locale.ROOT))) return true
         // Arabic name for Banque Saudi Fransi (Al Bank Al Saudi Al Fransi)
         if (sender.contains("الفرنسي")) return true
         return false
@@ -136,6 +137,12 @@ class BSFBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
+        if (SaudiTransactionMessageGuards.isDeclinedOrFailed(message) ||
+            SaudiTransactionMessageGuards.isPromotionalOrOperationalNotice(message) ||
+            isNonTransactionMessage(message)
+        ) {
+            return false
+        }
         if (message.contains("رمز") || message.contains("OTP", ignoreCase = true) ||
             message.contains("كلمة المرور")
         ) {

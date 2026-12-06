@@ -19,7 +19,7 @@ interface VendorDao {
     @Query("SELECT * FROM vendors WHERE LOWER(normalizedKey) = LOWER(:key) LIMIT 1")
     suspend fun findByNormalizedKey(key: String): VendorEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertVendor(vendor: VendorEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)

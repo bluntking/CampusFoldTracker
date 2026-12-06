@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -22,7 +23,7 @@ class IDFCFirstBankParser : BaseIndianBankParser() {
     override fun getBankName() = "IDFC First Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("IDFCBK") ||
                 normalizedSender.contains("IDFCFB") ||
                 normalizedSender.contains("IDFC")
@@ -82,7 +83,7 @@ class IDFCFirstBankParser : BaseIndianBankParser() {
             RegexOption.IGNORE_CASE
         )
         currencySpentPattern.find(message)?.let { match ->
-            val currency = match.groupValues[1].uppercase()
+            val currency = match.groupValues[1].uppercase(Locale.ROOT)
             // Validate: 3 letters, not month abbreviations
             if (!currency.matches(Regex("^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$"))) {
                 return currency
@@ -127,7 +128,7 @@ class IDFCFirstBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Shared skip-list (OTP, promos, payment requests, reminders, IPO
         // blocking, e-vouchers). This used to be a local copy that drifted.
@@ -165,7 +166,7 @@ class IDFCFirstBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return when {
             lowerMessage.contains("debit") -> TransactionType.EXPENSE
             lowerMessage.contains("debited") -> TransactionType.EXPENSE
@@ -181,7 +182,7 @@ class IDFCFirstBankParser : BaseIndianBankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Interest credit
         if (lowerMessage.contains("monthly interest")) {

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -32,7 +33,7 @@ class DiamondTrustBankParser : BankParser() {
     override fun getCurrency() = "TZS"
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase()
+        val normalized = sender.uppercase(Locale.ROOT)
         // Plain "DTB" sender, or DLT-style "AB-DTB-S" where DTB is its own token.
         if (normalized == "DTB") return true
         return SENDER_PATTERN.containsMatchIn(normalized)
@@ -44,7 +45,7 @@ class DiamondTrustBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // Reject OTP / verification noise.
         if (lower.contains("otp") ||
@@ -92,14 +93,14 @@ class DiamondTrustBankParser : BankParser() {
 
     override fun extractTransactionType(message: String): TransactionType? {
         ALERT_PATTERN.find(message)?.let { match ->
-            return when (match.groupValues[1].lowercase()) {
+            return when (match.groupValues[1].lowercase(Locale.ROOT)) {
                 "debited" -> TransactionType.EXPENSE
                 "credited" -> TransactionType.INCOME
                 else -> null
             }
         }
 
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         // TIPS outgoing success and LUKU token purchase are both expenses.
         if (lower.contains("tips transaction of") ||
             lower.contains("luku")
@@ -145,7 +146,7 @@ class DiamondTrustBankParser : BankParser() {
      * standing instructions, LUKU, TIPS) is account-based.
      */
     private fun detectCardForDtb(message: String): Boolean {
-        val purpose = ALERT_PATTERN.find(message)?.groupValues?.get(3)?.uppercase() ?: return false
+        val purpose = ALERT_PATTERN.find(message)?.groupValues?.get(3)?.uppercase(Locale.ROOT) ?: return false
         return purpose.contains("POS") || purpose.contains("ATM")
     }
 
@@ -160,7 +161,7 @@ class DiamondTrustBankParser : BankParser() {
 
     private fun toTitleCase(text: String): String {
         return text.split(Regex("\\s+")).joinToString(" ") { word ->
-            word.lowercase().replaceFirstChar { it.uppercase() }
+            word.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase(Locale.ROOT) }
         }
     }
 

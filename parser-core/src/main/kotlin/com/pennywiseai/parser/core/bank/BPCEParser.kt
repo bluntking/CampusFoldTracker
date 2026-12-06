@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -14,7 +15,14 @@ class BPCEParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         if (lowerMessage.contains("ajout d'un bénéficiaire")) {
             return false
@@ -26,15 +34,34 @@ class BPCEParser : BankParser() {
 
     override fun extractAmount(message: String): BigDecimal? {
         val patterns = listOf(
-            Regex("""de\s+([0-9,]+(?:\.\d{2})?)\s+EUR""", RegexOption.IGNORE_CASE),
-            Regex("""([0-9,]+(?:\.\d{2})?)\s*EUR""", RegexOption.IGNORE_CASE)
+            Regex("""de\s+([0-9][0-9.,\s]*)\s+EUR""", RegexOption.IGNORE_CASE),
+            Regex("""([0-9][0-9.,\s]*)\s*EUR""", RegexOption.IGNORE_CASE)
         )
 
         for (pattern in patterns) {
             pattern.find(message)?.let { match ->
-                val amountStr = match.groupValues[1].replace(",", ".")
+                val raw = match.groupValues[1].replace(" ", "").trim()
+                val lastDot = raw.lastIndexOf('.')
+                val lastComma = raw.lastIndexOf(',')
+                val normalized = when {
+                    lastDot >= 0 && lastComma >= 0 -> {
+                        if (lastComma > lastDot) {
+                            raw.replace(".", "").replace(",", ".")
+                        } else {
+                            raw.replace(",", "")
+                        }
+                    }
+                    lastComma >= 0 -> {
+                        if (Regex(""",\d{1,2}$""").containsMatchIn(raw)) {
+                            raw.replace(",", ".")
+                        } else {
+                            raw.replace(",", "")
+                        }
+                    }
+                    else -> raw
+                }
                 return try {
-                    BigDecimal(amountStr)
+                    BigDecimal(normalized)
                 } catch (e: NumberFormatException) {
                     null
                 }
@@ -45,7 +72,7 @@ class BPCEParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             lowerMessage.contains("virement instantané") && lowerMessage.contains("reçu") -> TransactionType.INCOME

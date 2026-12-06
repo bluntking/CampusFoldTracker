@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -24,14 +25,14 @@ class D360BankParser : BankParser() {
 
     override fun canHandle(sender: String): Boolean {
         // Senders seen in the wild: "D360Bank", "D360BANK" (and DLT-prefixed variants).
-        return sender.uppercase().contains("D360")
+        return sender.uppercase(Locale.ROOT).contains("D360")
     }
 
     override fun extractAmount(message: String): BigDecimal? =
         FinancialMessageFields.sarSettlementOrAmount(message, listOf("Amount"))
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("incoming") -> TransactionType.INCOME
             lower.contains("refund") -> TransactionType.INCOME
@@ -77,7 +78,7 @@ class D360BankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         if (SaudiTransactionMessageGuards.isDeclinedOrFailed(message) ||
             SaudiTransactionMessageGuards.isPromotionalOrOperationalNotice(message) ||
             FinancialMessageSafety.isSecurityCode(message)

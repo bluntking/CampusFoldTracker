@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -31,14 +32,14 @@ class SabbBankParser : BankParser() {
     override fun getCurrency() = "SAR"
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase().replace(Regex("[\\s\\-_]"), "")
+        val normalized = sender.uppercase(Locale.ROOT).replace(Regex("[\\s\\-_]"), "")
         // Match sender variants like "SAB", "SABB", "SAB-Bank", "JD-SAB-S".
         // Avoid catching banks with "SAB" as a sub-token only when there is
         // additional bank-identifying context.
         if (normalized == "SAB" || normalized == "SABB") return true
         if (normalized.contains("SABBANK") || normalized.contains("SABB")) return true
         // DLT-style headers e.g. "JD-SAB-S", "VK-SAB-T"
-        if (Regex("""(?:^|[^A-Z])SAB(?:[^A-Z]|$)""").containsMatchIn(sender.uppercase())) return true
+        if (Regex("""(?:^|[^A-Z])SAB(?:[^A-Z]|$)""").containsMatchIn(sender.uppercase(Locale.ROOT))) return true
         // Arabic name for SABB / Saudi Awwal Bank
         if (sender.contains("ساب") || sender.contains("الأول")) return true
         return false
@@ -187,6 +188,12 @@ class SabbBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
+        if (SaudiTransactionMessageGuards.isDeclinedOrFailed(message) ||
+            SaudiTransactionMessageGuards.isPromotionalOrOperationalNotice(message) ||
+            isNonTransactionMessage(message)
+        ) {
+            return false
+        }
         if (message.contains("رمز") || message.contains("OTP", ignoreCase = true) ||
             message.contains("كلمة المرور")
         ) {

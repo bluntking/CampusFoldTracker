@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -20,7 +21,7 @@ class JupiterBankParser : BankParser() {
     override fun getBankName() = "Jupiter"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.matches(Regex("^[A-Z]{2}-JTEDGE-S$")) ||
                 normalizedSender.matches(Regex("^[A-Z]{2}-JTEDGE-T$")) ||
                 // Legacy patterns
@@ -65,7 +66,7 @@ class JupiterBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         if (lowerMessage.contains("credit card") &&
             (lowerMessage.contains("debited") || lowerMessage.contains("spent") || lowerMessage.contains("charged"))) {
@@ -113,7 +114,7 @@ class JupiterBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip dispute instructions (not a transaction)
         if (lowerMessage.contains("to dispute") && lowerMessage.contains("call")) {

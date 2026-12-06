@@ -9,10 +9,11 @@ import com.campusfold.tracker.data.pref.AppPreferences
 import com.campusfold.tracker.util.AxisBankEmailParser
 import com.campusfold.tracker.util.BudgetAlertEvaluator
 import com.campusfold.tracker.util.CurrencyUtils
-import com.campusfold.tracker.util.GmailImapClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -172,9 +173,13 @@ class TransactionRepository(
 
     // ─── Manual Transaction Control ───────────────────────────────────────────
     suspend fun bulkDeleteTransactions(ids: List<Long>): List<TransactionEntity> = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext emptyList()
         db.withTransaction {
-            val existing = transactionDao.getTransactionsByIdsSync(ids)
-            transactionDao.deleteTransactionsByIds(ids)
+            val existing = mutableListOf<TransactionEntity>()
+            ids.chunked(500).forEach { chunk ->
+                existing.addAll(transactionDao.getTransactionsByIdsSync(chunk))
+                transactionDao.deleteTransactionsByIds(chunk)
+            }
             existing
         }
     }
@@ -184,32 +189,38 @@ class TransactionRepository(
     }
 
     suspend fun bulkRecategorizeTransactions(ids: List<Long>, categoryId: Long?) = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext
         db.withTransaction {
-            transactionDao.updateCategoryIdForTransactionIds(ids, categoryId)
-            val txs = transactionDao.getTransactionsByIdsSync(ids)
-            for (tx in txs) {
-                val editedSet = parseEditedFields(tx.editedFields).toMutableSet()
-                editedSet.add("categoryId")
-                transactionDao.updateTransaction(tx.copy(editedFields = JSONArray(editedSet.toList()).toString()))
+            ids.chunked(500).forEach { chunk ->
+                transactionDao.updateCategoryIdForTransactionIds(chunk, categoryId)
+                val txs = transactionDao.getTransactionsByIdsSync(chunk)
+                for (tx in txs) {
+                    val editedSet = parseEditedFields(tx.editedFields).toMutableSet()
+                    editedSet.add("categoryId")
+                    transactionDao.updateTransaction(tx.copy(editedFields = JSONArray(editedSet.toList()).toString()))
+                }
             }
         }
     }
 
     suspend fun bulkMoveTransactionsToAccount(ids: List<Long>, targetAccountId: Long) = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext
         db.withTransaction {
             val targetAcc = accountDao.getAccountById(targetAccountId) ?: return@withTransaction
-            transactionDao.updateAccountIdForTransactionIds(ids, targetAccountId)
-            val txs = transactionDao.getTransactionsByIdsSync(ids)
-            for (tx in txs) {
-                val editedSet = parseEditedFields(tx.editedFields).toMutableSet()
-                editedSet.add("accountId")
-                editedSet.add("paymentMode")
-                transactionDao.updateTransaction(
-                    tx.copy(
-                        paymentMode = targetAcc.displayName,
-                        editedFields = JSONArray(editedSet.toList()).toString()
+            ids.chunked(500).forEach { chunk ->
+                transactionDao.updateAccountIdForTransactionIds(chunk, targetAccountId)
+                val txs = transactionDao.getTransactionsByIdsSync(chunk)
+                for (tx in txs) {
+                    val editedSet = parseEditedFields(tx.editedFields).toMutableSet()
+                    editedSet.add("accountId")
+                    editedSet.add("paymentMode")
+                    transactionDao.updateTransaction(
+                        tx.copy(
+                            paymentMode = targetAcc.displayName,
+                            editedFields = JSONArray(editedSet.toList()).toString()
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -334,6 +345,9 @@ class TransactionRepository(
                 editedFields = JSONArray(edited.toList()).toString()
             )
         )
+        context?.let { ctx ->
+            BudgetAlertEvaluator.evaluateBudgetAlerts(ctx, db, appPreferences, categoryId)
+        }
     }
 
     // ─── Review Queue Batch Operations ────────────────────────────────────────
@@ -341,12 +355,14 @@ class TransactionRepository(
         val pending = reviewItemDao.getPendingReviewItemsSync()
         var count = 0
         for (item in pending) {
-            val conf = item.confidence ?: 1.0f
+            val conf = item.confidence
             if (conf >= threshold || item.origin != ReviewOrigin.AI) {
                 try {
                     acceptReviewItem(item.id)
                     count++
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    android.util.Log.w("TransactionRepository", "Failed to accept review item #${item.id}: ${e.message}", e)
+                }
             }
         }
         count
@@ -467,21 +483,25 @@ class TransactionRepository(
             )
         } else {
             val credits = txsSinceAnchor.filter {
-                it.type == TransactionType.INCOME ||
-                it.type == TransactionType.REFUND ||
-                it.linkedExpenseId != null ||
-                (it.type == TransactionType.SPLIT_SETTLEMENT && (it.friendlyVendorName.contains("Settlement from", ignoreCase = true) || it.friendlyVendorName.contains("Reimbursement", ignoreCase = true) || it.rawMerchant.contains("Credit", ignoreCase = true) || it.description?.contains("LINKED_TO_EXPENSE") == true)) ||
-                (it.type == TransactionType.OWN_TRANSFER && (it.friendlyVendorName.contains("from", ignoreCase = true) || it.rawMerchant.contains("Inflow", ignoreCase = true) || it.description?.contains("INCOMING", ignoreCase = true) == true))
+                it.isIncoming == true || (it.isIncoming == null && (
+                    it.type == TransactionType.INCOME ||
+                    it.type == TransactionType.REFUND ||
+                    it.linkedExpenseId != null ||
+                    (it.type == TransactionType.SPLIT_SETTLEMENT && (it.friendlyVendorName.contains("Settlement from", ignoreCase = true) || it.friendlyVendorName.contains("Reimbursement", ignoreCase = true) || it.rawMerchant.contains("Credit", ignoreCase = true) || it.description?.contains("LINKED_TO_EXPENSE") == true)) ||
+                    (it.type == TransactionType.OWN_TRANSFER && (it.friendlyVendorName.contains("from", ignoreCase = true) || it.rawMerchant.contains("Inflow", ignoreCase = true) || it.description?.contains("INCOMING", ignoreCase = true) == true))
+                ))
             }.sumOf { it.amountPaise }
 
             val debits = txsSinceAnchor.filter {
-                it.type == TransactionType.EXPENSE ||
-                it.type == TransactionType.ATM ||
-                it.type == TransactionType.EMI ||
-                it.type == TransactionType.CC_BILL_TRANSFER ||
-                it.type == TransactionType.INVESTMENT ||
-                (it.type == TransactionType.SPLIT_SETTLEMENT && !it.friendlyVendorName.contains("Settlement from", ignoreCase = true) && !it.friendlyVendorName.contains("Reimbursement", ignoreCase = true) && it.linkedExpenseId == null && it.description?.contains("LINKED_TO_EXPENSE") != true) ||
-                (it.type == TransactionType.OWN_TRANSFER && !it.friendlyVendorName.contains("from", ignoreCase = true) && !it.rawMerchant.contains("Inflow", ignoreCase = true) && it.description?.contains("INCOMING", ignoreCase = true) != true)
+                it.isIncoming == false || (it.isIncoming == null && (
+                    it.type == TransactionType.EXPENSE ||
+                    it.type == TransactionType.ATM ||
+                    it.type == TransactionType.EMI ||
+                    it.type == TransactionType.CC_BILL_TRANSFER ||
+                    it.type == TransactionType.INVESTMENT ||
+                    (it.type == TransactionType.SPLIT_SETTLEMENT && !it.friendlyVendorName.contains("Settlement from", ignoreCase = true) && !it.friendlyVendorName.contains("Reimbursement", ignoreCase = true) && it.linkedExpenseId == null && it.description?.contains("LINKED_TO_EXPENSE") != true) ||
+                    (it.type == TransactionType.OWN_TRANSFER && !it.friendlyVendorName.contains("from", ignoreCase = true) && !it.rawMerchant.contains("Inflow", ignoreCase = true) && it.description?.contains("INCOMING", ignoreCase = true) != true)
+                ))
             }.sumOf { it.amountPaise }
 
             val derivedBalance = account.openingBalancePaise + credits - debits
@@ -581,8 +601,8 @@ class TransactionRepository(
 
             val cleanedRaw = com.campusfold.tracker.data.resolver.VendorResolver.cleanMerchantString(tx.rawMerchant)
             val matchesNewKeyword =
-                (cleanedRaw.isNotBlank() && com.campusfold.tracker.data.resolver.VendorResolver.findMatchingVendor(cleanedRaw, tx.rawMerchant, vendorList) != null) ||
-                (tx.rawMerchant.isNotBlank() && com.campusfold.tracker.data.resolver.VendorResolver.findMatchingVendor(cleanedRaw, tx.rawMerchant, vendorList) != null) ||
+                ((cleanedRaw.isNotBlank() || tx.rawMerchant.isNotBlank()) &&
+                    com.campusfold.tracker.data.resolver.VendorResolver.findMatchingVendor(cleanedRaw, tx.rawMerchant, vendorList) != null) ||
                 tx.friendlyVendorName.equals(updatedVendor.displayName, ignoreCase = true) ||
                 tx.friendlyVendorName.equals(updatedVendor.normalizedKey, ignoreCase = true)
 
@@ -720,7 +740,9 @@ class TransactionRepository(
                     categoryId = finalCategoryId
                 )
             )
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("TransactionRepository", "Failed to save auto-categorized vendor '$mappedName': ${e.message}", e)
+        }
 
         Pair(mappedName, finalCategoryId)
     }
@@ -771,7 +793,11 @@ class TransactionRepository(
     ): Long = withContext(Dispatchers.IO) {
         var finalizedTx: TransactionEntity? = null
         val txId = db.withTransaction {
+            require(splits.all { it.amountOwedPaise >= 0L }) { "Split amounts must be non-negative" }
             val totalSplitOwedPaise = splits.sumOf { it.amountOwedPaise }
+            require(totalSplitOwedPaise <= transaction.amountPaise) {
+                "Total split amount ($totalSplitOwedPaise) cannot exceed transaction amount (${transaction.amountPaise})"
+            }
             val adjustedSharePaise = if (transaction.type == TransactionType.EXPENSE) {
                 maxOf(0L, transaction.amountPaise - totalSplitOwedPaise)
             } else {
@@ -825,7 +851,11 @@ class TransactionRepository(
     ) = withContext(Dispatchers.IO) {
         var finalizedTx: TransactionEntity? = null
         db.withTransaction {
+            require(newSplits.all { it.amountOwedPaise >= 0L }) { "Split amounts must be non-negative" }
             val totalSplitOwedPaise = newSplits.sumOf { it.amountOwedPaise }
+            require(totalSplitOwedPaise <= updatedTx.amountPaise) {
+                "Total split amount ($totalSplitOwedPaise) cannot exceed transaction amount (${updatedTx.amountPaise})"
+            }
             val adjustedSharePaise = if (updatedTx.type == TransactionType.EXPENSE) {
                 maxOf(0L, updatedTx.amountPaise - totalSplitOwedPaise)
             } else {
@@ -993,10 +1023,11 @@ class TransactionRepository(
                 paymentMode = accountName,
                 rawMerchant = "Repayment to $friendName",
                 friendlyVendorName = "Repayment to $friendName",
-                accountId = accountId?.takeIf { it > 0L },
+                accountId = accountId.takeIf { it > 0L },
                 timestamp = timestamp,
                 source = TransactionSource.MANUAL,
-                description = "Repayment of debt to $friendName"
+                description = "Repayment of debt to $friendName",
+                isIncoming = false
             )
             val settlementTxId = transactionDao.insertTransaction(settlementTx)
 
@@ -1008,7 +1039,7 @@ class TransactionRepository(
                     paymentMode = accountName,
                     rawMerchant = friendName,
                     friendlyVendorName = "Payment to $friendName",
-                    accountId = accountId?.takeIf { it > 0L },
+                    accountId = accountId.takeIf { it > 0L },
                     timestamp = timestamp,
                     source = TransactionSource.MANUAL,
                     description = "Excess repayment to $friendName recorded as expense"
@@ -1108,7 +1139,8 @@ class TransactionRepository(
                         friendlyVendorName = "Payment to ${toAccount?.displayName ?: "Credit Card"}",
                         accountId = accountId,
                         timestamp = timestamp,
-                        description = note.ifBlank { null }
+                        description = note.ifBlank { null },
+                        isIncoming = false
                     )
                     val leg1Id = transactionDao.insertTransaction(leg1)
 
@@ -1122,7 +1154,8 @@ class TransactionRepository(
                             friendlyVendorName = "Payment from ${account?.displayName ?: "Savings"}",
                             accountId = toAccountId,
                             timestamp = timestamp,
-                            description = note.ifBlank { null }
+                            description = note.ifBlank { null },
+                            isIncoming = true
                         )
                         transactionDao.insertTransaction(leg2)
                     }
@@ -1138,7 +1171,8 @@ class TransactionRepository(
                         friendlyVendorName = "Transfer to ${toAccount?.displayName ?: "Account"}",
                         accountId = accountId,
                         timestamp = timestamp,
-                        description = ("Transfer to ${toAccount?.displayName ?: "Account"} | $note").trim().removeSuffix("|").trim()
+                        description = ("Transfer to ${toAccount?.displayName ?: "Account"} | $note").trim().removeSuffix("|").trim(),
+                        isIncoming = false
                     )
                     val leg1Id = transactionDao.insertTransaction(leg1)
 
@@ -1152,7 +1186,8 @@ class TransactionRepository(
                             friendlyVendorName = "Transfer from ${account?.displayName ?: "Account"}",
                             accountId = toAccountId,
                             timestamp = timestamp,
-                            description = ("Transfer from ${account?.displayName ?: "Account"} | $note").trim().removeSuffix("|").trim()
+                            description = ("Transfer from ${account?.displayName ?: "Account"} | $note").trim().removeSuffix("|").trim(),
+                            isIncoming = true
                         )
                         transactionDao.insertTransaction(leg2)
                     }
@@ -1267,7 +1302,9 @@ class TransactionRepository(
                                 myActualSharePaise = excess,
                                 type = TransactionType.EXPENSE,
                                 friendlyVendorName = "Payment to ${person.name}",
-                                description = "Excess repayment to ${person.name}"
+                                description = "Excess repayment to ${person.name}",
+                                upiRef = null,
+                                reference = null
                             )
                             transactionDao.insertTransaction(excessTx)
                         } else {
@@ -1298,7 +1335,8 @@ class TransactionRepository(
                         transactionDao.updateTransaction(
                             tx.copy(
                                 type = TransactionType.SPLIT_SETTLEMENT,
-                                friendlyVendorName = "Settlement from ${person.name}"
+                                friendlyVendorName = "Settlement from ${person.name}",
+                                isIncoming = true
                             )
                         )
                     }
@@ -1334,7 +1372,7 @@ class TransactionRepository(
     val allReviewItems: Flow<List<ReviewItemEntity>> = reviewItemDao.getAllReviewItems()
 
     suspend fun getPendingReviewItemsList(): List<ReviewItemEntity> = withContext(Dispatchers.IO) {
-        reviewItemDao.getAllReviewItemsSync().filter { it.status == ReviewStatus.PENDING }
+        reviewItemDao.getPendingReviewItemsSync()
     }
 
     suspend fun acceptReviewItem(reviewItemId: Long, editedPayloadJson: String? = null) = withContext(Dispatchers.IO) {
@@ -1377,9 +1415,13 @@ class TransactionRepository(
                             )
                         }
                     }
-                } else if (item.origin == ReviewOrigin.AI || json.has("amount")) {
-                    val amount = json.optDouble("amount", 0.0)
-                    if (amount > 0.0) {
+                } else if (item.origin == ReviewOrigin.AI || json.has("amountPaise") || json.has("amount")) {
+                    val amountPaise = if (json.has("amountPaise")) {
+                        json.optLong("amountPaise", 0L)
+                    } else {
+                        CurrencyUtils.rupeesToPaise(json.optDouble("amount", 0.0))
+                    }
+                    if (amountPaise > 0L) {
                         val typeStr = json.optString("type", "EXPENSE")
                         val txType = try { TransactionType.valueOf(typeStr) } catch (_: Exception) { TransactionType.EXPENSE }
                         val merchant = json.optString("merchant", "Unknown Merchant")
@@ -1392,8 +1434,8 @@ class TransactionRepository(
                         } else null
 
                         val tx = TransactionEntity(
-                            amountPaise = CurrencyUtils.rupeesToPaise(amount),
-                            myActualSharePaise = CurrencyUtils.rupeesToPaise(amount),
+                            amountPaise = amountPaise,
+                            myActualSharePaise = amountPaise,
                             type = txType,
                             paymentMode = account?.displayName ?: if (bankName.isNotBlank()) "$bankName ••$last4" else "Cash/Manual",
                             rawMerchant = merchant,
@@ -1458,7 +1500,7 @@ class TransactionRepository(
 
         // Case 1: Category Changed
         if (oldTx.categoryId != newTx.categoryId && newTx.categoryId != null) {
-            val cat = categoryDao.getCategoryById(newTx.categoryId!!)
+            val cat = categoryDao.getCategoryById(newTx.categoryId)
             val merchant = newTx.friendlyVendorName.ifBlank { newTx.rawMerchant }
             if (cat != null && merchant.isNotBlank()) {
                 val conditions = listOf(
@@ -1513,7 +1555,7 @@ class TransactionRepository(
         }
         // Case 3: Account Fixed
         else if (oldTx.accountId != newTx.accountId && newTx.accountId != null) {
-            val newAcc = accountDao.getAccountById(newTx.accountId!!)
+            val newAcc = accountDao.getAccountById(newTx.accountId)
             if (newAcc != null && !oldTx.rawSms.isNullOrBlank()) {
                 val conditions = listOf(
                     com.campusfold.tracker.rules.RuleCondition(
@@ -1597,34 +1639,30 @@ class TransactionRepository(
     suspend fun setDynamicColor(enabled: Boolean) = appPreferences.setDynamicColor(enabled)
     suspend fun setAmoledMode(enabled: Boolean) = appPreferences.setAmoledMode(enabled)
 
-    suspend fun updateCategoryBudget(categoryId: Long, budget: Double) = withContext(Dispatchers.IO) {
-        val cat = categoryDao.getCategoryById(categoryId) ?: return@withContext
-        categoryDao.updateCategory(cat.copy(budgetPaise = if (budget > 0) CurrencyUtils.rupeesToPaise(budget) else null))
-        context?.let { ctx ->
-            BudgetAlertEvaluator.evaluateBudgetAlerts(ctx, db, appPreferences, categoryId)
-        }
+    suspend fun updateCategoryBudget(categoryId: Long, budget: Double) {
+        setCategoryBudget(categoryId, CurrencyUtils.rupeesToPaise(budget))
     }
 
     // ─── True Personal Spend Analytics (type = 'EXPENSE' only) ────────────────
 
-    fun getCurrentMonthCategorySpending(): Flow<List<CategorySpending>> {
+    fun getCurrentMonthCategorySpending(): Flow<List<CategorySpending>> = flow {
         val (start, end) = BudgetAlertEvaluator.getMonthTimeBounds()
-        return categoryDao.getCategorySpendingForMonth(start, end)
+        emitAll(categoryDao.getCategorySpendingForMonth(start, end))
     }
 
-    fun getCurrentMonthVendorSpending(): Flow<List<VendorSpendingItem>> {
+    fun getCurrentMonthVendorSpending(): Flow<List<VendorSpendingItem>> = flow {
         val (start, end) = BudgetAlertEvaluator.getMonthTimeBounds()
-        return transactionDao.getVendorSpendingBetween(start, end)
+        emitAll(transactionDao.getVendorSpendingBetween(start, end))
     }
 
-    fun getCurrentMonthTotalTrueSpend(): Flow<Double> {
+    fun getCurrentMonthTotalTrueSpend(): Flow<Double> = flow {
         val (start, end) = BudgetAlertEvaluator.getMonthTimeBounds()
-        return transactionDao.getMonthTotalMyExpenseFlow(start, end).map { it ?: 0.0 }
+        emitAll(transactionDao.getMonthTotalMyExpenseFlow(start, end).map { it ?: 0.0 })
     }
 
-    fun getCurrentMonthTotalTrueSpendPaise(): Flow<Long> {
+    fun getCurrentMonthTotalTrueSpendPaise(): Flow<Long> = flow {
         val (start, end) = BudgetAlertEvaluator.getMonthTimeBounds()
-        return transactionDao.getMonthTotalMyExpenseFlowPaise(start, end).map { it ?: 0L }
+        emitAll(transactionDao.getMonthTotalMyExpenseFlowPaise(start, end).map { it ?: 0L })
     }
 
     // ─── 'Where to Control' Actionable Insights ──────────────────────────────
@@ -1632,48 +1670,53 @@ class TransactionRepository(
     /**
      * a) Burn Rate Warning: Any category where % of budget spent is significantly ahead of % of days elapsed.
      */
-    fun getBurnRateWarnings(): Flow<List<BurnRateInsight>> {
+    fun getBurnRateWarnings(): Flow<List<BurnRateInsight>> = flow {
         val (start, end) = BudgetAlertEvaluator.getMonthTimeBounds()
-        return categoryDao.getCategorySpendingForMonth(start, end).map { list ->
-            val calendar = Calendar.getInstance()
-            val dayOfMonth = calendar.get(Calendar.DAY_OF_MONTH)
-            val totalDays = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-            val daysElapsedPercent = (dayOfMonth.toDouble() / totalDays.toDouble()) * 100.0
+        emitAll(
+            categoryDao.getCategorySpendingForMonth(start, end).map { list ->
+                val calendar = Calendar.getInstance()
+                val dayOfMonth = calendar.get(Calendar.DAY_OF_MONTH)
+                val totalDays = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+                val daysElapsedPercent = (dayOfMonth.toDouble() / totalDays.toDouble()) * 100.0
 
-            list.filter { it.monthlyBudget > 0.0 }
-                .mapNotNull { cat ->
-                    val spentPercent = (cat.totalSpent / cat.monthlyBudget) * 100.0
+                list.mapNotNull { cat ->
+                    val budgetPaise = cat.budgetPaise ?: return@mapNotNull null
+                    if (budgetPaise <= 0L) return@mapNotNull null
+                    val spentPercent = (cat.totalSpentPaise.toDouble() / budgetPaise.toDouble()) * 100.0
                     val pacingAhead = spentPercent - daysElapsedPercent
                     if (pacingAhead > 5.0) {
                         BurnRateInsight(
                             categoryName = cat.categoryName,
                             colorHex = cat.colorHex,
-                            spent = cat.totalSpent,
-                            budget = cat.monthlyBudget,
+                            spentPaise = cat.totalSpentPaise,
+                            budgetPaise = budgetPaise,
                             spentPercent = spentPercent,
                             daysElapsedPercent = daysElapsedPercent,
                             pacingAheadPercent = pacingAhead
                         )
                     } else null
                 }.sortedByDescending { it.pacingAheadPercent }
-        }
+            }
+        )
     }
 
     /**
      * b) High-Frequency Leaks: Vendors with >5 transactions in the current week.
      */
     val highFrequencyLeaks: Flow<List<HighFrequencyLeak>>
-        get() {
+        get() = flow {
             val sevenDaysAgo = System.currentTimeMillis() - 7 * 24 * 60 * 60 * 1000L
-            return transactionDao.getHighFrequencyLeaksFlow(sevenDaysAgo).map { list ->
-                list.map {
-                    HighFrequencyLeak(
-                        vendorName = it.vendorName,
-                        transactionCount = it.transactionCount,
-                        totalSpent = it.totalSpent
-                    )
+            emitAll(
+                transactionDao.getHighFrequencyLeaksFlow(sevenDaysAgo).map { list ->
+                    list.map {
+                        HighFrequencyLeak(
+                            vendorName = it.vendorName,
+                            transactionCount = it.transactionCount,
+                            totalSpentPaise = it.totalSpentPaise
+                        )
+                    }
                 }
-            }
+            )
         }
 
     /**
@@ -1691,133 +1734,20 @@ class TransactionRepository(
         val previousMap = previousWeekSpending.associateBy { it.categoryId }
 
         val spikes = currentWeekSpending.map { curr ->
-            val prevAmount = previousMap[curr.categoryId]?.totalSpent ?: 0.0
-            val diff = curr.totalSpent - prevAmount
-            val pct = if (prevAmount > 0.0) (diff / prevAmount) * 100.0 else if (curr.totalSpent > 0.0) 100.0 else 0.0
+            val prevPaise = previousMap[curr.categoryId]?.totalSpentPaise ?: 0L
+            val diffPaise = curr.totalSpentPaise - prevPaise
+            val pct = if (prevPaise > 0L) (diffPaise.toDouble() / prevPaise.toDouble()) * 100.0 else if (curr.totalSpentPaise > 0L) 100.0 else 0.0
             WeekOverWeekSpike(
                 categoryName = curr.categoryName,
                 colorHex = curr.colorHex,
-                currentWeekSpend = curr.totalSpent,
-                previousWeekSpend = prevAmount,
-                increaseAmount = diff,
+                currentWeekSpendPaise = curr.totalSpentPaise,
+                previousWeekSpendPaise = prevPaise,
+                increaseAmountPaise = diffPaise,
                 percentIncrease = pct
             )
-        }.filter { it.increaseAmount > 0.0 }
+        }.filter { it.increaseAmountPaise > 0L }
 
-        spikes.maxByOrNull { it.increaseAmount }
-    }
-
-    // ─── Direct Gmail IMAP Sync for Any Bank ────────────────────────────────
-
-    fun enqueueGmailSyncWorker(
-        context: Context,
-        startDateMillis: Long? = null,
-        source: String = "BACKGROUND",
-        policy: androidx.work.ExistingWorkPolicy = androidx.work.ExistingWorkPolicy.KEEP
-    ): java.util.UUID {
-        val constraints = androidx.work.Constraints.Builder()
-            .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-            .build()
-        val input = androidx.work.workDataOf(
-            com.campusfold.tracker.worker.GmailScanWorker.KEY_START_DATE to (startDateMillis ?: 0L),
-            com.campusfold.tracker.worker.GmailScanWorker.KEY_SOURCE to source
-        )
-        val request = androidx.work.OneTimeWorkRequestBuilder<com.campusfold.tracker.worker.GmailScanWorker>()
-            .setConstraints(constraints)
-            .setBackoffCriteria(
-                androidx.work.BackoffPolicy.EXPONENTIAL,
-                10,
-                java.util.concurrent.TimeUnit.SECONDS
-            )
-            .setInputData(input)
-            .addTag(com.campusfold.tracker.worker.GmailScanWorker.TAG)
-            .build()
-        androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
-            com.campusfold.tracker.worker.GmailScanWorker.WORK_NAME,
-            policy,
-            request
-        )
-        return request.id
-    }
-
-    suspend fun syncAxisFromGmail(
-        emailAddress: String,
-        appPassword: String,
-        startDateMillis: Long? = null,
-        onProgress: ((current: Int, total: Int) -> Unit)? = null
-    ): GmailSyncStats = withContext(Dispatchers.IO) {
-        val fetched = GmailImapClient.fetchBankEmails(
-            emailAddress = emailAddress,
-            appPassword = appPassword,
-            appPreferences = appPreferences,
-            startDateMillis = startDateMillis,
-            onProgress = onProgress
-        )
-
-        val aiFallbackService = com.campusfold.tracker.ai.AiFallbackService(aiCacheDao, appPreferences)
-        val resolver = com.campusfold.tracker.data.resolver.DefaultEntityResolver(
-            accountDao = accountDao,
-            accountAliasDao = accountAliasDao,
-            vendorDao = vendorDao,
-            categoryDao = categoryDao,
-            ruleDao = ruleDao,
-            reviewItemDao = reviewItemDao,
-            aiFallbackService = aiFallbackService,
-            appPreferences = appPreferences
-        )
-        val ingestor = com.campusfold.tracker.data.ingest.MessageIngestor(
-            db = db,
-            entityResolver = resolver,
-            repository = this@TransactionRepository,
-            context = context,
-            appPreferences = appPreferences,
-            aiFallbackService = aiFallbackService
-        )
-
-        val rawMessages = fetched.map { emailItem ->
-            com.campusfold.tracker.parser.model.RawMessage(
-                source = com.campusfold.tracker.parser.model.MessageSource.EMAIL,
-                sender = emailItem.sender,
-                body = emailItem.body,
-                timestamp = emailItem.dateMillis,
-                sourceId = emailItem.uid.toString(),
-                subject = emailItem.subject
-            )
-        }
-
-        var importedDebits = 0
-        var importedCredits = 0
-        var skippedDuplicates = 0
-
-        val results = ingestor.ingestBatch(rawMessages)
-        for (res in results) {
-            when (res) {
-                is com.campusfold.tracker.data.ingest.IngestResult.Imported -> {
-                    val tx = transactionDao.getTransactionByIdSync(res.transactionId)
-                    if (tx?.type == TransactionType.INCOME) importedCredits++ else importedDebits++
-                }
-                is com.campusfold.tracker.data.ingest.IngestResult.Enriched,
-                is com.campusfold.tracker.data.ingest.IngestResult.SkippedAlreadyProcessed -> {
-                    skippedDuplicates++
-                }
-                else -> {}
-            }
-        }
-
-        appPreferences.setGmailLastSyncTimestamp(System.currentTimeMillis())
-
-        try {
-            accountMergeManager.runAutoMergePass()
-        } catch (_: Exception) {}
-
-        GmailSyncStats(
-            totalFound = fetched.size,
-            importedDebits = importedDebits,
-            importedCredits = importedCredits,
-            autoSettledCredits = 0,
-            pendingSuggestionsCreated = 0,
-            skippedDuplicates = skippedDuplicates
-        )
+        spikes.maxByOrNull { it.increaseAmountPaise }
     }
 
     /**
@@ -2004,7 +1934,20 @@ class TransactionRepository(
      * Fresh install starts completely empty.
      */
     suspend fun ensurePreseededData() = withContext(Dispatchers.IO) {
-        // No-op: fresh install starts completely empty - no pre-seeded personal or test data
+        if (categoryDao.getAllCategoriesList().isEmpty()) {
+            val defaultCategories = listOf(
+                CategoryEntity(name = "Food & Dining", color = "#10B981", budgetPaise = null),
+                CategoryEntity(name = "Groceries", color = "#22C55E", budgetPaise = null),
+                CategoryEntity(name = "Travel", color = "#06B6D4", budgetPaise = null),
+                CategoryEntity(name = "Shopping", color = "#F59E0B", budgetPaise = null),
+                CategoryEntity(name = "Entertainment", color = "#EC4899", budgetPaise = null),
+                CategoryEntity(name = "Utilities", color = "#38BDF8", budgetPaise = null),
+                CategoryEntity(name = "Healthcare", color = "#EF4444", budgetPaise = null),
+                CategoryEntity(name = "Education", color = "#8B5CF6", budgetPaise = null),
+                CategoryEntity(name = "Other", color = "#8B8F9C", budgetPaise = null)
+            )
+            categoryDao.insertCategories(defaultCategories)
+        }
     }
 
     companion object {

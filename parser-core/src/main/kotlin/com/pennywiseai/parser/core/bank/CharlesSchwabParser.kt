@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -16,10 +17,11 @@ class CharlesSchwabParser : BankParser() {
 
     override fun extractCurrency(message: String): String? {
         // Common currency symbol to currency code mapping
+        // Order multi-character prefixes (C$, A$, S$) before "$" so they aren't matched as USD.
         val symbolToCurrencyMap = mapOf(
+            "C$" to "CAD", "A$" to "AUD", "S$" to "SGD",
             "€" to "EUR", "£" to "GBP", "₹" to "INR", "¥" to "JPY",
-            "฿" to "THB", "₩" to "KRW", "$" to "USD", "C$" to "CAD",
-            "A$" to "AUD", "S$" to "SGD", "ብር" to "ETB"
+            "฿" to "THB", "₩" to "KRW", "$" to "USD", "ብር" to "ETB"
         )
 
         // Check for currency symbols in the message
@@ -104,7 +106,7 @@ class CharlesSchwabParser : BankParser() {
     }
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return upperSender == "SCHWAB" ||
                 upperSender.contains("CHARLES SCHWAB") ||
                 upperSender.contains("SCHWAB BANK") ||
@@ -194,7 +196,7 @@ class CharlesSchwabParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // All Charles Schwab transactions are debits from account (expenses)
@@ -227,7 +229,7 @@ class CharlesSchwabParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip STOP messages
         if (lowerMessage.contains("reply stop to end")) {
@@ -253,7 +255,7 @@ class CharlesSchwabParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Charles Schwab sends specific alerts for debit card transactions
         return when {

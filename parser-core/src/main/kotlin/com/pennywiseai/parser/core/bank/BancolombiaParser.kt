@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -27,8 +28,15 @@ class BancolombiaParser : BankParser() {
     override fun getCurrency() = "COP"
 
     override fun isTransactionMessage(message: String): Boolean {
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
         // Override base class to handle Spanish transaction keywords
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         val spanishKeywords = listOf(
             "transferiste", "compraste", "pagaste", "recibiste"
         )
@@ -60,7 +68,7 @@ class BancolombiaParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("transferiste") -> TransactionType.EXPENSE
             lower.contains("compraste") -> TransactionType.EXPENSE
@@ -72,7 +80,7 @@ class BancolombiaParser : BankParser() {
 
     override fun extractMerchant(message: String, sender: String): String? {
         // Simple: just return the transaction type in Spanish for now
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("transferiste") -> "Transferencia"
             lower.contains("compraste") -> "Compra"

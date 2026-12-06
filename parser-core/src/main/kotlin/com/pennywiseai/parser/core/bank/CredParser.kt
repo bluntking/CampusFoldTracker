@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -18,7 +19,7 @@ class CredParser : BankParser() {
     override fun getBankName() = "CRED"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         // DLT patterns: JK-CREDIN-S, AX-CREDIN-S, etc.
         return normalizedSender.matches(Regex("^[A-Z]{2}-CREDIN-S$")) ||
                 normalizedSender.matches(Regex("^[A-Z]{2}-CRED-[TPG]$")) ||
@@ -67,7 +68,7 @@ class CredParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         // Must contain "payment of" and "credited towards your" to be a CRED transaction
         return lowerMessage.contains("payment of") && 
                lowerMessage.contains("credited towards your")

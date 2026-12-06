@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -13,7 +14,7 @@ class LaxmiBankParser : BankParser() {
     override fun getCurrency() = "NPR"  // Nepalese Rupee
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return upperSender == "LAXMI_ALERT" ||
                 upperSender.contains("LAXMI") ||
                 upperSender.contains("LAXMISUNRISE") ||
@@ -47,7 +48,7 @@ class LaxmiBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Debit transactions are expenses
@@ -117,16 +118,18 @@ class LaxmiBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Laxmi specific transaction keywords
         val laxmiTransactionKeywords = listOf(
-            "dear customer",
             "has been debited",
-            "has been credited",
-            "laxmi sunrise",
-            "remarks:",
-            "npr"
+            "has been credited"
         )
 
         if (laxmiTransactionKeywords.any { lowerMessage.contains(it) }) {

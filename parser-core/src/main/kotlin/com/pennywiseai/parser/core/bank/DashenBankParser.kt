@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -14,7 +15,7 @@ class DashenBankParser : BankParser() {
     override fun getCurrency() = "ETB"  // Ethiopian Birr
 
     override fun canHandle(sender: String): Boolean {
-        val normalized = sender.uppercase().trim()
+        val normalized = sender.uppercase(Locale.ROOT).trim()
         return normalized == "DASHENBANK"
     }
 
@@ -37,7 +38,7 @@ class DashenBankParser : BankParser() {
      * Extracts transaction type from Dashen Bank messages.
      */
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Credit transactions are income

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -18,7 +19,7 @@ class LivBankParser : UAEBankParser() {
     override fun getBankName() = "Liv Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase().replace(Regex("\\s+"), "")
+        val normalizedSender = sender.uppercase(Locale.ROOT).replace(Regex("\\s+"), "")
         return normalizedSender == "LIV" ||
                 normalizedSender.contains("LIV") ||
                 // DLT patterns for UAE (if they exist)
@@ -26,7 +27,14 @@ class LivBankParser : UAEBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip non-transaction messages specific to Liv
         if (lowerMessage.contains("otp") ||
@@ -62,7 +70,7 @@ class LivBankParser : UAEBankParser() {
     // extractAmount handled by UAEBankParser
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Pattern for purchases: "at MERCHANT_NAME"
         // This allows dots in merchant names (like AMAZON.COM) but stops at comma or "Avl Balance" or period with space
@@ -141,7 +149,7 @@ class LivBankParser : UAEBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Credits/Income
@@ -161,7 +169,7 @@ class LivBankParser : UAEBankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Liv-specific card indicators
         return lowerMessage.contains("debit card ending") ||
@@ -171,7 +179,7 @@ class LivBankParser : UAEBankParser() {
     }
 
     override fun containsCardPurchase(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Liv Bank uses "Purchase of" with "Debit Card ending" or "Credit Card ending"
         return (lowerMessage.contains("purchase of") &&
@@ -194,7 +202,7 @@ class LivBankParser : UAEBankParser() {
 
         for (pattern in currencyPatterns) {
             pattern.find(message)?.let { match ->
-                val currencyCode = match.groupValues[1].uppercase()
+                val currencyCode = match.groupValues[1].uppercase(Locale.ROOT)
 
                 // Validate it's a 3-letter code (standard ISO currency format) but not month names
                 if (currencyCode.matches(Regex("""[A-Z]{3}""")) &&

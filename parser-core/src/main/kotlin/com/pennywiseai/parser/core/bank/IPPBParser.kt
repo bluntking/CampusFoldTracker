@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -11,7 +12,7 @@ class IPPBParser : BankParser() {
     override fun getBankName() = "India Post Payments Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
 
         // Pattern: XX-IPBMSG-S or XX-IPBMSG-T where XX is any two letters
         return normalizedSender.matches(Regex("^[A-Z]{2}-IPBMSG-[ST]$"))
@@ -68,7 +69,7 @@ class IPPBParser : BankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Pattern 1: "for UPI to john@superyes" (Debit)
         if (lowerMessage.contains("debit")) {
@@ -131,7 +132,7 @@ class IPPBParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             lowerMessage.contains("debit") -> TransactionType.EXPENSE
@@ -142,7 +143,10 @@ class IPPBParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) || FinancialMessageSafety.hasExplicitFailure(message)) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Check for IPPB-specific transaction keywords
         if (lowerMessage.contains("debit rs") ||

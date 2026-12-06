@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import java.math.BigDecimal
 
 /**
@@ -19,7 +20,7 @@ class PunjabSindBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Punjab & Sind Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("PSBANK") ||
                 normalizedSender.contains("PUNJAB&SIND") ||
                 normalizedSender.contains("PUNJAB & SIND")

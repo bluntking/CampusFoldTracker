@@ -86,16 +86,11 @@ class BudgetAlertEvaluatorTest {
     }
 
     @Test
-    fun testBurnRatePacingFormula() {
-        val dayOfMonth = 22
-        val totalDaysInMonth = 31
-        val daysElapsedPercent = (dayOfMonth.toDouble() / totalDaysInMonth.toDouble()) * 100.0 // ~70.96%
-
-        val budget = 2000.0
-        val spent = 1700.0 // 85% spent
-        val spentPercent = (spent / budget) * 100.0
-
-        val pacingAhead = spentPercent - daysElapsedPercent
-        assertTrue(pacingAhead > 14.0) // ~14.03% ahead of pacing
+    fun testThresholdZeroAndNegativeGuards() {
+        assertEquals(0, BudgetAlertEvaluator.calculateThreshold(500.0, 0.0))
+        assertEquals(0, BudgetAlertEvaluator.calculateThreshold(500.0, -100.0))
+        assertEquals(0, BudgetAlertEvaluator.calculateThreshold(0.0, 1000.0))
+        assertEquals(0, BudgetAlertEvaluator.calculateThreshold(-50.0, 1000.0))
+        assertEquals(100, BudgetAlertEvaluator.calculateThreshold(1000.0, 1000.0))
     }
 }

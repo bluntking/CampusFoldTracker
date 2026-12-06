@@ -29,7 +29,8 @@ class MessageIngestor(
     private val repository: TransactionRepository? = null,
     private val context: Context? = null,
     private val appPreferences: AppPreferences? = null,
-    private val aiFallbackService: com.campusfold.tracker.ai.AiFallbackService? = null
+    private val aiFallbackService: com.campusfold.tracker.ai.AiFallbackService? = null,
+    private val transactionRunner: (suspend (suspend () -> Any?) -> Any?)? = null
 ) {
     companion object {
         fun computeBodyHash(body: String, timestamp: Long = 0L, sourceId: String? = null): String {
@@ -44,12 +45,43 @@ class MessageIngestor(
         }
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T> runInTransaction(block: suspend () -> T): T {
+        if (transactionRunner != null) {
+            return transactionRunner.invoke { block() } as T
+        }
+        val hasOpenHelper = try {
+            db.openHelper
+            true
+        } catch (_: Throwable) {
+            false
+        }
+        return if (hasOpenHelper) {
+            db.withTransaction { block() }
+        } else {
+            // Test-only FakeAppDatabase without an initialized Room openHelper
+            block()
+        }
+    }
+
+    private fun IngestBatchContext.snapshot(): IngestBatchContext = copy(
+        accounts = accounts.toMutableList(),
+        vendors = vendors.toMutableList(),
+        categories = categories.toMutableList()
+    )
+
+    private fun IngestBatchContext.applyFrom(other: IngestBatchContext) {
+        accounts.clear()
+        accounts.addAll(other.accounts)
+        recentTransactions = other.recentTransactions
+        vendors.clear()
+        vendors.addAll(other.vendors)
+        categories.clear()
+        categories.addAll(other.categories)
+    }
+
     suspend fun ingest(rawMessage: RawMessage): IngestResult {
-        return try {
-            db.withTransaction {
-                ingestInternal(rawMessage)
-            }
-        } catch (_: Exception) {
+        return runInTransaction {
             ingestInternal(rawMessage)
         }
     }
@@ -69,12 +101,29 @@ class MessageIngestor(
         )
         val chunkSize = 50
         messages.chunked(chunkSize).forEach { chunk ->
+            val workingContext = batchContext.snapshot()
             val chunkResults = try {
-                db.withTransaction {
-                    chunk.map { msg -> ingestInternal(msg, batchContext) }
+                val res = runInTransaction {
+                    chunk.map { msg -> ingestInternal(msg, workingContext) }
                 }
+                batchContext.applyFrom(workingContext)
+                res
             } catch (_: Exception) {
-                chunk.map { msg -> ingestInternal(msg, batchContext) }
+                // Chunk transaction rolled back; discard dirty workingContext and retry per-item in isolated transactions
+                val isolated = chunk.map { msg ->
+                    runInTransaction { ingestInternal(msg, null) }
+                }
+                batchContext.applyFrom(
+                    IngestBatchContext(
+                        accounts = db.accountDao().getAllAccountsSync().toMutableList(),
+                        recentTransactions = db.transactionDao().getRecentTransactionsSync(20),
+                        vendors = db.vendorDao().getAllVendorsList().toMutableList(),
+                        categories = db.categoryDao().getAllCategoriesList().toMutableList(),
+                        activeRules = batchContext.activeRules,
+                        autoAcceptAi = batchContext.autoAcceptAi
+                    )
+                )
+                isolated
             }
             results.addAll(chunkResults)
             onProgress?.invoke(results.size, messages.size)
@@ -146,7 +195,7 @@ class MessageIngestor(
                 if (aiFallbackService != null && aiFallbackService.isAiAvailable()) {
                     val aiTx = aiFallbackService.parseUnstructuredMessage(rawMessage.body)
                     if (aiTx != null) {
-                        val autoAccept = appPreferences?.isAutoAcceptAiResultsSync() ?: false
+                        val autoAccept = batchContext?.autoAcceptAi ?: (appPreferences?.isAutoAcceptAiResultsSync() ?: false)
                         if (autoAccept) {
                             val amountPaise = com.campusfold.tracker.util.CurrencyUtils.rupeesToPaise(aiTx.amount)
                             val resolved = entityResolver.resolve(
@@ -155,7 +204,7 @@ class MessageIngestor(
                                 accountLast4 = aiTx.accountLast4,
                                 instrumentType = null,
                                 merchantRaw = aiTx.merchant,
-                                direction = if (aiTx.type == TransactionType.INCOME) Direction.CREDIT else Direction.DEBIT,
+                                direction = if (aiTx.type == TransactionType.INCOME || aiTx.type == TransactionType.REFUND || aiTx.type == TransactionType.SPLIT_SETTLEMENT) Direction.CREDIT else Direction.DEBIT,
                                 transactionType = aiTx.type,
                                 rawMessage = rawMessage,
                                 amountPaise = amountPaise,
@@ -178,6 +227,18 @@ class MessageIngestor(
                                     rawMessageHash = bodyHash
                                 )
                                 val insertedId = db.transactionDao().insertTransaction(tx)
+                                if (insertedId <= 0L) {
+                                    db.processedMessageDao().insertProcessed(
+                                        ProcessedMessageEntity(
+                                            bodyHash = bodyHash,
+                                            source = rawMessage.source.name,
+                                            sourceId = rawMessage.sourceId,
+                                            outcome = "DUPLICATE_IGNORED",
+                                            processedAt = System.currentTimeMillis()
+                                        )
+                                    )
+                                    return IngestResult.Ignored("Duplicate transaction ignored", bodyHash)
+                                }
                                 db.processedMessageDao().insertProcessed(
                                     ProcessedMessageEntity(
                                         bodyHash = bodyHash,
@@ -276,9 +337,10 @@ class MessageIngestor(
 
                 // 3. Deduplicate
                 var existingTx: TransactionEntity? = null
-                if (!extracted.reference.isNullOrBlank()) {
-                    existingTx = db.transactionDao().findByReference(extracted.reference!!)
-                        ?: db.transactionDao().findByUpiRef(extracted.reference!!)
+                val extractedRef = extracted.reference
+                if (!extractedRef.isNullOrBlank()) {
+                    existingTx = db.transactionDao().findByReference(extractedRef)
+                        ?: db.transactionDao().findByUpiRef(extractedRef)
                 }
                 if (existingTx == null) {
                     val twoMinutes = 120_000L
@@ -298,7 +360,7 @@ class MessageIngestor(
 
                 if (existingTx != null) {
                     // Enrich existing transaction
-                    val editedFields = existingTx.editedFields
+                    val editedSet = TransactionRepository.parseEditedFields(existingTx.editedFields)
 
                     // Check if direction was previously wrong (e.g. credit saved as expense) and not user-edited
                     val existingIsDebit = existingTx.type == TransactionType.EXPENSE || existingTx.type == TransactionType.ATM || existingTx.type == TransactionType.EMI || existingTx.type == TransactionType.CC_BILL_TRANSFER
@@ -307,32 +369,32 @@ class MessageIngestor(
                     val extractedIsDebit = extracted.direction == Direction.DEBIT || extracted.type == TransactionType.EXPENSE
                     val isOppositeDirection = (existingIsDebit && extractedIsCredit) || (existingIsCredit && extractedIsDebit)
 
-                    val newType = if (isOppositeDirection && !editedFields.contains("type")) {
+                    val newType = if (isOppositeDirection && "type" !in editedSet) {
                         extracted.type
                     } else {
                         existingTx.type
                     }
 
-                    val newVendor = if (isOppositeDirection && !editedFields.contains("friendlyVendorName") && (existingTx.friendlyVendorName.isBlank() || existingTx.friendlyVendorName.contains("Debit") || existingTx.friendlyVendorName.contains("Credit") || existingTx.friendlyVendorName == "Merchant")) {
+                    val newVendor = if (isOppositeDirection && "friendlyVendorName" !in editedSet && (existingTx.friendlyVendorName.isBlank() || existingTx.friendlyVendorName.contains("Debit") || existingTx.friendlyVendorName.contains("Credit") || existingTx.friendlyVendorName == "Merchant")) {
                         vendorName
                     } else existingTx.friendlyVendorName
 
-                    val newMerchant = if (isOppositeDirection && !editedFields.contains("rawMerchant") && (existingTx.rawMerchant.isBlank() || existingTx.rawMerchant.contains("Debit") || existingTx.rawMerchant.contains("Credit") || existingTx.rawMerchant == "Merchant")) {
+                    val newMerchant = if (isOppositeDirection && "rawMerchant" !in editedSet && (existingTx.rawMerchant.isBlank() || existingTx.rawMerchant.contains("Debit") || existingTx.rawMerchant.contains("Credit") || existingTx.rawMerchant == "Merchant")) {
                         extracted.merchantRaw ?: extracted.bankName ?: "Merchant"
                     } else existingTx.rawMerchant
 
-                    val newSharePaise = if (isOppositeDirection && !editedFields.contains("myActualSharePaise")) {
+                    val newSharePaise = if (isOppositeDirection && "myActualSharePaise" !in editedSet) {
                         extracted.amountPaise
                     } else existingTx.myActualSharePaise
 
-                    val newRef = if (!editedFields.contains("reference") && existingTx.reference.isNullOrBlank()) extracted.reference else existingTx.reference
-                    val newUpi = if (!editedFields.contains("upiRef") && existingTx.upiRef.isNullOrBlank()) extracted.reference else existingTx.upiRef
-                    val newSms = if (!editedFields.contains("rawSms") && existingTx.rawSms.isNullOrBlank() && rawMessage.source == MessageSource.SMS) rawMessage.body else existingTx.rawSms
-                    val newDesc = if (!editedFields.contains("description") && rawMessage.source == MessageSource.EMAIL) {
+                    val newRef = if ("reference" !in editedSet && existingTx.reference.isNullOrBlank()) extracted.reference else existingTx.reference
+                    val newUpi = if ("upiRef" !in editedSet && existingTx.upiRef.isNullOrBlank()) extracted.reference else existingTx.upiRef
+                    val newSms = if ("rawSms" !in editedSet && existingTx.rawSms.isNullOrBlank() && rawMessage.source == MessageSource.SMS) rawMessage.body else existingTx.rawSms
+                    val newDesc = if ("description" !in editedSet && rawMessage.source == MessageSource.EMAIL) {
                         if (existingTx.description.isNullOrBlank()) "Email alert: ${rawMessage.sender}" else "${existingTx.description} | Email: ${rawMessage.sender}"
                     } else existingTx.description
-                    val newAccountId = if (!editedFields.contains("accountId") && existingTx.accountId == null && account.type != AccountType.UNASSIGNED) account.id else existingTx.accountId
-                    val newPaymentMode = if (!editedFields.contains("paymentMode") && (existingTx.paymentMode == "Cash/Manual" || existingTx.paymentMode.isBlank()) && account.type != AccountType.UNASSIGNED) account.displayName else existingTx.paymentMode
+                    val newAccountId = if ("accountId" !in editedSet && existingTx.accountId == null && account.type != AccountType.UNASSIGNED) account.id else existingTx.accountId
+                    val newPaymentMode = if ("paymentMode" !in editedSet && (existingTx.paymentMode == "Cash/Manual" || existingTx.paymentMode.isBlank()) && account.type != AccountType.UNASSIGNED) account.displayName else existingTx.paymentMode
                     val newHash = existingTx.rawMessageHash ?: bodyHash
 
                     val enriched = existingTx.copy(
@@ -351,7 +413,7 @@ class MessageIngestor(
                     db.transactionDao().updateTransaction(enriched)
 
                     // If type changed to INCOME, handle income settlement
-                    if (isOppositeDirection && newType == TransactionType.INCOME && repository != null) {
+                    if (isOppositeDirection && newType == TransactionType.INCOME) {
                         handleIncomeSettlement(existingTx.id, enriched)
                     }
 
@@ -382,6 +444,7 @@ class MessageIngestor(
                         extracted.direction == Direction.DEBIT && extracted.type == TransactionType.INCOME -> TransactionType.EXPENSE
                         else -> extracted.type
                     }
+                    val normalizedRef = extracted.reference?.takeIf { it.isNotBlank() }
                     val newTx = TransactionEntity(
                         amountPaise = extracted.amountPaise,
                         myActualSharePaise = extracted.amountPaise,
@@ -391,8 +454,8 @@ class MessageIngestor(
                         friendlyVendorName = vendorName,
                         categoryId = categoryId,
                         timestamp = extracted.timestamp,
-                        upiRef = extracted.reference,
-                        reference = extracted.reference,
+                        upiRef = normalizedRef,
+                        reference = normalizedRef,
                         rawSms = if (rawMessage.source == MessageSource.SMS) rawMessage.body else null,
                         description = desc,
                         accountId = account.id,
@@ -401,14 +464,26 @@ class MessageIngestor(
                         rawMessageHash = bodyHash
                     )
                     val insertedTxId = db.transactionDao().insertTransaction(newTx)
-                    if (batchContext != null && insertedTxId > 0) {
+                    if (insertedTxId <= 0L) {
+                        db.processedMessageDao().insertProcessed(
+                            ProcessedMessageEntity(
+                                bodyHash = bodyHash,
+                                source = rawMessage.source.name,
+                                sourceId = rawMessage.sourceId,
+                                outcome = "DUPLICATE_IGNORED",
+                                processedAt = System.currentTimeMillis()
+                            )
+                        )
+                        return IngestResult.Ignored("Duplicate reference/upiRef ignored", bodyHash)
+                    }
+                    if (batchContext != null) {
                         batchContext.recentTransactions = listOf(newTx.copy(id = insertedTxId)) + batchContext.recentTransactions.take(19)
                     }
 
                     // Income / Friend Split Settlement handling
-                    if (resolvedType == TransactionType.INCOME && insertedTxId > 0 && repository != null) {
+                    if (resolvedType == TransactionType.INCOME) {
                         handleIncomeSettlement(insertedTxId, newTx)
-                    } else if (resolvedType == TransactionType.EXPENSE && insertedTxId > 0 && repository != null) {
+                    } else if (resolvedType == TransactionType.EXPENSE) {
                         handleOutgoingRepaymentSuggestion(insertedTxId, newTx)
                     }
 
@@ -424,7 +499,9 @@ class MessageIngestor(
                     if (extracted.type == TransactionType.EXPENSE && context != null && appPreferences != null) {
                         try {
                             BudgetAlertEvaluator.evaluateBudgetAlerts(context, db, appPreferences, categoryId)
-                        } catch (_: Exception) {}
+                        } catch (e: Exception) {
+                            android.util.Log.w("MessageIngestor", "Budget alert evaluation failed: ${e.message}", e)
+                        }
                     }
 
                     db.processedMessageDao().insertProcessed(
@@ -471,12 +548,17 @@ class MessageIngestor(
                 .filter { it.isNotEmpty() }
 
             if (aliases.any { it.equals(senderClean, ignoreCase = true) }) {
-                repository?.settleAmountForPersonPaise(person.id, tx.amountPaise)
+                if (repository != null) {
+                    repository.settleAmountForPersonPaise(person.id, tx.amountPaise)
+                } else {
+                    settleSplitsFifoDirectly(person.id, tx.amountPaise)
+                }
                 db.transactionDao().updateTransaction(
                     tx.copy(
                         id = txId,
                         type = TransactionType.SPLIT_SETTLEMENT,
-                        friendlyVendorName = "Settlement from ${person.name}"
+                        friendlyVendorName = "Settlement from ${person.name}",
+                        isIncoming = true
                     )
                 )
                 handledExact = true
@@ -511,6 +593,26 @@ class MessageIngestor(
                     )
                     break
                 }
+            }
+        }
+    }
+
+    private suspend fun settleSplitsFifoDirectly(personId: Long, amountToSettlePaise: Long) {
+        val unsettledRows = db.splitItemDao().getUnsettledSplitsForPersonSync(personId)
+        var remaining = amountToSettlePaise
+        for (row in unsettledRows) {
+            if (remaining <= 0L) break
+            val rowRemaining = row.amountOwedPaise - row.amountPaidSoFarPaise
+            if (remaining < rowRemaining) {
+                db.splitItemDao().updateSplitItem(
+                    row.copy(amountPaidSoFarPaise = row.amountPaidSoFarPaise + remaining, isSettled = false)
+                )
+                remaining = 0L
+            } else {
+                db.splitItemDao().updateSplitItem(
+                    row.copy(amountPaidSoFarPaise = row.amountOwedPaise, isSettled = true)
+                )
+                remaining -= rowRemaining
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -129,7 +130,7 @@ class ICICIBankParser : BaseIndianBankParser() {
             RegexOption.IGNORE_CASE
         )
         currencySpentPattern.find(message)?.let { match ->
-            val currency = match.groupValues[1].uppercase()
+            val currency = match.groupValues[1].uppercase(Locale.ROOT)
             // Validate it's a valid currency code (3 letters, not month abbreviations)
             if (currency.length == 3 &&
                 !currency.matches(Regex("^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$"))
@@ -145,7 +146,7 @@ class ICICIBankParser : BaseIndianBankParser() {
     }
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("ICICI") ||
                 normalizedSender.contains("ICICIB") ||
                 // DLT patterns for transactions (-S suffix)
@@ -415,7 +416,7 @@ class ICICIBankParser : BaseIndianBankParser() {
         // Pattern 7: AutoPay specific - extract service name
         if (message.contains("AutoPay", ignoreCase = true)) {
             // Look for common AutoPay services
-            val lowerMessage = message.lowercase()
+            val lowerMessage = message.lowercase(Locale.ROOT)
             return when {
                 lowerMessage.contains("google play") -> "Google Play Store"
                 lowerMessage.contains("netflix") -> "Netflix"
@@ -588,7 +589,8 @@ class ICICIBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message)) return false
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip SMS BLOCK instructions (not a transaction)
         if (lowerMessage.contains("sms block") && lowerMessage.contains("to 9215676766")) {
@@ -629,7 +631,6 @@ class ICICIBankParser : BaseIndianBankParser() {
             "credited:",  // For "credited:Rs." format
             "autopay",
             "your account has been",
-            "inr", // For "INR xxx spent" pattern
             "spent using" // For card transactions
         )
 
@@ -644,7 +645,7 @@ class ICICIBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // NEFT/RTGS transfer confirmation to sender - "credited to the beneficiary account"
         // This means the sender's money was sent OUT to the beneficiary

@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -39,7 +40,7 @@ class NDBBankParser : BankParser() {
         // Sender is "NDB ALERT"; tolerate separator variants ("NDBALERT",
         // "NDB-ALERT") plus a bare "NDB". Exact matches only — a contains("NDB")
         // check would collide with IndusInd's "INDBNK" sender.
-        val normalized = sender.uppercase().replace(Regex("[\\s-]"), "")
+        val normalized = sender.uppercase(Locale.ROOT).replace(Regex("[\\s-]"), "")
         return normalized == "NDBALERT" || normalized == "NDB"
     }
 
@@ -56,7 +57,7 @@ class NDBBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             lower.contains("credited to") -> TransactionType.INCOME
             lower.contains("debited from") -> TransactionType.EXPENSE

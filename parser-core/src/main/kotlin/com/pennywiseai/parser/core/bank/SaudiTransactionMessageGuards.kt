@@ -1,5 +1,7 @@
 package com.pennywiseai.parser.core.bank
 
+
+import java.util.Locale
 internal object SaudiTransactionMessageGuards {
 
     /**
@@ -27,7 +29,7 @@ internal object SaudiTransactionMessageGuards {
     fun isDeclinedOrFailed(message: String): Boolean {
         if (FinancialMessageSafety.isSecurityCode(message)) return true
 
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         if (FinancialMessageSafety.hasExplicitFailure(message, ARABIC_FAILURES)) return true
         if (ENGLISH_FAILURES.any { lower.contains(it) }) return true
 
@@ -47,7 +49,7 @@ internal object SaudiTransactionMessageGuards {
     }
 
     fun isPromotionalOrOperationalNotice(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return FinancialMessageSafety.isOperationalOrPromotionalNotice(message) ||
             OPERATIONAL.any { lower.contains(it) }
     }

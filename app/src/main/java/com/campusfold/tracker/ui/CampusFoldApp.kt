@@ -60,7 +60,6 @@ fun CampusFoldApp(
     // ── Main App Shell Navigation ─────────────────────────────────────────────
     var currentScreen by remember { mutableStateOf(AppNavScreen.HOME) }
     var pushedScreen by remember { mutableStateOf<PushedScreen?>(null) }
-    var highlightTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
 
     var showAddTransactionSheet by remember { mutableStateOf(false) }
     var preselectFriendPaid by remember { mutableStateOf(false) }
@@ -116,8 +115,20 @@ fun CampusFoldApp(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // Main content area
-            val activePushed = pushedScreen
+            // Main content area with smooth pushed/tab transitions
+            AnimatedContent(
+                targetState = pushedScreen,
+                transitionSpec = {
+                    if (targetState != null) {
+                        (slideInHorizontally(tween(240)) { it / 4 } + fadeIn(tween(220))) togetherWith
+                            (fadeOut(tween(140)) + scaleOut(targetScale = 0.97f, animationSpec = tween(180)))
+                    } else {
+                        (fadeIn(tween(200)) + scaleIn(initialScale = 0.97f, animationSpec = tween(220))) togetherWith
+                            (slideOutHorizontally(tween(200)) { it / 4 } + fadeOut(tween(150)))
+                    }
+                },
+                label = "PushedScreenTransition"
+            ) { activePushed ->
             if (activePushed != null) {
                 when (activePushed) {
                     is PushedScreen.Transactions -> {
@@ -144,8 +155,12 @@ fun CampusFoldApp(
                 AnimatedContent(
                     targetState = currentScreen,
                     transitionSpec = {
-                        fadeIn(animationSpec = tween(140)) togetherWith
-                                fadeOut(animationSpec = tween(100))
+                        val forward = targetState.ordinal >= initialState.ordinal
+                        val slideOffset = if (forward) 48 else -48
+                        (slideInHorizontally(tween(240)) { slideOffset } +
+                            scaleIn(initialScale = 0.97f, animationSpec = tween(240)) +
+                            fadeIn(tween(200))) togetherWith
+                            (fadeOut(tween(120)) + scaleOut(targetScale = 0.98f, animationSpec = tween(140)))
                     },
                     label = "ScreenSwitch"
                 ) { targetScreen ->
@@ -160,8 +175,7 @@ fun CampusFoldApp(
                                     pushedScreen = PushedScreen.Transactions(accountId = accId)
                                 },
                                 onNavigateToSplits = { currentScreen = AppNavScreen.SPLITS },
-                                onNavigateToSettingsReview = { currentScreen = AppNavScreen.SETTINGS },
-                                initialSelectedTransaction = highlightTransaction
+                                onNavigateToSettingsReview = { currentScreen = AppNavScreen.SETTINGS }
                             )
                         }
 
@@ -201,6 +215,7 @@ fun CampusFoldApp(
                     }
                 }
             }
+            }
 
             // Floating Pill-Shaped Bottom Navigation Bar (visible across all screens, responsive on transactions scroll)
             AnimatedVisibility(
@@ -213,7 +228,6 @@ fun CampusFoldApp(
                     currentScreen = currentScreen,
                     onNavigate = { screen ->
                         pushedScreen = null
-                        highlightTransaction = null
                         currentScreen = screen
                     },
                     onAddTransaction = {
@@ -228,16 +242,10 @@ fun CampusFoldApp(
 
     // AI Coach Bottom Sheet (opened from Home header or Settings)
     if (showAiCoachSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showAiCoachSheet = false },
-            containerColor = OledBlack,
-            dragHandle = { BottomSheetDefaults.DragHandle(color = BorderCharcoal) }
-        ) {
-            AiCoachSheet(
-                viewModel = viewModel,
-                onDismiss = { showAiCoachSheet = false }
-            )
-        }
+        AiCoachSheet(
+            viewModel = viewModel,
+            onDismiss = { showAiCoachSheet = false }
+        )
     }
 
     // Full-height Add Transaction Sheet (Expense, Income, Card Bill, Transfer, Friend Paid)

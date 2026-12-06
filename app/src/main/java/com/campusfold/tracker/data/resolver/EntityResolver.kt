@@ -299,7 +299,13 @@ class DefaultEntityResolver(
                     categoryId = finalCategoryId
                 )
                 val insertedId = vendorDao.insertVendor(newVendor)
-                batchContext?.vendors?.add(newVendor.copy(id = insertedId))
+                if (insertedId > 0L) {
+                    batchContext?.vendors?.add(newVendor.copy(id = insertedId))
+                } else {
+                    vendorDao.findByNormalizedKey(normKey)?.let { existing ->
+                        batchContext?.vendors?.add(existing)
+                    }
+                }
             } else if (matchedVendor.categoryId == null && finalCategoryId != null) {
                 val updatedVendor = matchedVendor.copy(categoryId = finalCategoryId)
                 vendorDao.updateVendor(updatedVendor)
@@ -373,7 +379,7 @@ class DefaultEntityResolver(
         }
 
         // Category created on first use with automatic color and NO budget (budgetPaise null)
-        val colorIndex = Math.abs(categoryName.hashCode()) % categoryColors.size
+        val colorIndex = (categoryName.hashCode() and 0x7fffffff) % categoryColors.size
         val autoColor = categoryColors[colorIndex]
 
         val newCat = CategoryEntity(
@@ -381,7 +387,19 @@ class DefaultEntityResolver(
             color = autoColor,
             budgetPaise = null // NO budget, NO alerts until explicitly set
         )
-        val insertedId = categoryDao.insertCategory(newCat)
+        val insertedId = try {
+            categoryDao.insertCategory(newCat)
+        } catch (e: Exception) {
+            android.util.Log.w("DefaultEntityResolver", "Category insert conflicted for '${newCat.name}': ${e.message}", e)
+            -1L
+        }
+        if (insertedId <= 0L) {
+            val fallback = categoryDao.getCategoryByName(categoryName.trim())
+            if (fallback != null) {
+                batchContext?.categories?.add(fallback)
+                return fallback.id
+            }
+        }
         val savedCat = newCat.copy(id = insertedId)
         batchContext?.categories?.add(savedCat)
         return insertedId
@@ -417,6 +435,8 @@ class DefaultEntityResolver(
                     status = ReviewStatus.PENDING
                 )
             )
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("DefaultEntityResolver", "Failed to queue review item: ${e.message}", e)
+        }
     }
 }

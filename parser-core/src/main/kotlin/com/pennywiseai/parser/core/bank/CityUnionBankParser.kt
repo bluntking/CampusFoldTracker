@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -18,7 +19,7 @@ class CityUnionBankParser : BaseIndianBankParser() {
     override fun getBankName() = "City Union Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("CUBANK") ||
                 normalizedSender.contains("CUBLTD") ||
                 normalizedSender.contains("CUB")
@@ -50,7 +51,7 @@ class CityUnionBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return when {
             // Transfers name both accounts ("Your a/c no. XX5501 is credited for
             // Rs.X ... and debited from a/c no. XX4577"). The clause about *your*
@@ -79,7 +80,7 @@ class CityUnionBankParser : BaseIndianBankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // NEFT Transfer pattern
         if (lowerMessage.contains("neft trf")) {
@@ -194,7 +195,14 @@ class CityUnionBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP and non-transaction messages
         if (lowerMessage.contains("otp") ||

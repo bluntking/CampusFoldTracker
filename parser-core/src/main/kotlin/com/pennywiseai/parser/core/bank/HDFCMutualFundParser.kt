@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -12,11 +13,18 @@ class HDFCMutualFundParser : BaseIndianBankParser() {
     override fun getBankName() = "HDFC Mutual Fund"
 
     override fun canHandle(sender: String): Boolean {
-        return sender.uppercase().contains("HDFCMF")
+        return sender.uppercase(Locale.ROOT).contains("HDFCMF")
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
         val keywords = listOf(
             "sip purchase",
             "has been processed",
@@ -49,7 +57,7 @@ class HDFCMutualFundParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return when {
             lowerMessage.contains("sip purchase") || lowerMessage.contains("purchase") -> TransactionType.INVESTMENT
             lowerMessage.contains("redemption") -> TransactionType.INCOME

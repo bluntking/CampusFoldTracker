@@ -50,6 +50,7 @@ object KeystoreHelper {
     /**
      * Encrypts plain text using AES/GCM/NoPadding and returns a Base64-encoded payload
      * containing the IV and ciphertext.
+     * Fails closed by throwing [SecurityException] if AndroidKeyStore encryption fails.
      */
     fun encrypt(plainText: String): String {
         if (plainText.isEmpty()) return ""
@@ -59,6 +60,9 @@ object KeystoreHelper {
             cipher.init(Cipher.ENCRYPT_MODE, key)
 
             val iv = cipher.iv
+            if (iv.size != GCM_IV_LENGTH_BYTES) {
+                throw SecurityException("Unexpected GCM IV length: ${iv.size}")
+            }
             val cipherBytes = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
 
             val byteBuffer = ByteBuffer.allocate(1 + iv.size + cipherBytes.size)
@@ -67,34 +71,38 @@ object KeystoreHelper {
             byteBuffer.put(cipherBytes)
 
             return Base64.getEncoder().encodeToString(byteBuffer.array())
+        } catch (e: SecurityException) {
+            throw e
         } catch (e: Exception) {
-            // Fallback for non-Android JVM environments or unexpected keystore errors
-            return "PLAIN:$plainText"
+            throw SecurityException("Failed to encrypt sensitive value via AndroidKeyStore", e)
         }
     }
 
     /**
      * Decrypts a Base64-encoded AES-GCM payload.
-     * Returns null if decryption fails or if input is empty.
+     * Fails closed and returns null if decryption fails, payload is unencrypted/legacy, or input is empty.
      */
     fun decrypt(encryptedPayload: String?): String? {
         if (encryptedPayload.isNullOrEmpty()) return null
-        if (encryptedPayload.startsWith("PLAIN:")) {
-            return encryptedPayload.removePrefix("PLAIN:")
-        }
 
-        try {
+        return try {
             val decoded = Base64.getDecoder().decode(encryptedPayload)
+            if (decoded.size <= 1 + GCM_IV_LENGTH_BYTES) {
+                return null
+            }
             val byteBuffer = ByteBuffer.wrap(decoded)
-            val ivLength = byteBuffer.get().toInt()
-            if (ivLength != GCM_IV_LENGTH_BYTES && ivLength <= 0) {
-                return encryptedPayload // Legacy unencrypted fallback
+            val ivLength = byteBuffer.get().toInt() and 0xFF
+            if (ivLength != GCM_IV_LENGTH_BYTES) {
+                return null
             }
 
             val iv = ByteArray(ivLength)
             byteBuffer.get(iv)
 
             val cipherBytes = ByteArray(byteBuffer.remaining())
+            if (cipherBytes.isEmpty()) {
+                return null
+            }
             byteBuffer.get(cipherBytes)
 
             val key = getOrCreateKey()
@@ -102,10 +110,9 @@ object KeystoreHelper {
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
 
             val decryptedBytes = cipher.doFinal(cipherBytes)
-            return String(decryptedBytes, Charsets.UTF_8)
+            String(decryptedBytes, Charsets.UTF_8)
         } catch (e: Exception) {
-            // Return null or plain string if it was not encrypted
-            return null
+            null
         }
     }
 }

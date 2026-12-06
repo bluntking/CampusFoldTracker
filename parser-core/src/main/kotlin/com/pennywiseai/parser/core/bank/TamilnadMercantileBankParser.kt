@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -22,10 +23,10 @@ class TamilnadMercantileBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Tamilnad Mercantile Bank"
 
     override fun canHandle(sender: String): Boolean =
-        sender.uppercase().replace(Regex("""[\s_-]"""), "").contains("TMBANK")
+        sender.uppercase(Locale.ROOT).replace(Regex("""[\s_-]"""), "").contains("TMBANK")
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return when {
             Regex("""your\s+a/c\s+no\.?\s*\S+\s+is\s+debited""").containsMatchIn(lower) -> TransactionType.EXPENSE
             Regex("""your\s+a/c\s+no\.?\s*\S+\s+is\s+credited""").containsMatchIn(lower) -> TransactionType.INCOME

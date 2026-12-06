@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.campusfold.tracker.data.entity.*
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.theme.*
@@ -60,9 +61,9 @@ fun AddTransactionSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val accounts by viewModel.accounts.collectAsState()
-    val categories by viewModel.categories.collectAsState()
-    val persons by viewModel.allPersons.collectAsState()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    val persons by viewModel.allPersons.collectAsStateWithLifecycle()
 
     var selectedType by remember { mutableStateOf(ManualTxType.EXPENSE) }
     var expensePayer by remember { mutableStateOf(if (preselectFriendPaid) ExpensePayer.FRIEND_PAID else ExpensePayer.I_PAID) }
@@ -284,7 +285,15 @@ fun AddTransactionSheet(
 
             OutlinedTextField(
                 value = amountText,
-                onValueChange = { amountText = it },
+                onValueChange = { input ->
+                    val filtered = input.filter { ch -> ch.isDigit() || ch == '.' }
+                    val dotIndex = filtered.indexOf('.')
+                    amountText = if (dotIndex >= 0) {
+                        filtered.substring(0, dotIndex + 1) + filtered.substring(dotIndex + 1).replace(".", "")
+                    } else {
+                        filtered
+                    }
+                },
                 label = { Text(amountLabel) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -302,7 +311,15 @@ fun AddTransactionSheet(
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = totalBillText,
-                    onValueChange = { totalBillText = it },
+                    onValueChange = { input ->
+                        val filtered = input.filter { ch -> ch.isDigit() || ch == '.' }
+                        val dotIndex = filtered.indexOf('.')
+                        totalBillText = if (dotIndex >= 0) {
+                            filtered.substring(0, dotIndex + 1) + filtered.substring(dotIndex + 1).replace(".", "")
+                        } else {
+                            filtered
+                        }
+                    },
                     label = { Text("Total Bill (₹) (Optional note)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -635,17 +652,31 @@ fun AddTransactionSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Save Button
+    // Save Button
+            var isSubmitting by remember { mutableStateOf(false) }
+            val parsedAmountPaise = CurrencyUtils.rupeesToPaise(amountText.toDoubleOrNull() ?: 0.0)
+            val hasValidPayer = selectedType != ManualTxType.EXPENSE ||
+                    expensePayer != ExpensePayer.FRIEND_PAID ||
+                    selectedPersonId != null ||
+                    persons.isNotEmpty()
+            val hasValidAccounts = when (selectedType) {
+                ManualTxType.CC_BILL, ManualTxType.TRANSFER ->
+                    selectedAccountId != null && selectedToAccountId != null && selectedAccountId != selectedToAccountId
+                else -> true
+            }
+
             Button(
                 onClick = {
+                    if (isSubmitting) return@Button
                     val amountDouble = amountText.toDoubleOrNull() ?: 0.0
                     val amountPaise = CurrencyUtils.rupeesToPaise(amountDouble)
                     if (amountPaise <= 0L) return@Button
+                    if (!hasValidAccounts) return@Button
 
                     if (selectedType == ManualTxType.EXPENSE && expensePayer == ExpensePayer.FRIEND_PAID) {
                         val personId = selectedPersonId ?: persons.firstOrNull()?.id ?: return@Button
                         val totalBillPaise = totalBillText.toDoubleOrNull()?.let { CurrencyUtils.rupeesToPaise(it) }
-
+                        isSubmitting = true
                         viewModel.addFriendPaidExpense(
                             personId = personId,
                             mySharePaise = amountPaise,
@@ -663,7 +694,7 @@ fun AddTransactionSheet(
                             ManualTxType.CC_BILL -> TransactionType.CC_BILL_TRANSFER
                             ManualTxType.TRANSFER -> TransactionType.OWN_TRANSFER
                         }
-
+                        isSubmitting = true
                         viewModel.addManualTransaction(
                             amountPaise = amountPaise,
                             type = txType,
@@ -677,14 +708,15 @@ fun AddTransactionSheet(
                     }
                     onDismiss()
                 },
-                enabled = (amountText.toDoubleOrNull() ?: 0.0) > 0.0 &&
-                        (selectedType != ManualTxType.EXPENSE || expensePayer != ExpensePayer.FRIEND_PAID || selectedPersonId != null || persons.isNotEmpty()),
+                enabled = !isSubmitting && parsedAmountPaise > 0L && hasValidPayer && hasValidAccounts,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = NeonEmerald,
-                    contentColor = OledBlack
+                    contentColor = OledBlack,
+                    disabledContainerColor = CardElevated,
+                    disabledContentColor = TextSecondary
                 ),
                 shape = RoundedCornerShape(14.dp)
             ) {

@@ -14,6 +14,22 @@ object ModelDownloader {
 
     private const val TAG = "ModelDownloader"
 
+    private fun validateDownloadUrl(rawUrl: String): URL {
+        val url = URL(rawUrl)
+        if (!url.protocol.equals("https", ignoreCase = true)) {
+            throw SecurityException("Refusing non-HTTPS model download URL scheme: ${url.protocol}")
+        }
+        val host = url.host.lowercase()
+        val isAllowedHost = host == "huggingface.co" ||
+            host.endsWith(".huggingface.co") ||
+            host == "hf.co" ||
+            host.endsWith(".hf.co")
+        if (!isAllowedHost) {
+            throw SecurityException("Refusing model download from untrusted host: ${url.host}")
+        }
+        return url
+    }
+
     /**
      * Downloads a model file from Hugging Face with resumable HTTP Range requests,
      * size verification, and pinned SHA-256 verification.
@@ -25,6 +41,13 @@ object ModelDownloader {
         model: AiModelInfo,
         onProgress: (progressPercent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
+        if (model.pinnedSha256.isBlank()) {
+            val err = "Refusing to download ${model.displayName}: pinned SHA-256 checksum is missing."
+            Log.e(TAG, err)
+            AiDiagnostics.recordEvent("DOWNLOAD_FAIL", "Missing pinned SHA-256 for ${model.displayName}", err)
+            return@withContext Result.failure(SecurityException(err))
+        }
+
         val appContext = context.applicationContext
         val modelsDir = File(appContext.filesDir, "llm_models").apply { mkdirs() }
         val targetFile = File(modelsDir, model.fileName)
@@ -33,7 +56,7 @@ object ModelDownloader {
         // 1. Check if model already downloaded and valid
         if (targetFile.exists() && targetFile.length() > 0) {
             if (model.expectedSizeBytes <= 0 || targetFile.length() == model.expectedSizeBytes) {
-                if (model.pinnedSha256.isBlank() || verifyFileSha256(targetFile, model.pinnedSha256)) {
+                if (verifyFileSha256(targetFile, model.pinnedSha256)) {
                     Log.i(TAG, "Model already downloaded and verified: ${targetFile.absolutePath}")
                     AiDiagnostics.recordEvent(
                         type = "DOWNLOAD_OK",
@@ -70,7 +93,7 @@ object ModelDownloader {
             val existingBytes = if (tempFile.exists()) tempFile.length() else 0L
 
             while (true) {
-                val urlObj = URL(currentUrl)
+                val urlObj = validateDownloadUrl(currentUrl)
                 connection = urlObj.openConnection() as HttpURLConnection
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 30000
@@ -92,7 +115,9 @@ object ModelDownloader {
                     if (newLocation.isNullOrBlank() || redirectCount++ > 6) {
                         throw IllegalStateException("Too many redirects or missing redirect Location header")
                     }
-                    currentUrl = newLocation
+                    val resolvedUrl = URL(urlObj, newLocation).toString()
+                    validateDownloadUrl(resolvedUrl)
+                    currentUrl = resolvedUrl
                 } else if (code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL) {
                     break
                 } else if (code == 401 || code == 403) {
@@ -153,19 +178,17 @@ object ModelDownloader {
                 return@withContext Result.failure(IllegalStateException(err))
             }
 
-            // SHA-256 verification
-            if (model.pinnedSha256.isNotBlank()) {
-                onProgress(99, downloadedBytes, totalBytes)
-                Log.i(TAG, "Computing SHA-256 hash for downloaded ${model.displayName}...")
-                val computedHash = computeSha256Hex(tempFile)
-                if (!computedHash.equals(model.pinnedSha256, ignoreCase = true)) {
-                    val err = "SHA-256 verification failed for ${model.displayName}!\nExpected: ${model.pinnedSha256}\nComputed: $computedHash\n(Retaining .tmp file for debugging)"
-                    Log.e(TAG, err)
-                    AiDiagnostics.recordEvent("DOWNLOAD_FAIL", "SHA-256 mismatch for ${model.displayName}", err)
-                    return@withContext Result.failure(IllegalStateException(err))
-                }
-                Log.i(TAG, "SHA-256 verified successfully: $computedHash")
+            // SHA-256 verification (mandatory; blank pinnedSha256 is rejected upfront)
+            onProgress(99, downloadedBytes, totalBytes)
+            Log.i(TAG, "Computing SHA-256 hash for downloaded ${model.displayName}...")
+            val computedHash = computeSha256Hex(tempFile)
+            if (!computedHash.equals(model.pinnedSha256.trim(), ignoreCase = true)) {
+                val err = "SHA-256 verification failed for ${model.displayName}!\nExpected: ${model.pinnedSha256}\nComputed: $computedHash\n(Retaining .tmp file for debugging)"
+                Log.e(TAG, err)
+                AiDiagnostics.recordEvent("DOWNLOAD_FAIL", "SHA-256 mismatch for ${model.displayName}", err)
+                return@withContext Result.failure(SecurityException(err))
             }
+            Log.i(TAG, "SHA-256 verified successfully: $computedHash")
 
             // Move tempFile to targetFile upon full verification
             if (targetFile.exists()) targetFile.delete()

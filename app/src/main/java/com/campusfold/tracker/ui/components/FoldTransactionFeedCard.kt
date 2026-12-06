@@ -1,10 +1,13 @@
 package com.campusfold.tracker.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,36 +58,39 @@ fun FoldTransactionFeedCard(
     val isCcBill = transaction.type == TransactionType.CC_BILL_TRANSFER
     val isInvestment = transaction.type == TransactionType.INVESTMENT
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val borderCol by animateColorAsState(
+        targetValue = if (isSelected) NeonEmerald else BorderCharcoal,
+        label = "txBorder"
+    )
+    val containerCol by animateColorAsState(
+        targetValue = if (isSelected) NeonEmerald.copy(alpha = 0.14f) else MatteCharcoal,
+        label = "txContainer"
+    )
+
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .border(
-                1.dp,
-                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                RoundedCornerShape(14.dp)
-            )
+            .springPress(interactionSource, pressedScale = 0.98f)
+            .clip(RoundedCornerShape(18.dp))
+            .border(1.dp, borderCol, RoundedCornerShape(18.dp))
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-            }
-        )
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = containerCol)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Checkbox for Selection Mode
-            if (isSelectionMode) {
+            AnimatedVisibility(visible = isSelectionMode) {
                 Checkbox(
                     checked = isSelected,
                     onCheckedChange = { onToggleSelect() },
@@ -135,7 +142,7 @@ fun FoldTransactionFeedCard(
                     Text(
                         text = transaction.friendlyVendorName.ifBlank { transaction.rawMerchant }.ifBlank { "Unknown Merchant" },
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -164,26 +171,26 @@ fun FoldTransactionFeedCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
-                        color = MaterialTheme.colorScheme.surface,
+                        color = CardElevated,
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
                             text = categoryName,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = TextSecondary,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
 
                     val badgeText = transaction.paymentMode.ifBlank { "Cash/Manual" }
                     Surface(
-                        color = MaterialTheme.colorScheme.surface,
+                        color = CardElevated,
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
                             text = badgeText,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = TextSecondary,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -193,7 +200,7 @@ fun FoldTransactionFeedCard(
                 Text(
                     text = formattedDate,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    color = TextMuted
                 )
             }
 
@@ -213,7 +220,7 @@ fun FoldTransactionFeedCard(
                         isInvestment -> NeonPurple
                         isCcBill -> NeonCyan
                         isCredit -> NeonEmerald
-                        else -> MaterialTheme.colorScheme.onSurface
+                        else -> TextPrimary
                     }
                 )
             }

@@ -40,6 +40,7 @@ import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.sheets.GmailSyncDialog
 import com.campusfold.tracker.ui.sheets.SyncFromDateDialog
 import com.campusfold.tracker.ui.theme.*
+import com.campusfold.tracker.util.CurrencyUtils
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -2128,7 +2129,7 @@ fun CreateTransactionFromUnparsedDialog(
             Button(
                 onClick = {
                     val amountDouble = amountText.toDoubleOrNull() ?: 0.0
-                    val amountPaise = (amountDouble * 100).toLong()
+                    val amountPaise = CurrencyUtils.rupeesToPaise(amountDouble)
                     val selectedAcc = accounts.find { it.id == selectedAccountId }
                     val tx = TransactionEntity(
                         amountPaise = amountPaise,

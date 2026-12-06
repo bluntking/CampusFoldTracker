@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -13,14 +14,21 @@ class EmiratesNBDParser : UAEBankParser() {
     override fun getBankName() = "Emirates NBD"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase().replace(Regex("\\s+"), "")
+        val normalizedSender = sender.uppercase(Locale.ROOT).replace(Regex("\\s+"), "")
         return normalizedSender.contains("EMIRATESNBD") ||
                 normalizedSender.contains("ENBD") ||
                 normalizedSender.contains("EMIRATESNB")
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Check for transaction keywords
         return lowerMessage.contains("purchase of") ||
@@ -34,7 +42,7 @@ class EmiratesNBDParser : UAEBankParser() {
     // extractAmount is now handled by UAEBankParser which supports multi-currency patterns
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Pattern: "at MERCHANT_NAME. Avl" or "at MERCHANT_NAME$"
         val atPattern = Regex("""at\s+(.+?)(?:\.\s*Avl|$)""", RegexOption.IGNORE_CASE)
@@ -120,7 +128,7 @@ class EmiratesNBDParser : UAEBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Credits/Income

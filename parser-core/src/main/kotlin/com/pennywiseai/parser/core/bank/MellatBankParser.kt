@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -22,7 +23,7 @@ class MellatBankParser : BaseIranianBankParser() {
     override fun getBankName(): String = "Mellat Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         val mellatSenders = setOf(
             "BANK MELLAT",
             "BANKMELLAT",

@@ -1,5 +1,7 @@
 package com.campusfold.tracker.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,9 +81,12 @@ fun HomeSpendingTile(
             val label = if (monthOffset == 0) "This Month (${fmt.format(start)})" else fmt.format(start)
             Triple(start, end, label)
         } else {
-            cal.add(Calendar.WEEK_OF_YEAR, weekOffset)
             cal.firstDayOfWeek = Calendar.MONDAY
+            cal.add(Calendar.WEEK_OF_YEAR, weekOffset)
             cal.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+            if (weekOffset == 0 && cal.timeInMillis > System.currentTimeMillis()) {
+                cal.add(Calendar.WEEK_OF_YEAR, -1)
+            }
             cal.set(Calendar.HOUR_OF_DAY, 0)
             cal.set(Calendar.MINUTE, 0)
             cal.set(Calendar.SECOND, 0)
@@ -133,6 +138,7 @@ fun HomeSpendingTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize()
                 .padding(20.dp)
         ) {
             // Mode Toggle Row: Month | Week
@@ -150,10 +156,18 @@ fun HomeSpendingTile(
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    val monthBg by animateColorAsState(
+                        targetValue = if (dateViewMode == DateViewMode.MONTH) NeonEmerald else Color.Transparent,
+                        label = "monthBg"
+                    )
+                    val weekBg by animateColorAsState(
+                        targetValue = if (dateViewMode == DateViewMode.WEEK) NeonEmerald else Color.Transparent,
+                        label = "weekBg"
+                    )
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(9.dp))
-                            .background(if (dateViewMode == DateViewMode.MONTH) NeonEmerald else Color.Transparent)
+                            .background(monthBg)
                             .clickable {
                                 dateViewMode = DateViewMode.MONTH
                                 monthOffset = 0
@@ -172,7 +186,7 @@ fun HomeSpendingTile(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(9.dp))
-                            .background(if (dateViewMode == DateViewMode.WEEK) NeonEmerald else Color.Transparent)
+                            .background(weekBg)
                             .clickable {
                                 dateViewMode = DateViewMode.WEEK
                                 weekOffset = 0
@@ -251,12 +265,12 @@ fun HomeSpendingTile(
                 letterSpacing = 0.8.sp
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = currencyFormatter.format(trueSpendPaise / 100.0),
+            AnimatedCurrencyText(
+                targetAmount = trueSpendPaise / 100.0,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
                 color = NeonEmerald,
-                letterSpacing = (-0.5).sp
+                style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-0.5).sp)
             )
 
             // Budget Gauge (only when budget is set and viewing current month)
@@ -291,9 +305,9 @@ fun HomeSpendingTile(
                     )
                 }
 
-                // Split Owed (Friends owe me)
+                // Split Owed (Friends owe me - all-time)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Split Owed", fontSize = 10.sp, color = TextMuted, fontFamily = FontFamily.Monospace)
+                    Text("Split Owed (All)", fontSize = 10.sp, color = TextMuted, fontFamily = FontFamily.Monospace)
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         currencyFormatter.format(periodSplitOwedPaise / 100.0),
@@ -303,9 +317,9 @@ fun HomeSpendingTile(
                     )
                 }
 
-                // You Owe (I owe friends)
+                // You Owe (I owe friends - all-time)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("You Owe", fontSize = 10.sp, color = TextMuted, fontFamily = FontFamily.Monospace)
+                    Text("You Owe (All)", fontSize = 10.sp, color = TextMuted, fontFamily = FontFamily.Monospace)
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         currencyFormatter.format(netOverview.totalOwedToFriends),

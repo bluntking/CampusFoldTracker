@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -20,7 +21,7 @@ class ChaseUKParser : BankParser() {
     override fun getCurrency() = "GBP"
 
     override fun canHandle(sender: String): Boolean =
-        sender.uppercase().replace(Regex("""[\s_-]"""), "") == "CHASEUK"
+        sender.uppercase(Locale.ROOT).replace(Regex("""[\s_-]"""), "") == "CHASEUK"
 
     private val moneyInPattern = Regex(
         """£\s*([0-9,]+(?:\.\d{1,2})?)\s+just\s+landed\s+in\s+.+?\s+from\s+(.+?)\s*[.!]?\s*$""",

@@ -37,6 +37,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.campusfold.tracker.ai.AiModelCatalog
 import com.campusfold.tracker.ai.AiModelStatus
@@ -44,9 +47,12 @@ import com.campusfold.tracker.ai.LocalAiManager
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.components.SuggestedDuplicateCard
 import com.campusfold.tracker.ui.theme.*
+import com.campusfold.tracker.util.CurrencyUtils
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import java.text.NumberFormat
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,16 +111,24 @@ fun OnboardingScreen(
         }
     }
 
-    // Gmail State
-    var gmailEmail by remember { mutableStateOf("") }
-    var gmailAppPassword by remember { mutableStateOf("") }
-    var isVerifyingGmail by remember { mutableStateOf(false) }
-    var gmailErrorMessage by remember { mutableStateOf<String?>(null) }
-    var gmailSuccess by remember { mutableStateOf(false) }
+    // Gmail Notification Listener State
+    val isGmailNotifEnabled by viewModel.isGmailNotificationEnabled.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshGmailNotificationStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var includeAiTestStep by remember { mutableStateOf(false) }
 
     // Scanning State
     var selectedScanMonths by remember { mutableIntStateOf(3) }
     var isScanningInbox by remember { mutableStateOf(false) }
+    var sawActiveScan by remember { mutableStateOf(false) }
     var scanProgressPercent by remember { mutableIntStateOf(0) }
     var scanStatusText by remember { mutableStateOf("Ready to scan") }
 
@@ -124,17 +138,29 @@ fun OnboardingScreen(
     val suggestedDuplicates by viewModel.suggestedDuplicates.collectAsStateWithLifecycle()
     val smsWorkInfos by viewModel.smsWorkFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    LaunchedEffect(isScanningInbox, smsWorkInfos) {
+    LaunchedEffect(isScanningInbox) {
+        if (isScanningInbox) {
+            delay(1200)
+            sawActiveScan = true
+        }
+    }
+
+    LaunchedEffect(isScanningInbox, smsWorkInfos, sawActiveScan) {
         if (!isScanningInbox) return@LaunchedEffect
         val info = smsWorkInfos.firstOrNull() ?: return@LaunchedEffect
         when (info.state) {
+            androidx.work.WorkInfo.State.ENQUEUED -> {
+                sawActiveScan = true
+            }
             androidx.work.WorkInfo.State.RUNNING -> {
+                sawActiveScan = true
                 val read = info.progress.getInt(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_READ, 0)
                 val added = info.progress.getInt(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_ADDED, 0)
                 scanProgressPercent = 50
                 scanStatusText = if (read > 0) "Scanning SMS... $read read, $added txns found" else "Scanning SMS inbox..."
             }
             androidx.work.WorkInfo.State.SUCCEEDED -> {
+                if (!sawActiveScan) return@LaunchedEffect
                 val read = info.outputData.getInt(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_READ, 0)
                 val added = info.outputData.getInt(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_ADDED, 0)
                 scanProgressPercent = 100
@@ -144,6 +170,7 @@ fun OnboardingScreen(
                 currentStep = OnboardingStep.DISCOVERY_REVIEW
             }
             androidx.work.WorkInfo.State.FAILED, androidx.work.WorkInfo.State.CANCELLED -> {
+                if (!sawActiveScan) return@LaunchedEffect
                 scanProgressPercent = 100
                 scanStatusText = "Scan finished"
                 kotlinx.coroutines.delay(400)
@@ -154,14 +181,36 @@ fun OnboardingScreen(
         }
     }
 
+    val visibleSteps = remember(includeAiTestStep) {
+        if (includeAiTestStep) {
+            listOf(
+                OnboardingStep.PERMISSIONS,
+                OnboardingStep.AI_OFFER,
+                OnboardingStep.AI_TEST,
+                OnboardingStep.GMAIL_SETUP,
+                OnboardingStep.SCAN_MESSAGES,
+                OnboardingStep.DISCOVERY_REVIEW
+            )
+        } else {
+            listOf(
+                OnboardingStep.PERMISSIONS,
+                OnboardingStep.AI_OFFER,
+                OnboardingStep.GMAIL_SETUP,
+                OnboardingStep.SCAN_MESSAGES,
+                OnboardingStep.DISCOVERY_REVIEW
+            )
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (currentStep != OnboardingStep.WELCOME && currentStep != OnboardingStep.COMPLETED) {
+                val stepIndex = visibleSteps.indexOf(currentStep).coerceAtLeast(0)
                 TopAppBar(
                     title = {
                         Text(
-                            text = "Step ${currentStep.ordinal} of ${OnboardingStep.values().size - 2}",
+                            text = "Step ${stepIndex + 1} of ${visibleSteps.size}",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -169,9 +218,10 @@ fun OnboardingScreen(
                     navigationIcon = {
                         IconButton(
                             onClick = {
-                                val prevIndex = currentStep.ordinal - 1
-                                if (prevIndex >= 0) {
-                                    currentStep = OnboardingStep.values()[prevIndex]
+                                currentStep = if (stepIndex > 0) {
+                                    visibleSteps[stepIndex - 1]
+                                } else {
+                                    OnboardingStep.WELCOME
                                 }
                             }
                         ) {
@@ -531,7 +581,10 @@ fun OnboardingScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (aiStatus is AiModelStatus.Ready) {
                                     Button(
-                                        onClick = { currentStep = OnboardingStep.AI_TEST },
+                                        onClick = {
+                                            includeAiTestStep = true
+                                            currentStep = OnboardingStep.AI_TEST
+                                        },
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -560,7 +613,10 @@ fun OnboardingScreen(
                                 }
 
                                 OutlinedButton(
-                                    onClick = { currentStep = OnboardingStep.GMAIL_SETUP },
+                                    onClick = {
+                                        includeAiTestStep = false
+                                        currentStep = OnboardingStep.GMAIL_SETUP
+                                    },
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -682,7 +738,7 @@ fun OnboardingScreen(
                     }
 
                     // ─────────────────────────────────────────────────────────────
-                    // Step (e): OPTIONAL GMAIL CONNECTION (with App Password Note)
+                    // Step (e): OPTIONAL GMAIL CONNECTION (OAuth 2.0)
                     // ─────────────────────────────────────────────────────────────
                     OnboardingStep.GMAIL_SETUP -> {
                         Column(
@@ -699,112 +755,91 @@ fun OnboardingScreen(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Sync e-statements, card bills, and net-banking alerts directly over IMAP SSL.",
+                                    text = "Capture bank debit & credit alerts from Gmail app notifications locally — no Google login or App Password required.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
 
                                 Spacer(modifier = Modifier.height(16.dp))
 
-                                // App Password Instruction Box
+                                // Notification Listener Status Card
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    color = MatteCharcoal,
                                     shape = RoundedCornerShape(14.dp),
                                     border = androidx.compose.foundation.BorderStroke(
                                         1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                        if (isGmailNotifEnabled) NeonEmerald.copy(alpha = 0.5f) else BorderCharcoal
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Default.Key,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isGmailNotifEnabled) NeonEmerald else NeonAmber)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "How to create a Google App Password",
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                text = if (isGmailNotifEnabled) "Notification Access Enabled" else "Permission Needed",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isGmailNotifEnabled) NeonEmerald else TextPrimary
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = if (isGmailNotifEnabled) {
+                                                    "Listening for Gmail bank alerts in real time"
+                                                } else {
+                                                    "Grant Notification Access to CampusFold in Android Settings"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = TextSecondary
                                             )
                                         }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = "1. Go to myaccount.google.com > Security\n2. Turn on 2-Step Verification\n3. Under 'App Passwords', create a 16-character password for CampusFold.",
-                                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
                                     }
-                                }
-
-                                Spacer(modifier = Modifier.height(16.dp))
-
-                                OutlinedTextField(
-                                    value = gmailEmail,
-                                    onValueChange = { gmailEmail = it },
-                                    label = { Text("Gmail Address") },
-                                    placeholder = { Text("example@gmail.com") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                OutlinedTextField(
-                                    value = gmailAppPassword,
-                                    onValueChange = { gmailAppPassword = it },
-                                    label = { Text("16-character App Password") },
-                                    placeholder = { Text("xxxx xxxx xxxx xxxx") },
-                                    visualTransformation = PasswordVisualTransformation(),
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-
-                                if (gmailErrorMessage != null) {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = gmailErrorMessage!!,
-                                        color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
                                 }
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (gmailEmail.isNotBlank() && gmailAppPassword.isNotBlank()) {
-                                    Button(
-                                        onClick = {
-                                            isVerifyingGmail = true
-                                            coroutineScope.launch {
-                                                viewModel.saveGmailCredentials(gmailEmail.trim(), gmailAppPassword.trim())
-                                                delay(600)
-                                                isVerifyingGmail = false
-                                                currentStep = OnboardingStep.SCAN_MESSAGES
-                                            }
-                                        },
-                                        enabled = !isVerifyingGmail,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(50.dp)
-                                    ) {
-                                        Text("Save & Continue", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                                    }
-                                }
-
-                                OutlinedButton(
-                                    onClick = { currentStep = OnboardingStep.SCAN_MESSAGES },
+                                Button(
+                                    onClick = {
+                                        if (isGmailNotifEnabled) {
+                                            currentStep = OnboardingStep.SCAN_MESSAGES
+                                        } else {
+                                            viewModel.openGmailNotificationSettings(context)
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = NeonEmerald,
+                                        contentColor = OledBlack
+                                    ),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(50.dp)
                                 ) {
-                                    Text("Skip Gmail Setup")
+                                    Text(
+                                        text = if (isGmailNotifEnabled) "Continue" else "Enable Notification Access",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                }
+
+                                if (!isGmailNotifEnabled) {
+                                    OutlinedButton(
+                                        onClick = { currentStep = OnboardingStep.SCAN_MESSAGES },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(50.dp)
+                                    ) {
+                                        Text("Skip Gmail Setup")
+                                    }
                                 }
                             }
                         }
@@ -901,6 +936,7 @@ fun OnboardingScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
                                     onClick = {
+                                        sawActiveScan = false
                                         isScanningInbox = true
                                         scanProgressPercent = 10
                                         scanStatusText = "Scanning SMS inbox..."
@@ -1033,8 +1069,13 @@ fun OnboardingScreen(
                                                     }
                                                 }
 
+                                                val balFormatter = remember {
+                                                    NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
+                                                        maximumFractionDigits = 2
+                                                    }
+                                                }
                                                 Text(
-                                                    text = if (acc.balancePaise > 0L) "₹${acc.balancePaise / 100}" else "Detected",
+                                                    text = if (acc.balancePaise > 0L) balFormatter.format(CurrencyUtils.paiseToRupees(acc.balancePaise)) else "Detected",
                                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                                     color = MaterialTheme.colorScheme.primary
                                                 )

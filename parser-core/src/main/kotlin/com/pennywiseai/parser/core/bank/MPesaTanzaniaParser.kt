@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -60,7 +61,7 @@ class MPesaTanzaniaParser : BankParser() {
     private val currencyToken = """(?:TZS|Tshs|Tsh)"""
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         // M-Pesa Tanzania uses same sender IDs as Kenya; differentiation is by content.
         return normalizedSender.contains("MPESA") ||
                 normalizedSender.contains("M-PESA") ||
@@ -109,7 +110,7 @@ class MPesaTanzaniaParser : BankParser() {
     private fun isThinReceiptDuplicate(message: String): Boolean {
         // e.g. "DFE9B1D5UM Confirmed. VALENTINA MAUMBA has received Tsh 40000 on 2026-06-14 19:20:55."
         // Marker: "has received" with NO balance line. The canonical transfer carries a balance.
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
         return lower.contains("has received") && extractBalance(message) == null
     }
 
@@ -149,7 +150,7 @@ class MPesaTanzaniaParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         return when {
             // Income: Swahili / English inbound credits.
@@ -293,7 +294,7 @@ class MPesaTanzaniaParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lower = message.lowercase()
+        val lower = message.lowercase(Locale.ROOT)
 
         // M-Pesa Tanzania messages confirm with "Confirmed"/"confirmed" or Swahili "imethibitishwa".
         if (!lower.contains("confirmed") && !lower.contains("imethibitishwa")) {

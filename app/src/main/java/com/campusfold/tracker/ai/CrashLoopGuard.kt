@@ -9,6 +9,7 @@ import java.io.File
 interface CrashGuardStorage {
     fun getString(key: String): String?
     fun putString(key: String, value: String?)
+    fun putStringSync(key: String, value: String?) = putString(key, value)
     fun getInt(key: String, defValue: Int): Int
     fun putInt(key: String, value: Int)
     fun remove(key: String)
@@ -87,10 +88,10 @@ class CrashLoopStateMachine(
     }
 
     /**
-     * Mark that a load is starting. Written BEFORE touching the native engine.
+     * Mark that a load is starting. Written synchronously BEFORE touching the native engine.
      */
     fun markLoadStarted(modelPath: String) {
-        storage.putString(KEY_LOAD_IN_PROGRESS, modelPath)
+        storage.putStringSync(KEY_LOAD_IN_PROGRESS, modelPath)
     }
 
     /**
@@ -134,6 +135,11 @@ object CrashLoopGuard {
                     if (value == null) remove(key) else putString(key, value)
                 }.apply()
             }
+            override fun putStringSync(key: String, value: String?) {
+                prefs.edit().apply {
+                    if (value == null) remove(key) else putString(key, value)
+                }.commit()
+            }
             override fun getInt(key: String, defValue: Int): Int = prefs.getInt(key, defValue)
             override fun putInt(key: String, value: Int) {
                 prefs.edit().putInt(key, value).apply()
@@ -160,12 +166,9 @@ object CrashLoopGuard {
         appPreferences: AppPreferences
     ): Boolean {
         val sm = getStateMachine(context)
-        val cleaned = sm.performOneTimeCleanup {
-            kotlinx.coroutines.runBlocking {
-                appPreferences.setSavedAiModelPath(null)
-            }
-        }
+        val cleaned = sm.performOneTimeCleanup()
         if (cleaned) {
+            appPreferences.setSavedAiModelPath(null)
             Log.i(TAG, "One-time cleanup executed: cleared saved model paths (gated on v${CrashLoopStateMachine.TARGET_CLEANUP_VERSION})")
             AiDiagnostics.recordEvent(
                 type = "CLEANUP",
@@ -206,11 +209,8 @@ object CrashLoopGuard {
         modelName: String
     ) {
         val sm = getStateMachine(context)
-        sm.markLoadSuccess(modelPath, modelName) {
-            kotlinx.coroutines.runBlocking {
-                appPreferences.setSavedAiModelPath(modelPath)
-            }
-        }
+        sm.markLoadSuccess(modelPath, modelName)
+        appPreferences.setSavedAiModelPath(modelPath)
         AiDiagnostics.recordEvent(
             type = "LOAD_OK",
             message = "Model loaded successfully and verified ready: $modelName",

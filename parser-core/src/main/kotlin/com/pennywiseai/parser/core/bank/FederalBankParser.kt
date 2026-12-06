@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.MandateInfo
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
@@ -21,7 +22,7 @@ class FederalBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Federal Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("FEDBNK") ||
                 normalizedSender.contains("FEDERAL") ||
                 normalizedSender.contains("FEDFIB") ||
@@ -105,14 +106,14 @@ class FederalBankParser : BaseIndianBankParser() {
     }
 
     fun detectIsCreditCard(message: String): Boolean {
-        return message.lowercase().contains("credit card")
+        return message.lowercase(Locale.ROOT).contains("credit card")
     }
 
     /**
      * Detects if the transaction is from a card (credit/debit) based on Federal Bank specific patterns.
      */
     override fun detectIsCard(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // Explicit credit card patterns
@@ -446,7 +447,7 @@ class FederalBankParser : BaseIndianBankParser() {
     }
 
     private fun parseUPIMerchant(vpa: String): String {
-        val cleanVPA = vpa.split("@")[0].lowercase()
+        val cleanVPA = vpa.split("@")[0].lowercase(Locale.ROOT)
 
         return when {
             // Airlines & Travel
@@ -520,7 +521,14 @@ class FederalBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
+
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
 
         // Skip OTP and promotional messages
         if (lowerMessage.contains("otp") ||
@@ -638,7 +646,7 @@ class FederalBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             // "[Company] has received Rs X from your A/c" - outgoing transfer (EXPENSE or INVESTMENT)
@@ -694,7 +702,7 @@ class FederalBankParser : BaseIndianBankParser() {
     }
 
     fun isMandateCreationNotification(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return (lowerMessage.contains("mandate") || lowerMessage.contains("e-mandate")) &&
                 (lowerMessage.contains("successfully created a mandate") ||
@@ -705,7 +713,7 @@ class FederalBankParser : BaseIndianBankParser() {
     }
 
     fun isDeclinedMandatePayment(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return (lowerMessage.contains("e-mandate") || lowerMessage.contains("payment of")) &&
                 lowerMessage.contains("declined")
@@ -753,7 +761,7 @@ class FederalBankParser : BaseIndianBankParser() {
     }
 
     fun parseFutureDebit(message: String): EMandateInfo? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         if (!lowerMessage.contains("payment due") || !lowerMessage.contains("will be processed")) {
             return null

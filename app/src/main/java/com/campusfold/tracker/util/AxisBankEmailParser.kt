@@ -299,10 +299,10 @@ object AxisBankEmailParser {
         if (raw == null) return null
         val clean = raw.replace("IST", "").trim()
         val formats = listOf(
-            SimpleDateFormat("dd-MM-yy, HH:mm:ss", Locale.getDefault()),
-            SimpleDateFormat("dd-MM-yyyy, HH:mm:ss", Locale.getDefault()),
-            SimpleDateFormat("dd-MM-yy HH:mm:ss", Locale.getDefault()),
-            SimpleDateFormat("dd-MM-yyyy", Locale.getDefault())
+            SimpleDateFormat("dd-MM-yy, HH:mm:ss", Locale.US),
+            SimpleDateFormat("dd-MM-yyyy, HH:mm:ss", Locale.US),
+            SimpleDateFormat("dd-MM-yy HH:mm:ss", Locale.US),
+            SimpleDateFormat("dd-MM-yyyy", Locale.US)
         )
         for (fmt in formats) {
             try {

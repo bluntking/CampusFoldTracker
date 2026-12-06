@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 
@@ -23,7 +24,7 @@ class BankAlEtihadParser : BankParser() {
     override fun getCurrency() = "JOD"
 
     override fun canHandle(sender: String): Boolean =
-        sender.uppercase().replace(Regex("""[\s\-_]"""), "") == "BANKETIHAD"
+        sender.uppercase(Locale.ROOT).replace(Regex("""[\s\-_]"""), "") == "BANKETIHAD"
 
     private val purchasePattern = Regex("""^$AMT\s+$CCY\s+at\s+(.+?)\.\s+Card\s+(\d+)""")
     // The name runs to the "." that ends its line, not the first "." — "Dr. Jane Doe", "ACME Co. Ltd".

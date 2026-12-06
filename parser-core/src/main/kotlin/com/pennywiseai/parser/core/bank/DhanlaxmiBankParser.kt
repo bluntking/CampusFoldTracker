@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -18,7 +19,7 @@ class DhanlaxmiBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Dhanlaxmi Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("DHANBK") ||
                 normalizedSender.contains("DHANLAXMI") ||
                 normalizedSender.matches(Regex("^[A-Z]{2}-DHANBK-?[A-Z]?$")) ||
@@ -58,7 +59,7 @@ class DhanlaxmiBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         return when {
             lowerMessage.contains("is debited") -> TransactionType.EXPENSE
@@ -177,7 +178,7 @@ class DhanlaxmiBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip OTP and promotional messages
         if (lowerMessage.contains("otp") ||

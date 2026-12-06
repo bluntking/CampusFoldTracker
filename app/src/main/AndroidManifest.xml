@@ -34,6 +34,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Gmail NotificationListenerService for real-time local bank email capture -->
+        <service
+            android:name=".service.GmailNotificationListenerService"
+            android:exported="true"
+            android:label="CampusFold Gmail Listener"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- SMS BroadcastReceiver registered with high priority (999) -->
         <receiver
             android:name=".receiver.SmsReceiver"

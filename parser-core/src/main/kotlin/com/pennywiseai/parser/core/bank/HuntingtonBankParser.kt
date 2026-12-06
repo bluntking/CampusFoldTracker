@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -23,7 +24,7 @@ class HuntingtonBankParser : BankParser() {
     override fun getCurrency() = "USD"
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return upperSender == "446622" || // Huntington's US alert shortcode
                 upperSender.contains("HUNTINGTON") ||
                 upperSender == "HUNTINGTON BANK" ||
@@ -50,7 +51,7 @@ class HuntingtonBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Huntington uses "withdrawal" for all expense transactions
         return when {
@@ -123,7 +124,7 @@ class HuntingtonBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip non-transaction messages
         if (lowerMessage.contains("heads up") && !lowerMessage.contains("withdrawal")) {
@@ -145,7 +146,7 @@ class HuntingtonBankParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Huntington sends specific alerts for different transaction types
         return when {

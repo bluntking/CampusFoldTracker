@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.MandateInfo
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
@@ -14,7 +15,7 @@ class PNBBankParser : BaseIndianBankParser() {
     override fun getBankName() = "Punjab National Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("PUNJAB NATIONAL BANK") || // RCS sender (any case)
                 normalizedSender.contains("PNBBNK") ||
                 normalizedSender.contains("PUNBN") ||
@@ -111,7 +112,7 @@ class PNBBankParser : BaseIndianBankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         if (isUPIMandateNotification(message)) {
             return null
@@ -133,7 +134,7 @@ class PNBBankParser : BaseIndianBankParser() {
     }
 
     fun isUPIMandateNotification(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
         return (lowerMessage.contains("upi-mandate") || lowerMessage.contains("upi mandate")) &&
             lowerMessage.contains("successfully created")
     }
@@ -388,7 +389,8 @@ class PNBBankParser : BaseIndianBankParser() {
             .containsMatchIn(message)
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message)) return false
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         if (isUPIMandateNotification(message)) {
             return false
@@ -401,10 +403,6 @@ class PNBBankParser : BaseIndianBankParser() {
         }
 
         if (lowerMessage.contains("auto pay facility") && lowerMessage.contains("debited")) {
-            return true
-        }
-
-        if (lowerMessage.contains("register for e-statement")) {
             return true
         }
 

@@ -83,7 +83,6 @@ fun AnalyticsScreen(
 ) {
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val monthCategorySpending by viewModel.monthCategorySpending.collectAsStateWithLifecycle()
-    val monthVendorSpending by viewModel.monthVendorSpending.collectAsStateWithLifecycle()
     val currentMonthTotalTrueSpend by viewModel.currentMonthTotalTrueSpend.collectAsStateWithLifecycle()
     val overallMonthlyBudget by viewModel.overallMonthlyBudget.collectAsStateWithLifecycle()
 
@@ -855,17 +854,17 @@ fun AnalyticsScreen(
                 }
             }
 
-            // Overall Monthly Personal Budget Card
+            // Overall Monthly Personal Budget Card (always current month)
             item {
                 OverallBudgetProgressCard(
-                    totalSpend = selectedPeriodTotalTrueSpend,
+                    totalSpend = currentMonthTotalTrueSpend,
                     overallBudget = overallMonthlyBudget,
                     onEditClick = { showOverallBudgetDialog = true }
                 )
             }
 
-            // Category Budgets Progress List
-            items(selectedPeriodCategorySpending, key = { it.categoryId }) { cat ->
+            // Category Budgets Progress List (always current month)
+            items(monthCategorySpending, key = { it.categoryId }) { cat ->
                 CategoryBudgetProgressRow(
                     categorySpending = cat,
                     onEditBudget = { categoryToEditBudget = cat }
@@ -956,7 +955,7 @@ fun AnalyticsScreen(
 
     // Dialog: Edit Category Monthly Budget
     categoryToEditBudget?.let { cat ->
-        var budgetInput by remember { mutableStateOf(cat.monthlyBudget.toInt().toString()) }
+        var budgetInput by remember(cat.categoryId) { mutableStateOf(cat.monthlyBudget.toInt().toString()) }
 
         AlertDialog(
             onDismissRequest = { categoryToEditBudget = null },

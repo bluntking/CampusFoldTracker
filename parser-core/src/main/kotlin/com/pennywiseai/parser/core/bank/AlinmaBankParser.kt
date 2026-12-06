@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -21,7 +22,7 @@ class AlinmaBankParser : BankParser() {
     override fun getCurrency() = "SAR"
 
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase()
+        val normalizedSender = sender.uppercase(Locale.ROOT)
         return normalizedSender.contains("ALINMA") ||
                 normalizedSender == "ALINMA" ||
                 normalizedSender.contains("الإنماء") // Arabic name
@@ -201,6 +202,13 @@ class AlinmaBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
+        if (SaudiTransactionMessageGuards.isDeclinedOrFailed(message) ||
+            SaudiTransactionMessageGuards.isPromotionalOrOperationalNotice(message) ||
+            isNonTransactionMessage(message)
+        ) {
+            return false
+        }
+
         // Skip OTP messages
         if (message.contains("OTP", ignoreCase = true) ||
             message.contains("رمز", ignoreCase = true) || // "رمز" = code

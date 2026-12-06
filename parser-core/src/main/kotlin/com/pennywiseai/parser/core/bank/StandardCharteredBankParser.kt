@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import java.util.Locale
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -20,7 +21,7 @@ class StandardCharteredBankParser : BankParser() {
     override fun getBankName() = "Standard Chartered Bank"
 
     override fun canHandle(sender: String): Boolean {
-        val upperSender = sender.uppercase()
+        val upperSender = sender.uppercase(Locale.ROOT)
         return upperSender.contains("SCBANK") ||
                 upperSender.contains("STANCHART") ||
                 upperSender.contains("STANDARDCHARTERED") ||
@@ -110,7 +111,7 @@ class StandardCharteredBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         val isCreditCard = lowerMessage.contains("credit card")
 
@@ -164,13 +165,13 @@ class StandardCharteredBankParser : BankParser() {
         }
 
         // India Pattern 2: NEFT/RTGS/IMPS credits
-        if (message.lowercase().contains("neft credit")) {
+        if (message.lowercase(Locale.ROOT).contains("neft credit")) {
             return "NEFT Credit"
         }
-        if (message.lowercase().contains("rtgs credit")) {
+        if (message.lowercase(Locale.ROOT).contains("rtgs credit")) {
             return "RTGS Credit"
         }
-        if (message.lowercase().contains("imps credit")) {
+        if (message.lowercase(Locale.ROOT).contains("imps credit")) {
             return "IMPS Credit"
         }
 
@@ -191,7 +192,7 @@ class StandardCharteredBankParser : BankParser() {
         transferToPattern.find(message)?.let { match ->
             val dest = match.groupValues[1]
             if (dest.isNotBlank()) {
-                val normalized = dest.lowercase()
+                val normalized = dest.lowercase(Locale.ROOT)
                 if (normalized == "your" || normalized == "account" || normalized == "iban" || normalized == "acct") {
                     return@let
                 }
@@ -351,7 +352,14 @@ class StandardCharteredBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        val lowerMessage = message.lowercase()
+        if (isNonTransactionMessage(message) ||
+            FinancialMessageSafety.hasExplicitFailure(message) ||
+            FinancialMessageSafety.isSecurityCode(message) ||
+            FinancialMessageSafety.isOperationalOrPromotionalNotice(message)
+        ) {
+            return false
+        }
+        val lowerMessage = message.lowercase(Locale.ROOT)
 
         if (lowerMessage.contains("is debited for") ||
             lowerMessage.contains("is credited for") ||

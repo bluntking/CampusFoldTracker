@@ -10,7 +10,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -81,35 +83,37 @@ val DarkColorScheme = darkColorScheme(
     scrim = md_theme_dark_scrim
 )
 
+private val LocalIsDarkTheme = compositionLocalOf { true }
+
 // Semantic Color Extensions
 val ColorScheme.success: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) success_dark else success_light
+    get() = if (LocalIsDarkTheme.current) success_dark else success_light
 
 val ColorScheme.warning: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) warning_dark else warning_light
+    get() = if (LocalIsDarkTheme.current) warning_dark else warning_light
 
 val ColorScheme.income: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) income_dark else income_light
+    get() = if (LocalIsDarkTheme.current) income_dark else income_light
 
 val ColorScheme.expense: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) expense_dark else expense_light
+    get() = if (LocalIsDarkTheme.current) expense_dark else expense_light
 
 val ColorScheme.credit: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) credit_dark else credit_light
+    get() = if (LocalIsDarkTheme.current) credit_dark else credit_light
 
 val ColorScheme.transfer: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) transfer_dark else transfer_light
+    get() = if (LocalIsDarkTheme.current) transfer_dark else transfer_light
 
 @Composable
 fun CampusFoldTrackerTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    darkTheme: Boolean = true,
+    dynamicColor: Boolean = false,
     isAmoledMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -124,12 +128,20 @@ fun CampusFoldTrackerTheme(
 
     if (darkTheme) {
         val darkBg = if (isAmoledMode) amoled_background else OledBlack
-        val darkSurface = if (isAmoledMode) amoled_surface else Color(0xFF121216)
-        val darkSurfaceVariant = if (isAmoledMode) amoled_surfaceVariant else Color(0xFF1E1E24)
+        val darkSurface = if (isAmoledMode) amoled_surface else MatteCharcoal
+        val darkSurfaceVariant = if (isAmoledMode) amoled_surfaceVariant else CardElevated
         colorScheme = colorScheme.copy(
             background = darkBg,
+            onBackground = TextPrimary,
             surface = darkSurface,
-            surfaceVariant = darkSurfaceVariant
+            onSurface = TextPrimary,
+            surfaceVariant = darkSurfaceVariant,
+            onSurfaceVariant = TextSecondary,
+            outlineVariant = BorderCharcoal,
+            primary = if (dynamicColor) colorScheme.primary else NeonEmerald,
+            onPrimary = if (dynamicColor) colorScheme.onPrimary else OledBlack,
+            secondary = if (dynamicColor) colorScheme.secondary else NeonCyan,
+            onSecondary = if (dynamicColor) colorScheme.onSecondary else OledBlack
         )
     }
 
@@ -145,10 +157,12 @@ fun CampusFoldTrackerTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        shapes = Shapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            shapes = Shapes,
+            content = content
+        )
+    }
 }
