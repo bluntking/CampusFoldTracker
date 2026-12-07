@@ -91,10 +91,10 @@ fun OnboardingScreen(
         }
     }
 
-    // AI Model State
-    val systemRecommendedModel = remember { AiModelCatalog.recommendModel(context) ?: AiModelCatalog.QWEN_1_5B }
-    var selectedAiModel by remember { mutableStateOf(systemRecommendedModel) }
-    val availableModels = remember { listOf(AiModelCatalog.QWEN_1_5B, AiModelCatalog.QWEN_0_5B) }
+    // AI Model State (only Qwen 500MB offered in onboarding)
+    val systemRecommendedModel = AiModelCatalog.QWEN_0_5B
+    var selectedAiModel by remember { mutableStateOf(AiModelCatalog.QWEN_0_5B) }
+    val availableModels = remember { listOf(AiModelCatalog.QWEN_0_5B) }
     val aiStatus by LocalAiManager.modelStatus.collectAsStateWithLifecycle()
     var isTestingAi by remember { mutableStateOf(false) }
     var aiTestResult by remember { mutableStateOf<Boolean?>(null) }

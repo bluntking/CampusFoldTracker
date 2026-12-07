@@ -66,6 +66,33 @@ object InboxSmsScanner {
     }
 
     /**
+     * Enqueues a targeted background SMS scan for a real-time fallback without replacing
+     * an active full inbox scan ("sms_inbox_scan").
+     */
+    fun enqueueRealtimeFallbackWorker(
+        context: Context,
+        startDateMillis: Long,
+        endDateMillis: Long
+    ): UUID {
+        val workRequest = OneTimeWorkRequestBuilder<SmsScanWorker>()
+            .setInputData(
+                workDataOf(
+                    SmsScanWorker.KEY_START_DATE to startDateMillis,
+                    SmsScanWorker.KEY_END_DATE to endDateMillis
+                )
+            )
+            .addTag(SmsScanWorker.TAG)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "sms_realtime_fallback",
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            workRequest
+        )
+        return workRequest.id
+    }
+
+    /**
      * Historical SMS inbox scan using paged ContentResolver reads and MessageIngestor pipeline.
      */
     suspend fun scanInboxFromDate(

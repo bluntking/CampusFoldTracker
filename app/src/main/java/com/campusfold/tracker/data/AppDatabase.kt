@@ -658,10 +658,17 @@ abstract class AppDatabase : RoomDatabase() {
                 null
             )
             try {
-                plainDb.rawExecSQL("PRAGMA wal_checkpoint(TRUNCATE)")
+                plainDb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+                var userVersion = 0
+                plainDb.rawQuery("PRAGMA user_version", null).use { c ->
+                    if (c.moveToFirst()) userVersion = c.getInt(0)
+                }
                 val escapedPath = tempFile.absolutePath.replace("'", "''")
                 plainDb.rawExecSQL("ATTACH DATABASE '$escapedPath' AS encrypted KEY '$passphrase'")
                 plainDb.rawExecSQL("SELECT sqlcipher_export('encrypted')")
+                if (userVersion > 0) {
+                    plainDb.rawExecSQL("PRAGMA encrypted.user_version = $userVersion")
+                }
                 plainDb.rawExecSQL("DETACH DATABASE encrypted")
             } finally {
                 plainDb.close()
@@ -684,12 +691,64 @@ abstract class AppDatabase : RoomDatabase() {
             backupFile.delete()
         }
 
+        private fun repairEncryptedUserVersionIfNeeded(context: Context, dbName: String, passphrase: String) {
+            val dbFile = context.getDatabasePath(dbName)
+            if (!dbFile.exists() || dbFile.length() < 16L) return
+
+            val encDb = SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                passphrase,
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+                null,
+                null
+            )
+            try {
+                var userVersion = 0
+                encDb.rawQuery("PRAGMA user_version", null).use { c ->
+                    if (c.moveToFirst()) userVersion = c.getInt(0)
+                }
+                if (userVersion != 0) return
+
+                var hasTransactions = false
+                encDb.rawQuery(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name='transactions' LIMIT 1",
+                    null
+                ).use { c ->
+                    hasTransactions = c.moveToFirst()
+                }
+                if (!hasTransactions) return
+
+                val columns = HashSet<String>()
+                encDb.rawQuery("PRAGMA table_info(transactions)", null).use { c ->
+                    val nameIdx = c.getColumnIndex("name")
+                    while (c.moveToNext()) {
+                        if (nameIdx >= 0) columns.add(c.getString(nameIdx))
+                    }
+                }
+
+                val inferredVersion = when {
+                    "isIncoming" in columns -> 7
+                    "linkedExpenseId" in columns -> 6
+                    "paidByPersonId" in columns -> 5
+                    "amountPaise" in columns -> 4
+                    "description" in columns -> 3
+                    else -> 6
+                }
+                encDb.rawExecSQL("PRAGMA user_version = $inferredVersion")
+                encDb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+            } finally {
+                encDb.close()
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val appCtx = context.applicationContext
                 System.loadLibrary("sqlcipher")
                 val passphrase = getOrCreateDbPassphrase(appCtx)
                 migratePlaintextDbIfNeeded(appCtx, DB_NAME, passphrase)
+                repairEncryptedUserVersionIfNeeded(appCtx, DB_NAME, passphrase)
                 val factory = SupportOpenHelperFactory(passphrase.toByteArray(Charsets.UTF_8))
 
                 val instance = Room.databaseBuilder(

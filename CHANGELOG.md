@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.1] - 2026-12-07
+
+### Fixed
+- **SQLCipher Migration Startup Crash (`AppDatabase`)**: Fixed `migratePlaintextDbIfNeeded` so `sqlcipher_export` preserves `PRAGMA user_version` (and runs `PRAGMA wal_checkpoint(TRUNCATE)` via `rawQuery`), and added `repairEncryptedUserVersionIfNeeded` to self-heal already-encrypted `v2.1.0` databases stuck at `PRAGMA user_version = 0` so `v2.0.3` and `v2.1.0` upgrades complete `MIGRATION_6_7` cleanly without clearing app data.
+- **SMS Sync & AI Lifecycle Stability**: Added `enqueueRealtimeFallbackWorker()` (`"sms_realtime_fallback"`, `ExistingWorkPolicy.APPEND_OR_REPLACE`) in `InboxSmsScanner` / `SmsReceiver` so incoming SMS no longer cancels active inbox scan jobs, and guarded `AiDiagnostics.init()` with an `AtomicBoolean` to prevent duplicate `UncaughtExceptionHandler` chaining.
+- **Onboarding AI Model Picker (`OnboardingScreen`)**: Simplified onboarding AI model selection to Qwen 2.5 0.5B (`~547 MB`) only, removing Gemma 3 and Qwen 1.5B (`2.5 GB`) options.
+
 ## [2.1.0] - 2026-12-07
 
 ### Security

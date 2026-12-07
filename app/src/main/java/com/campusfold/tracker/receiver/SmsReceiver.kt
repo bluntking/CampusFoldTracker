@@ -119,7 +119,7 @@ class SmsReceiver : BroadcastReceiver() {
                             }
                             is IngestResult.Unparsed -> {
                                 // Hand off unparsed SMS to WorkManager for background/AI processing without hitting goAsync() timeout
-                                com.campusfold.tracker.util.InboxSmsScanner.enqueueSmsScanWorker(
+                                com.campusfold.tracker.util.InboxSmsScanner.enqueueRealtimeFallbackWorker(
                                     context = appContext,
                                     startDateMillis = (timestamp - 60_000L).coerceAtLeast(0L),
                                     endDateMillis = timestamp + 60_000L
@@ -134,7 +134,7 @@ class SmsReceiver : BroadcastReceiver() {
                 Log.e(TAG, "Error handling incoming SMS", e)
                 if (!completed) {
                     runCatching {
-                        com.campusfold.tracker.util.InboxSmsScanner.enqueueSmsScanWorker(
+                        com.campusfold.tracker.util.InboxSmsScanner.enqueueRealtimeFallbackWorker(
                             context = appContext,
                             startDateMillis = (timestamp - 60_000L).coerceAtLeast(0L),
                             endDateMillis = timestamp + 60_000L

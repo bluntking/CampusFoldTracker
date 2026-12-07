@@ -31,7 +31,7 @@
 ### 3. 🤖 On-Device AI Fallback (Isolated Process `:ai`)
 - **Isolated Process Architecture:** Google LiteRT-LM (`0.16.1`) executes inside a separate Android process (`:ai`). If heavy model inference runs out of memory or hits an unmanaged native fault, only the background worker restarts; the main user interface remains responsive and crash-free.
 - **Unstructured Message Parsing:** Extracts structured `{amount, type, merchant, bank, accountLast4}` entities from irregular or non-templated financial notifications.
-- **Context-Aware AI Coach:** An interactive chat assistant powered by on-device models (e.g. Qwen 2.5 1.5B, Gemma 3 1B) injected with live on-device context (monthly true spend, top categories, friend debt totals, and account balances).
+- **Context-Aware AI Coach:** An interactive chat assistant powered by on-device models (e.g. Qwen 2.5 0.5B) injected with live on-device context (monthly true spend, top categories, friend debt totals, and account balances).
 - **Graceful Fallback:** If an AI model is not installed or enabled, the app continues normal operation using standard deterministic parsers and database analytics.
 
 ### 4. ⚙️ Rules Engine & Learned Associations
@@ -87,7 +87,7 @@
 ## 📲 Setup Guide
 
 ### Step 1: Install the APK
-1. Download the latest `CampusFold-2.1.0.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
+1. Download the latest `CampusFold-2.1.1.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
 2. Open the downloaded APK on your Android device to install or update in-place.
 
 ### Step 2: Permissions
@@ -106,7 +106,7 @@ To automatically import transaction receipts and bank credit emails:
 4. Passwords are encrypted at rest using the hardware-backed **Android Keystore**.
 
 ### Step 4: Configure On-Device AI (Optional)
-1. In the AI Coach or Onboarding screen, review recommended models (e.g. Qwen 2.5 1.5B or Gemma 3 1B).
+1. In the AI Coach or Onboarding screen, download the recommended on-device model (Qwen 2.5 0.5B).
 2. Download an optimized model directly within the app, or import an existing `.bin` / `.task` file using Android Storage Access Framework.
 3. You can skip this step at any time; all core parsing, rules, budgets, and splitting features work completely without an AI model.
 
@@ -119,7 +119,7 @@ To automatically import transaction receipts and bank credit emails:
 ## 🔒 Privacy & Data Policy
 
 - **On-Device Storage:** All financial records, transactions, account numbers, balances, split items, and custom rules are stored exclusively on your device in a **SQLCipher-encrypted** SQLite Room database (`net.zetetic:sqlcipher-android`) with a hardware-backed Android Keystore key, and sensitive DataStore preferences are encrypted at rest via `KeystoreHelper` (fail-closed).
-- **Verified AI Model Downloads:** All downloadable on-device models (Qwen 2.5 1.5B, Qwen 2.5 0.5B, Gemma 3 1B) enforce HTTPS + HuggingFace host allowlisting across redirects and mandatory SHA-256 checksum pinning.
+- **Verified AI Model Downloads:** All downloadable on-device models (e.g. Qwen 2.5 0.5B) enforce HTTPS + HuggingFace host allowlisting across redirects and mandatory SHA-256 checksum pinning.
 - **No Analytics or Remote Tracking:** There are no telemetry SDKs, analytics trackers, advertising IDs, or external reporting servers embedded in the application.
 - **Network Boundaries:** Network access is strictly restricted to two explicit user-initiated operations:
   1. Direct IMAP SSL connection to `imap.gmail.com:993` when you configure and run Gmail synchronization.

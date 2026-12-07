@@ -60,10 +60,12 @@ object AiDiagnostics {
     val lastCrashTrace: StateFlow<String?> = _lastCrashTrace.asStateFlow()
 
     private var appContext: Context? = null
+    private val isInitialized = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun init(context: Context) {
         val app = context.applicationContext
         appContext = app
+        if (!isInitialized.compareAndSet(false, true)) return
 
         // Load existing events from encrypted SharedPreferences
         synchronized(lock) {
