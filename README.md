@@ -19,8 +19,9 @@
 
 ## 🚀 Core Features
 
-### 1. 📭 Automatic Discovery from SMS & Gmail IMAP
-- **Automatic Account & Transaction Detection:** Discovers accounts, debit/credit transactions, merchant vendors, and categories from incoming financial SMS alerts and manual or scheduled Gmail IMAP synchronizations.
+### 1. 📭 Automatic Discovery from SMS, Gmail IMAP & Notifications
+- **Automatic Account & Transaction Detection:** Discovers accounts, debit/credit transactions, merchant vendors, and categories from incoming financial SMS alerts, Gmail IMAP synchronizations, and real-time Gmail notifications.
+- **Reliable Gmail Notification Listener (Android 13–15):** Parses single and grouped notifications (`EXTRA_BIG_TEXT`, `EXTRA_TEXT_LINES` / `InboxStyle`, `MessagingStyle`, and group summaries) without dropping subjects, recognizes bank display names, detects Android 15 sensitive-content redaction, rebinds stale connections automatically, and posts confirmation notifications for imported alerts. Settings > Sync & Data shows live binding status, a **Scan Active** catch-up button, and a redacted 15-entry recent activity log.
 - **Exact Paise Integer Arithmetic:** All monetary amounts, balances, and shared splits are calculated and stored internally as exact 64-bit integer paise (`amountPaise`, `balancePaise`, `myActualSharePaise`), eliminating floating-point rounding errors and balance drift.
 - **Credit Card Bill Transfer Recognition:** Payments towards credit card accounts are classified as internal transfers (`CC_BILL_TRANSFER`), avoiding artificial inflation of income or expense totals.
 
@@ -82,19 +83,25 @@
 - **Streaming JSON Export & Import:** Export all transactions, accounts, categories, rules, and friends to an open JSON file via Android Storage Access Framework (SAF).
 - **Memory-Efficient Streaming:** Streams data via buffered chunk writing to prevent memory spikes on large databases.
 
+### 13. 📄 On-Device Bank Statement Importer
+- **Supported Formats:** Imports **Axis Bank Savings/Current Account** and **Credit Card** statements from **CSV, TSV, and PDF** files (including password-protected PDFs) under **Settings > Sync & Data > Bank Statement Import**. Built on an extensible `BankStatementParser` registry so additional Indian banks can plug in directly.
+- **Interactive Preview & Controls:** Auto-matches the target account by last 4 digits (with a manual dropdown override), filters rows with a start date picker and quick range chips, lets you toggle individual rows or select all new transactions, and offers an unchecked-by-default option to update the account balance anchor from the closing balance (or total payment due for credit cards).
+- **Duplicate Matching & Enrichment:** Flags matches against existing SMS, email, manual, and previously imported statement rows (RRN/UPI ref first, then same calendar day + account + amount + direction, then row fingerprint) using 1-to-1 consumption. Duplicate rows start unchecked; keeping one checked enriches the existing transaction instead of inserting a copy.
+- **Offline Privacy:** All statement parsing runs on-device using `pdfbox-android` for PDFs. PDF passwords stay strictly in memory for the current unlock attempt and are never written to DataStore, Room, or logs.
+
 ---
 
 ## 📲 Setup Guide
 
 ### Step 1: Install the APK
-1. Download the latest `CampusFold-2.1.1.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
+1. Download the latest `CampusFold-2.2.0.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
 2. Open the downloaded APK on your Android device to install or update in-place.
 
 ### Step 2: Permissions
 During the onboarding flow, CampusFold requests the following permissions:
 - **`READ_SMS` & `RECEIVE_SMS`:** Required to import past financial messages and capture new transaction SMS alerts in real time.
 - **`POST_NOTIFICATIONS`:** (Android 13+) Used to deliver optional budget limit warnings and transaction confirmations.
-- **`BIND_NOTIFICATION_LISTENER_SERVICE` (Optional):** Used by `GmailNotificationListenerService` for real-time local capture of incoming bank email notifications alongside IMAP sync.
+- **`BIND_NOTIFICATION_LISTENER_SERVICE` (Optional):** Used by `GmailNotificationListenerService` for real-time local capture of incoming bank email notifications alongside IMAP sync. On Android 13–15, if the toggle is blocked after installing an APK update, open **App Info > ⋮ > Allow restricted settings** before granting Notification Access.
 - **`INTERNET`:** Used exclusively for secure Gmail IMAP synchronization over SSL and optional AI model downloads.
 - **`WAKE_LOCK`:** Ensures the background SMS receiver safely finishes database ingestion without being killed by device sleep modes.
 
@@ -119,6 +126,7 @@ To automatically import transaction receipts and bank credit emails:
 ## 🔒 Privacy & Data Policy
 
 - **On-Device Storage:** All financial records, transactions, account numbers, balances, split items, and custom rules are stored exclusively on your device in a **SQLCipher-encrypted** SQLite Room database (`net.zetetic:sqlcipher-android`) with a hardware-backed Android Keystore key, and sensitive DataStore preferences are encrypted at rest via `KeystoreHelper` (fail-closed).
+- **Local Statement Parsing & Redacted Diagnostics:** Uploaded bank statement files are parsed offline on-device; PDF passwords live only in memory and are never saved or logged. The Gmail listener activity log records only redacted metadata (timestamp, outcome tag, and short bank/reason label), capped at 15 entries.
 - **Verified AI Model Downloads:** All downloadable on-device models (e.g. Qwen 2.5 0.5B) enforce HTTPS + HuggingFace host allowlisting across redirects and mandatory SHA-256 checksum pinning.
 - **No Analytics or Remote Tracking:** There are no telemetry SDKs, analytics trackers, advertising IDs, or external reporting servers embedded in the application.
 - **Network Boundaries:** Network access is strictly restricted to two explicit user-initiated operations:
@@ -150,6 +158,7 @@ If an incoming SMS or email alert is not recognized by existing patterns, it is 
 - **Local AI Engine:** Google LiteRT-LM Android 0.16.1 (`litertlm-android`)
 - **Background Tasks:** AndroidX WorkManager 2.9.1 (`work-runtime-ktx`)
 - **Mail Protocols:** Direct TLS (`SSLSocket`) Gmail IMAP client (`imap.gmail.com:993`) and optional `GmailNotificationListenerService`
+- **PDF Parsing:** `com.tom-roush:pdfbox-android:2.0.27.0` (Apache 2.0) for offline, password-capable bank statement PDF extraction
 - **Build & CI/CD:** R8 minification & resource shrinking on release builds, env-var release signing, and GitHub Actions (`build-apk.yml`) running `:app` + `:parser-core` unit tests and signed `assembleRelease` GitHub Releases
 
 ---

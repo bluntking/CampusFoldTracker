@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.campusfold.tracker.service.GmailNotificationListenerService
 import com.campusfold.tracker.ui.CampusFoldApp
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.theme.CampusFoldTrackerTheme
@@ -98,6 +99,11 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         updatePermissionStatus()
         viewModel.refreshGmailNotificationStatus()
+        if (GmailNotificationListenerService.isEnabled(applicationContext) &&
+            !GmailNotificationListenerService.isConnected.value
+        ) {
+            GmailNotificationListenerService.requestRebindIfEnabled(applicationContext)
+        }
     }
 
     private fun updatePermissionStatus() {

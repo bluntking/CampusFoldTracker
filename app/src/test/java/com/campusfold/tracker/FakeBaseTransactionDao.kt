@@ -140,6 +140,9 @@ open class FakeBaseTransactionDao : TransactionDao {
     override suspend fun getTransactionsForAccountSinceSync(accountId: Long, since: Long): List<TransactionEntity> =
         transactions.values.filter { it.accountId == accountId && it.timestamp >= since }.sortedBy { it.timestamp }
 
+    override suspend fun getTransactionsForAccountInRangeSync(accountId: Long, minTime: Long, maxTime: Long): List<TransactionEntity> =
+        transactions.values.filter { it.accountId == accountId && it.timestamp in minTime..maxTime }.sortedBy { it.timestamp }
+
     override fun getTransactionsForAccount(accountId: Long): Flow<List<TransactionEntity>> =
         flowOf(transactions.values.filter { it.accountId == accountId }.sortedBy { it.timestamp })
 

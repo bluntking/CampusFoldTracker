@@ -381,3 +381,14 @@ data class GmailSyncStats(
     val lastAttemptResult: String = if (lastError == null) "COMPLETED" else "FAILED",
     val lastSuccessTimestamp: Long = if (lastError == null) timestamp else 0L
 )
+
+/**
+ * Redacted diagnostic entry emitted by GmailNotificationListenerService.
+ * Stores strictly metadata (timestamp, outcome tag, short bank/reason tag) —
+ * never raw email bodies, amounts, or merchant names.
+ */
+data class ListenerDiagnosticEvent(
+    val timestamp: Long = System.currentTimeMillis(),
+    val outcome: String,
+    val detail: String = ""
+)

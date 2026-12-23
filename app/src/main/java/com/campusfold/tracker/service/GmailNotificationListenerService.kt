@@ -1,32 +1,40 @@
 package com.campusfold.tracker.service
 
-import android.app.Notification
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.campusfold.tracker.data.AppDatabase
 import com.campusfold.tracker.data.TransactionRepository
 import com.campusfold.tracker.data.ingest.IngestResult
 import com.campusfold.tracker.data.ingest.MessageIngestor
 import com.campusfold.tracker.data.model.GmailSyncStats
+import com.campusfold.tracker.data.model.ListenerDiagnosticEvent
 import com.campusfold.tracker.data.pref.AppPreferences
 import com.campusfold.tracker.data.resolver.DefaultEntityResolver
 import com.campusfold.tracker.parser.model.MessageSource
 import com.campusfold.tracker.parser.model.RawMessage
-import com.campusfold.tracker.util.BankEmailSyncConfig
-import com.campusfold.tracker.util.CampusSmsParser
+import com.campusfold.tracker.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
-import java.util.Collections
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.lang.ref.WeakReference
 
 /**
  * Listens for incoming Gmail app notifications (`com.google.android.gm`) and
@@ -35,121 +43,406 @@ import java.util.Collections
 class GmailNotificationListenerService : NotificationListenerService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val processingMutex = Mutex()
     private val recentKeys = object : LinkedHashMap<String, Boolean>(MAX_RECENT_KEYS + 1, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean {
             return size > MAX_RECENT_KEYS
         }
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        activeInstance = WeakReference(this)
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        activeInstance = WeakReference(this)
+        _isConnected.value = true
+        Log.i(TAG, "Gmail notification listener connected")
+        scanActive(forceRescan = false)
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        _isConnected.value = false
+        Log.w(TAG, "Gmail notification listener disconnected")
+        runCatching { requestRebindIfEnabled(applicationContext) }
+    }
+
     override fun onDestroy() {
-        super.onDestroy()
+        if (activeInstance?.get() === this) {
+            activeInstance = null
+        }
+        _isConnected.value = false
         serviceScope.cancel()
+        super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         if (sbn.packageName != GMAIL_PACKAGE) return
+        processStatusBarNotification(sbn, forceRescan = false)
+    }
 
-        val notification = sbn.notification ?: return
-        if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
-
-        val extras = notification.extras ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-        val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-            ?.mapNotNull { it?.toString()?.trim() }
-            ?.filter { it.isNotEmpty() }
-            ?.joinToString("\n")
-            .orEmpty()
-
-        val body = when {
-            bigText.isNotBlank() -> bigText
-            text.isNotBlank() && textLines.isNotBlank() -> "$text\n$textLines"
-            text.isNotBlank() -> text
-            else -> textLines
-        }.trim()
-
-        if (title.isBlank() && body.isBlank()) return
-
-        val dedupKey = "${sbn.key}|${title.hashCode()}|${body.hashCode()}"
-        synchronized(recentKeys) {
-            if (recentKeys.containsKey(dedupKey)) return
-            recentKeys[dedupKey] = true
-        }
-
-        val postTime = if (sbn.postTime > 0L) sbn.postTime else System.currentTimeMillis()
-        val subjectLine = body.lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: title
-
+    private fun scanActive(forceRescan: Boolean) {
         serviceScope.launch {
-            try {
-                val appContext = applicationContext
-                val prefs = AppPreferences(appContext)
-                val customSenders = prefs.getCustomBankSendersSync()
-                val scanAllSenders = prefs.isScanAllSendersSync()
-
-                val combined = "$title\n$body"
-                val senderLooksLikeBank = BankEmailSyncConfig.isBankSender(title, customSenders) ||
-                    CampusSmsParser.detectBankName(combined, title) != null
-                val subjectLooksLikeBank = BankEmailSyncConfig.isBankSubject(combined)
-
-                if (!scanAllSenders && !(senderLooksLikeBank && subjectLooksLikeBank)) {
-                    return@launch
-                }
-                if (scanAllSenders && !senderLooksLikeBank && !subjectLooksLikeBank) {
-                    return@launch
-                }
-
-                val db = AppDatabase.getDatabase(appContext)
-                val repo = TransactionRepository(db, prefs, appContext)
-                val aiService = com.campusfold.tracker.ai.AiFallbackService(db.aiCacheDao(), prefs)
-                    .takeIf { it.isAiAvailable() }
-                val resolver = DefaultEntityResolver(
-                    accountDao = db.accountDao(),
-                    accountAliasDao = db.accountAliasDao(),
-                    vendorDao = db.vendorDao(),
-                    categoryDao = db.categoryDao(),
-                    ruleDao = db.ruleDao(),
-                    reviewItemDao = db.reviewItemDao(),
-                    aiFallbackService = aiService,
-                    appPreferences = prefs
-                )
-                val ingestor = MessageIngestor(db, resolver, repo, appContext, prefs, aiService)
-
-                val rawMessage = RawMessage(
-                    source = MessageSource.EMAIL,
-                    sender = title.ifBlank { "Gmail" },
-                    body = body.ifBlank { title },
-                    timestamp = postTime,
-                    sourceId = "gmail_notif_${sbn.id}_$postTime",
-                    subject = subjectLine
-                )
-
-                val result = ingestor.ingest(rawMessage)
-                val now = System.currentTimeMillis()
-                val savedCount = if (result is IngestResult.Imported) 1 else 0
-                val parsedCount = if (result is IngestResult.Imported || result is IngestResult.Enriched || result is IngestResult.BalanceUpdated) 1 else 0
-                val reviewCount = if (result is IngestResult.Unparsed) 1 else 0
-
-                prefs.setGmailLastSyncTimestamp(now)
-                val prev = prefs.gmailSyncStats.firstOrNull()
-                prefs.setGmailSyncStats(
-                    GmailSyncStats(
-                        timestamp = now,
-                        emailsFetched = (prev?.emailsFetched ?: 0) + 1,
-                        filteredOut = prev?.filteredOut ?: 0,
-                        parsed = (prev?.parsed ?: 0) + parsedCount,
-                        sentToReview = (prev?.sentToReview ?: 0) + reviewCount,
-                        saved = (prev?.saved ?: 0) + savedCount,
-                        lastError = null,
-                        source = "NOTIFICATION",
-                        lastAttemptResult = "COMPLETED",
-                        lastSuccessTimestamp = now
+            val notifications = try {
+                activeNotifications
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Cannot read active notifications", e)
+                recordDiagnosticSafely(
+                    AppPreferences(applicationContext),
+                    ListenerDiagnosticEvent(
+                        timestamp = System.currentTimeMillis(),
+                        outcome = OUTCOME_ERROR,
+                        detail = "activeNotifications denied"
                     )
                 )
+                return@launch
             } catch (e: Exception) {
-                Log.e(TAG, "Error processing Gmail notification", e)
+                Log.w(TAG, "Failed to query active notifications", e)
+                return@launch
+            } ?: return@launch
+
+            for (sbn in notifications) {
+                if (sbn?.packageName == GMAIL_PACKAGE) {
+                    processStatusBarNotification(sbn, forceRescan = forceRescan)
+                }
             }
+        }
+    }
+
+    private fun processStatusBarNotification(sbn: StatusBarNotification, forceRescan: Boolean) {
+        val notification = sbn.notification ?: return
+        val postTime = if (sbn.postTime > 0L) sbn.postTime else System.currentTimeMillis()
+        val candidates = GmailNotificationExtractor.extractFromNotification(notification, postTime)
+        if (candidates.isEmpty()) return
+
+        serviceScope.launch {
+            processingMutex.withLock {
+                val appContext = applicationContext
+                val prefs = AppPreferences(appContext)
+                val customSenders = runCatching { prefs.getCustomBankSendersSync() }.getOrDefault(emptySet())
+                val scanAllSenders = runCatching { prefs.isScanAllSendersSync() }.getOrDefault(false)
+
+                for (candidate in candidates) {
+                    if (!forceRescan) {
+                        val alreadySeen = synchronized(recentKeys) {
+                            if (recentKeys.containsKey(candidate.dedupKey)) {
+                                true
+                            } else {
+                                recentKeys[candidate.dedupKey] = true
+                                false
+                            }
+                        }
+                        if (alreadySeen) continue
+                    } else {
+                        synchronized(recentKeys) { recentKeys[candidate.dedupKey] = true }
+                    }
+
+                    processCandidate(
+                        appContext = appContext,
+                        prefs = prefs,
+                        candidate = candidate,
+                        customSenders = customSenders,
+                        scanAllSenders = scanAllSenders
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun processCandidate(
+        appContext: Context,
+        prefs: AppPreferences,
+        candidate: ExtractedNotificationCandidate,
+        customSenders: Set<String>,
+        scanAllSenders: Boolean
+    ) {
+        val now = System.currentTimeMillis()
+        try {
+            val classification = GmailNotificationExtractor.classify(
+                candidate = candidate,
+                customSenders = customSenders,
+                scanAllSenders = scanAllSenders
+            )
+
+            when (classification.outcome) {
+                CandidateFilterOutcome.REDACTED -> {
+                    recordDiagnosticSafely(
+                        prefs,
+                        ListenerDiagnosticEvent(
+                            timestamp = now,
+                            outcome = OUTCOME_REDACTED,
+                            detail = classification.detail
+                        )
+                    )
+                    updateSyncStats(
+                        prefs = prefs,
+                        now = now,
+                        filteredDelta = 1
+                    )
+                    return
+                }
+
+                CandidateFilterOutcome.FILTERED_SENDER -> {
+                    recordDiagnosticSafely(
+                        prefs,
+                        ListenerDiagnosticEvent(
+                            timestamp = now,
+                            outcome = OUTCOME_FILTERED_SENDER,
+                            detail = classification.detail
+                        )
+                    )
+                    updateSyncStats(
+                        prefs = prefs,
+                        now = now,
+                        filteredDelta = 1
+                    )
+                    return
+                }
+
+                CandidateFilterOutcome.FILTERED_SUBJECT -> {
+                    recordDiagnosticSafely(
+                        prefs,
+                        ListenerDiagnosticEvent(
+                            timestamp = now,
+                            outcome = OUTCOME_FILTERED_SUBJECT,
+                            detail = classification.detail
+                        )
+                    )
+                    updateSyncStats(
+                        prefs = prefs,
+                        now = now,
+                        filteredDelta = 1
+                    )
+                    return
+                }
+
+                CandidateFilterOutcome.ACCEPTED -> Unit
+            }
+
+            val db = AppDatabase.getDatabase(appContext)
+            val repo = TransactionRepository(db, prefs, appContext)
+            val aiService = com.campusfold.tracker.ai.AiFallbackService(db.aiCacheDao(), prefs)
+                .takeIf { it.isAiAvailable() }
+            val resolver = DefaultEntityResolver(
+                accountDao = db.accountDao(),
+                accountAliasDao = db.accountAliasDao(),
+                vendorDao = db.vendorDao(),
+                categoryDao = db.categoryDao(),
+                ruleDao = db.ruleDao(),
+                reviewItemDao = db.reviewItemDao(),
+                aiFallbackService = aiService,
+                appPreferences = prefs
+            )
+            val ingestor = MessageIngestor(db, resolver, repo, appContext, prefs, aiService)
+
+            val rawMessage = RawMessage(
+                source = MessageSource.EMAIL,
+                sender = candidate.sender,
+                body = candidate.body,
+                timestamp = candidate.timestamp,
+                sourceId = candidate.sourceId,
+                subject = candidate.subject
+            )
+
+            val result = ingestor.ingest(rawMessage)
+            val bankTag = classification.detectedBank ?: "Bank"
+
+            when (result) {
+                is IngestResult.Imported -> {
+                    maybeShowTransactionNotification(appContext, db, result.transactionId)
+                    recordDiagnosticSafely(
+                        prefs,
+                        ListenerDiagnosticEvent(
+                            timestamp = now,
+                            outcome = OUTCOME_IMPORTED,
+                            detail = "$bankTag (${candidate.styleTag})"
+                        )
+                    )
+                    updateSyncStats(
+                        prefs = prefs,
+                        now = now,
+                        parsedDelta = 1,
+                        savedDelta = 1,
+                        isSuccess = true
+                    )
+                }
+
+                is IngestResult.Enriched -> {
+                    recordDiagnosticSafely(
+                        prefs,
+                        ListenerDiagnosticEvent(
+                            timestamp = now,
+                            outcome = OUTCOME_ENRICHED,
+                            detail = "$bankTag (${candidate.styleTag})"
+                        )
+                    )
+                    updateSyncStats(
+                        prefs = prefs,
+                        now = now,
+                        parsedDelta = 1,
+                        isSuccess = true
+                    )
+                }
+
+                is IngestResult.BalanceUpdated -> {
+                    recordDiagnosticSafely(
+                        prefs,
+                        ListenerDiagnosticEvent(
+                            timestamp = now,
+                            outcome = OUTCOME_ENRICHED,
+                            detail = "$bankTag: balance (${candidate.styleTag})"
+                        )
+                    )
+                    updateSyncStats(
+                        prefs = prefs,
+                        now = now,
+                        parsedDelta = 1,
+                        isSuccess = true
+                    )
+                }
+
+                is IngestResult.SkippedAlreadyProcessed -> {
+                    recordDiagnosticSafely(
+                        prefs,
+                        ListenerDiagnosticEvent(
+                            timestamp = now,
+                            outcome = OUTCOME_DUPLICATE,
+                            detail = "$bankTag (${candidate.styleTag})"
+                        )
+                    )
+                    updateSyncStats(
+                        prefs = prefs,
+                        now = now,
+                        duplicateDelta = 1,
+                        isSuccess = true
+                    )
+                }
+
+                is IngestResult.Ignored -> {
+                    val isDup = result.reason.contains("Duplicate", ignoreCase = true)
+                    recordDiagnosticSafely(
+                        prefs,
+                        ListenerDiagnosticEvent(
+                            timestamp = now,
+                            outcome = if (isDup) OUTCOME_DUPLICATE else OUTCOME_FILTERED_SUBJECT,
+                            detail = if (isDup) "$bankTag: duplicate" else "$bankTag: ignored"
+                        )
+                    )
+                    updateSyncStats(
+                        prefs = prefs,
+                        now = now,
+                        filteredDelta = if (isDup) 0 else 1,
+                        duplicateDelta = if (isDup) 1 else 0,
+                        isSuccess = true
+                    )
+                }
+
+                is IngestResult.Unparsed -> {
+                    recordDiagnosticSafely(
+                        prefs,
+                        ListenerDiagnosticEvent(
+                            timestamp = now,
+                            outcome = OUTCOME_UNPARSED,
+                            detail = "$bankTag (${candidate.styleTag})"
+                        )
+                    )
+                    updateSyncStats(
+                        prefs = prefs,
+                        now = now,
+                        reviewDelta = 1,
+                        isSuccess = true
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error processing Gmail notification", e)
+            recordDiagnosticSafely(
+                prefs,
+                ListenerDiagnosticEvent(
+                    timestamp = now,
+                    outcome = OUTCOME_ERROR,
+                    detail = e.javaClass.simpleName.ifBlank { "Exception" }
+                )
+            )
+            updateSyncStats(
+                prefs = prefs,
+                now = now,
+                lastError = "Listener error: ${e.javaClass.simpleName}",
+                isSuccess = false
+            )
+        }
+    }
+
+    private suspend fun maybeShowTransactionNotification(
+        appContext: Context,
+        db: AppDatabase,
+        transactionId: Long
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+        try {
+            val tx = db.transactionDao().getTransactionByIdSync(transactionId) ?: return
+            val categoryName = tx.categoryId?.let { catId ->
+                runCatching { db.categoryDao().getCategoryById(catId)?.name }.getOrNull()
+            } ?: "Uncategorized"
+            NotificationHelper.showTransactionNotification(appContext, tx, categoryName)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "POST_NOTIFICATIONS denied while posting confirmation", e)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to post Gmail transaction confirmation notification", e)
+        }
+    }
+
+    private suspend fun recordDiagnosticSafely(
+        prefs: AppPreferences,
+        event: ListenerDiagnosticEvent
+    ) {
+        runCatching { prefs.appendListenerDiagnostic(event) }
+            .onFailure { Log.w(TAG, "Failed to persist listener diagnostic", it) }
+    }
+
+    private suspend fun updateSyncStats(
+        prefs: AppPreferences,
+        now: Long,
+        filteredDelta: Int = 0,
+        parsedDelta: Int = 0,
+        reviewDelta: Int = 0,
+        savedDelta: Int = 0,
+        duplicateDelta: Int = 0,
+        lastError: String? = null,
+        isSuccess: Boolean = lastError == null
+    ) {
+        runCatching {
+            val prev = prefs.gmailSyncStats.firstOrNull()
+            if (isSuccess) {
+                prefs.setGmailLastSyncTimestamp(now)
+            }
+            prefs.setGmailSyncStats(
+                GmailSyncStats(
+                    timestamp = now,
+                    emailsFetched = (prev?.emailsFetched ?: 0) + 1,
+                    filteredOut = (prev?.filteredOut ?: 0) + filteredDelta,
+                    parsed = (prev?.parsed ?: 0) + parsedDelta,
+                    sentToReview = (prev?.sentToReview ?: 0) + reviewDelta,
+                    saved = (prev?.saved ?: 0) + savedDelta,
+                    lastError = lastError,
+                    skippedDuplicates = (prev?.skippedDuplicates ?: 0) + duplicateDelta,
+                    source = "NOTIFICATION",
+                    lastAttemptResult = if (lastError == null) "COMPLETED" else "FAILED",
+                    lastSuccessTimestamp = if (isSuccess) now else (prev?.lastSuccessTimestamp ?: 0L)
+                )
+            )
+        }.onFailure {
+            Log.w(TAG, "Failed to update gmailSyncStats", it)
         }
     }
 
@@ -158,14 +451,61 @@ class GmailNotificationListenerService : NotificationListenerService() {
         private const val GMAIL_PACKAGE = "com.google.android.gm"
         private const val MAX_RECENT_KEYS = 200
 
+        const val OUTCOME_IMPORTED = "IMPORTED"
+        const val OUTCOME_ENRICHED = "ENRICHED"
+        const val OUTCOME_DUPLICATE = "DUPLICATE"
+        const val OUTCOME_FILTERED_SENDER = "FILTERED_SENDER"
+        const val OUTCOME_FILTERED_SUBJECT = "FILTERED_SUBJECT"
+        const val OUTCOME_REDACTED = "REDACTED"
+        const val OUTCOME_UNPARSED = "UNPARSED"
+        const val OUTCOME_ERROR = "ERROR"
+
+        private val _isConnected = MutableStateFlow(false)
+        val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+
+        @Volatile
+        private var activeInstance: WeakReference<GmailNotificationListenerService>? = null
+
         fun isEnabled(context: Context): Boolean {
             return NotificationManagerCompat.getEnabledListenerPackages(context)
                 .contains(context.packageName)
         }
 
+        /**
+         * Requests Android to rebind the listener service when access is granted
+         * but the service is not currently connected (e.g. after app update or process kill).
+         * Returns true if a rebind request was dispatched.
+         */
+        fun requestRebindIfEnabled(context: Context): Boolean {
+            if (!isEnabled(context)) return false
+            val appContext = context.applicationContext ?: context
+            return try {
+                requestRebind(ComponentName(appContext, GmailNotificationListenerService::class.java))
+                true
+            } catch (e: Exception) {
+                Log.w(TAG, "requestRebind failed", e)
+                false
+            }
+        }
+
+        /**
+         * Scans currently active Gmail notifications if the service is connected.
+         * Returns true if the active scan was started, or false if the service is not connected
+         * (in which case a rebind is requested when enabled).
+         */
+        fun scanActiveNotifications(context: Context): Boolean {
+            val instance = activeInstance?.get()
+            if (instance != null && _isConnected.value) {
+                instance.scanActive(forceRescan = true)
+                return true
+            }
+            requestRebindIfEnabled(context)
+            return false
+        }
+
         fun openSettings(context: Context) {
             val cn = ComponentName(context, GmailNotificationListenerService::class.java)
-            val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).apply {
                     putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn.flattenToString())
                 }
@@ -176,13 +516,19 @@ class GmailNotificationListenerService : NotificationListenerService() {
             }
             try {
                 context.startActivity(intent)
+            } catch (_: android.content.ActivityNotFoundException) {
+                openFallbackListenerSettings(context)
             } catch (_: Exception) {
-                val fallback = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                runCatching { context.startActivity(fallback) }
-                    .onFailure { Log.w(TAG, "Unable to open notification listener settings", it) }
+                openFallbackListenerSettings(context)
             }
+        }
+
+        private fun openFallbackListenerSettings(context: Context) {
+            val fallback = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(fallback) }
+                .onFailure { Log.w(TAG, "Unable to open notification listener settings", it) }
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.campusfold.tracker.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.campusfold.tracker.data.AppDatabase
@@ -8,13 +9,41 @@ import com.campusfold.tracker.data.TransactionRepository
 import com.campusfold.tracker.data.entity.*
 import com.campusfold.tracker.data.model.*
 import com.campusfold.tracker.data.pref.AppPreferences
+import com.campusfold.tracker.data.resolver.AccountNormalizer
 import com.campusfold.tracker.service.GmailNotificationListenerService
+import com.campusfold.tracker.statement.ParsedStatement
+import com.campusfold.tracker.statement.StatementDuplicateMatcher
+import com.campusfold.tracker.statement.StatementFileReader
+import com.campusfold.tracker.statement.StatementImportSummary
+import com.campusfold.tracker.statement.StatementImporter
+import com.campusfold.tracker.statement.StatementParseResult
+import com.campusfold.tracker.statement.StatementPreviewRow
+import com.campusfold.tracker.statement.StatementType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed class StatementImportUiState {
+    object Idle : StatementImportUiState()
+    data class Parsing(val fileName: String) : StatementImportUiState()
+    data class PasswordRequired(val fileName: String, val wrongPassword: Boolean = false) : StatementImportUiState()
+    data class Ready(
+        val fileName: String,
+        val statement: ParsedStatement,
+        val previewRows: List<StatementPreviewRow>,
+        val detectedAccountId: Long?,
+        val selectedAccountId: Long?
+    ) : StatementImportUiState()
+    data class Importing(val fileName: String, val count: Int) : StatementImportUiState()
+    data class Completed(val summary: StatementImportSummary) : StatementImportUiState()
+    data class Error(val message: String) : StatementImportUiState()
+}
 
 class TransactionViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val db: AppDatabase
     private val repository: TransactionRepository
     private val prefs: AppPreferences
 
@@ -66,6 +95,13 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         GmailNotificationListenerService.isEnabled(application)
     )
     val isGmailNotificationEnabled = _isGmailNotificationEnabled.asStateFlow()
+    val isGmailListenerConnected: StateFlow<Boolean> = GmailNotificationListenerService.isConnected
+    val listenerDiagnostics: StateFlow<List<ListenerDiagnosticEvent>>
+
+    // Bank Statement Importer State (URI kept strictly in memory; password never stored here)
+    private var pendingStatementUri: Uri? = null
+    private val _statementImportState = MutableStateFlow<StatementImportUiState>(StatementImportUiState.Idle)
+    val statementImportState = _statementImportState.asStateFlow()
 
     private val _isGmailSyncing = MutableStateFlow(false)
     val isGmailSyncing = _isGmailSyncing.asStateFlow()
@@ -140,9 +176,15 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     val unallocatedHiddenSenderCredits: StateFlow<List<TransactionEntity>>
 
     init {
-        val db = AppDatabase.getDatabase(application)
+        db = AppDatabase.getDatabase(application)
         prefs = AppPreferences(application)
         repository = TransactionRepository(db, prefs, application)
+
+        listenerDiagnostics = prefs.gmailListenerDiagnostics.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            emptyList()
+        )
 
         // Ensure default pre-seeded categories & mappings exist
         viewModelScope.launch {
@@ -1032,11 +1074,205 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     // ─── Gmail Notification Listener ──────────────────────────────────────────
 
     fun refreshGmailNotificationStatus() {
-        _isGmailNotificationEnabled.value = GmailNotificationListenerService.isEnabled(getApplication())
+        val ctx = getApplication<Application>()
+        val enabled = GmailNotificationListenerService.isEnabled(ctx)
+        _isGmailNotificationEnabled.value = enabled
+        if (enabled && !GmailNotificationListenerService.isConnected.value) {
+            GmailNotificationListenerService.requestRebindIfEnabled(ctx)
+        }
+    }
+
+    fun scanActiveGmailNotifications() {
+        val ctx = getApplication<Application>()
+        val enabled = GmailNotificationListenerService.isEnabled(ctx)
+        _isGmailNotificationEnabled.value = enabled
+        if (!enabled) {
+            _statusMessage.value = "Notification Access is disabled. Tap Grant Access to enable Gmail tracking."
+            return
+        }
+        val started = GmailNotificationListenerService.scanActiveNotifications(ctx)
+        if (started) {
+            _statusMessage.value = "Scanning active Gmail notifications..."
+        } else {
+            GmailNotificationListenerService.requestRebindIfEnabled(ctx)
+            _statusMessage.value = "Listener is reconnecting. Please wait a moment and try again."
+        }
+    }
+
+    fun clearListenerDiagnostics() {
+        viewModelScope.launch {
+            prefs.clearListenerDiagnostics()
+            _statusMessage.value = "Listener activity log cleared."
+        }
     }
 
     fun openGmailNotificationSettings(context: android.content.Context) {
         GmailNotificationListenerService.openSettings(context)
+    }
+
+    // ─── Bank Statement Importer ──────────────────────────────────────────────
+
+    fun loadBankStatement(uri: Uri, password: String? = null) {
+        pendingStatementUri = uri
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            try {
+                val fileName = withContext(Dispatchers.IO) {
+                    StatementFileReader.resolveDisplayName(ctx, uri)
+                }
+                if (pendingStatementUri != uri) return@launch
+                _statementImportState.value = StatementImportUiState.Parsing(fileName)
+
+                val result = withContext(Dispatchers.IO) {
+                    StatementFileReader.parse(ctx, uri, password)
+                }
+                if (pendingStatementUri != uri) return@launch
+
+                when (result) {
+                    is StatementParseResult.Success -> {
+                        val statement = result.statement
+                        val (detectedAccountId, previewRows) = withContext(Dispatchers.IO) {
+                            val allAccounts = db.accountDao().getAllAccountsSync()
+                            val matchedId = findMatchingAccountId(statement, allAccounts)
+                            val rows = StatementDuplicateMatcher.matchForAccount(
+                                transactionDao = db.transactionDao(),
+                                statement = statement,
+                                targetAccountId = matchedId
+                            )
+                            matchedId to rows
+                        }
+                        if (pendingStatementUri != uri) return@launch
+                        _statementImportState.value = StatementImportUiState.Ready(
+                            fileName = fileName,
+                            statement = statement,
+                            previewRows = previewRows,
+                            detectedAccountId = detectedAccountId,
+                            selectedAccountId = detectedAccountId
+                        )
+                    }
+                    is StatementParseResult.PasswordRequired -> {
+                        _statementImportState.value = StatementImportUiState.PasswordRequired(
+                            fileName = fileName,
+                            wrongPassword = result.wrongPassword
+                        )
+                    }
+                    is StatementParseResult.UnsupportedFormat -> {
+                        _statementImportState.value = StatementImportUiState.Error(result.message)
+                    }
+                    is StatementParseResult.Error -> {
+                        _statementImportState.value = StatementImportUiState.Error(result.message)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (pendingStatementUri == uri) {
+                    _statementImportState.value = StatementImportUiState.Error(
+                        e.message ?: "Failed to read bank statement."
+                    )
+                }
+            }
+        }
+    }
+
+    fun submitStatementPassword(password: String) {
+        val uri = pendingStatementUri ?: return
+        loadBankStatement(uri, password)
+    }
+
+    fun recomputeStatementDuplicates(accountId: Long?) {
+        val current = _statementImportState.value as? StatementImportUiState.Ready ?: return
+        viewModelScope.launch {
+            try {
+                val updatedRows = withContext(Dispatchers.IO) {
+                    StatementDuplicateMatcher.matchForAccount(
+                        transactionDao = db.transactionDao(),
+                        statement = current.statement,
+                        targetAccountId = accountId
+                    )
+                }
+                val latest = _statementImportState.value
+                if (latest is StatementImportUiState.Ready && latest.statement === current.statement) {
+                    _statementImportState.value = latest.copy(
+                        selectedAccountId = accountId,
+                        previewRows = updatedRows
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reportError("Failed to refresh duplicate matches.", e)
+            }
+        }
+    }
+
+    fun importStatementRows(
+        selectedRows: List<StatementPreviewRow>,
+        targetAccountId: Long?,
+        createAccountHint: String?,
+        updateClosingBalance: Boolean
+    ) {
+        val current = _statementImportState.value as? StatementImportUiState.Ready ?: return
+        val count = selectedRows.count { it.isSelected }
+        _statementImportState.value = StatementImportUiState.Importing(current.fileName, count)
+
+        viewModelScope.launch {
+            try {
+                val summary = withContext(Dispatchers.IO) {
+                    StatementImporter(db).import(
+                        statement = current.statement,
+                        selectedRows = selectedRows,
+                        targetAccountId = targetAccountId,
+                        createAccountHint = createAccountHint,
+                        updateClosingBalance = updateClosingBalance
+                    )
+                }
+                pendingStatementUri = null
+                _statementImportState.value = StatementImportUiState.Completed(summary)
+                _statusMessage.value = buildString {
+                    append("Imported ${summary.importedCount} transaction(s)")
+                    if (summary.enrichedCount > 0) append(", enriched ${summary.enrichedCount}")
+                    if (summary.balanceUpdated) append(", balance updated")
+                    append(".")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _statementImportState.value = StatementImportUiState.Error(
+                    e.message ?: "Failed to import statement transactions."
+                )
+            }
+        }
+    }
+
+    fun dismissStatementImport() {
+        pendingStatementUri = null
+        _statementImportState.value = StatementImportUiState.Idle
+    }
+
+    private fun findMatchingAccountId(
+        statement: ParsedStatement,
+        allAccounts: List<AccountEntity>
+    ): Long? {
+        val last4 = statement.accountLast4?.filter { it.isDigit() }?.takeLast(4)
+        if (last4.isNullOrBlank()) return null
+        val bankKey = AccountNormalizer.normalizeBank(statement.bankName).first
+        val active = allAccounts.filter { !it.isArchived }
+        val candidates = active.ifEmpty { allAccounts }
+
+        val exactMatches = candidates.filter { acc ->
+            acc.last4.filter { it.isDigit() }.takeLast(4) == last4 &&
+                (bankKey.isBlank() ||
+                    acc.bankKey == bankKey ||
+                    AccountNormalizer.normalizeBank(acc.bankName).first == bankKey)
+        }
+        if (exactMatches.isEmpty()) return null
+        if (exactMatches.size == 1) return exactMatches.first().id
+
+        val preferCreditCard = statement.statementType == StatementType.CREDIT_CARD
+        return exactMatches.firstOrNull {
+            if (preferCreditCard) it.type == AccountType.CREDIT_CARD else it.type != AccountType.CREDIT_CARD
+        }?.id ?: exactMatches.first().id
     }
 
     /**

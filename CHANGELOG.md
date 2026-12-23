@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.2.0] - 2026-12-23
+
+### Added
+- **On-Device Bank Statement Importer**: Added a **Bank Statement Import** card under **Settings > Sync & Data** backed by an extensible `BankStatementParser` interface and `StatementParserRegistry`, starting with Axis Bank Savings/Current and Credit Card statements in CSV, TSV, and PDF formats (including password-protected PDFs).
+- **Offline PDF Parsing Dependency**: Added `com.tom-roush:pdfbox-android:2.0.27.0` (Apache 2.0) with `MemoryUsageSetting.setupTempFileOnly()` and ProGuard/R8 keep rules for fully offline parsing of unencrypted and encrypted PDFs.
+- **Interactive Import Preview Dialog (`StatementImportDialog`)**: Includes an in-memory password prompt for encrypted PDFs, account auto-matching by last 4 digits with manual dropdown override, start date filter with quick range chips (`1st of Month`, `Last 30 Days`, `Last 90 Days`, `All Dates`), per-row checkboxes with Select All New / Clear All toggles, duplicate badges, and an unchecked-by-default option to update the account balance anchor from the statement closing balance (or total payment due for credit cards).
+- **Statement Parsing, Dedup & Import Pipeline**: Added `CsvTokenizer`, `StatementNarrationHelper`, `AxisSavingsStatementParser`, `AxisCreditCardStatementParser`, `StatementFileReader`, `StatementDuplicateMatcher`, and `StatementImporter`, plus `TransactionSource.STATEMENT` (stored as `TEXT`, no Room schema migration required) and `TransactionDao.getTransactionsForAccountInRangeSync`. Uses `BigDecimal` to exact `Long` paise arithmetic, matches duplicates 1-to-1 (RRN/UPI ref first, then calendar day + account + amount + direction, then row fingerprint), and enriches existing transactions when a user keeps a duplicate row checked.
+- **Gmail Listener Diagnostics & Catch-Up Scan**: Added `ListenerDiagnosticEvent` and a redacted 15-entry activity log (`GMAIL_LISTENER_DIAGNOSTICS_JSON` in `AppPreferences`), a 3-state live binding indicator (**Connected (Live)**, **Enabled — Reconnecting**, **Permission Needed** with Android 13–15 Restricted Settings guidance), a **Scan Active** button to process visible Gmail notifications on demand, and a live binding badge in `GmailSyncDialog`.
+- **Unit Tests**: Added test coverage in `GmailNotificationExtractorTest`, `CsvTokenizerTest`, `AxisSavingsStatementParserTest`, `AxisCreditCardStatementParserTest`, and `StatementDuplicateMatcherTest`.
+
+### Fixed
+- **Gmail Notification Listener on Android 13–15 (`GmailNotificationExtractor` & `GmailNotificationListenerService`)**: Merged `title`, `subText`, `titleBig`, `text`, `bigText`, and `textLines` so subjects are no longer dropped when `EXTRA_BIG_TEXT` is present; handled `FLAG_GROUP_SUMMARY`, `InboxStyle` (`EXTRA_TEXT_LINES`), and `MessagingStyle` (`EXTRA_MESSAGES`) bundles per item; recognized Axis Bank display-name senders even when Gmail hides the full address; stabilized dedup keys and `sourceId` (`gmail_notif_<sha256Prefix>`) across notification updates; added `requestRebindIfEnabled` on `onResume()` to recover stale bindings after APK updates or restarts; and updated `gmailSyncStats` (including `filteredOut`).
+- **Gmail Listener Alerts & Error Copy**: Fired `NotificationHelper.showTransactionNotification` for imported/enriched Gmail notification transactions (matching `SmsReceiver`, guarded for `POST_NOTIFICATIONS`), guarded `openSettings()` against `ActivityNotFoundException`, and clarified `LAST SYNC METRICS` error wording for non-network listener issues.
+- **Android 15 Redaction Visibility**: Detected redacted notification placeholders (e.g. `"Sensitive notification content hidden"`) and recorded a `REDACTED` diagnostic event instead of silently dropping them.
+
+### Removed
+- **Stale App Password Warning Banner**: Removed the outdated `keystoreDecryptionFailed` warning banner from **Settings > Sync & Data**.
+
+### Security
+- **In-Memory PDF Passwords & Redacted Logs**: PDF passwords stay strictly in memory inside the import dialog and parse call and are never written to DataStore, Room, or logs. The Gmail listener diagnostic log stores only redacted metadata (timestamp, outcome tag, and short bank/reason tag) with no email bodies, amounts, or merchant names.
+
 ## [2.1.1] - 2026-12-07
 
 ### Fixed

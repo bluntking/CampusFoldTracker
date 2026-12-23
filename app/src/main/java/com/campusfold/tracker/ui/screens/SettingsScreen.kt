@@ -30,9 +30,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.campusfold.tracker.data.model.ListenerDiagnosticEvent
+import com.campusfold.tracker.service.GmailNotificationListenerService
+import com.campusfold.tracker.statement.StatementImportSummary
+import com.campusfold.tracker.ui.StatementImportUiState
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.components.FoldCard
 import com.campusfold.tracker.ui.components.StatusPill
+import com.campusfold.tracker.ui.sheets.StatementImportDialog
 import com.campusfold.tracker.ui.sheets.SyncFromDateDialog
 import com.campusfold.tracker.ui.theme.*
 import kotlinx.coroutines.launch
@@ -766,6 +771,10 @@ fun SyncAndDataSubScreen(
 
     val scope = rememberCoroutineScope()
     val isGmailNotifEnabled by viewModel.isGmailNotificationEnabled.collectAsStateWithLifecycle()
+    val isGmailListenerConnected by viewModel.isGmailListenerConnected.collectAsStateWithLifecycle()
+    val listenerDiagnostics by viewModel.listenerDiagnostics.collectAsStateWithLifecycle()
+    val statementImportState by viewModel.statementImportState.collectAsStateWithLifecycle()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val syncGmailOnOpen by viewModel.syncGmailOnOpen.collectAsStateWithLifecycle()
     val scanAllSenders by viewModel.scanAllSenders.collectAsStateWithLifecycle()
     val customBankSenders by viewModel.customBankSenders.collectAsStateWithLifecycle()
@@ -775,13 +784,30 @@ fun SyncAndDataSubScreen(
     val gmailLastSync by viewModel.gmailLastSyncTimestamp.collectAsStateWithLifecycle()
     val smsLastSync by viewModel.lastSmsSyncTimestamp.collectAsStateWithLifecycle()
     val syncStats by viewModel.gmailSyncStats.collectAsStateWithLifecycle()
-    val keystoreDecryptionFailed by viewModel.keystoreDecryptionFailed.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     var newSenderInput by remember { mutableStateOf("") }
     var showSmsDateDialog by remember { mutableStateOf(false) }
+    var showDiagnosticsExpanded by remember { mutableStateOf(false) }
+    var lastImportSummary by remember { mutableStateOf<StatementImportSummary?>(null) }
+
+    LaunchedEffect(statementImportState) {
+        val state = statementImportState
+        if (state is StatementImportUiState.Completed) {
+            lastImportSummary = state.summary
+        }
+    }
+
+    val statementFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.loadBankStatement(uri)
+        }
+    }
 
     val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
+    val diagTimeFormatter = remember { SimpleDateFormat("dd MMM, HH:mm:ss", Locale.getDefault()) }
 
     LazyColumn(
         modifier = Modifier
@@ -819,33 +845,18 @@ fun SyncAndDataSubScreen(
             }
         }
 
-        if (keystoreDecryptionFailed) {
-            item {
-                Surface(
-                    color = NeonCrimson.copy(alpha = 0.15f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, NeonCrimson.copy(alpha = 0.4f)),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Warning, contentDescription = null, tint = NeonCrimson, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Gmail App Password could not be decrypted (Keystore key changed after app update/reinstall). Please re-enter your 16-character App Password below.",
-                            fontSize = 12.sp,
-                            color = NeonCrimson,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-            }
-        }
-
         // Section 1: Gmail Notification Listener
         item {
+            val listenerStatusColor = when {
+                isGmailNotifEnabled && isGmailListenerConnected -> NeonEmerald
+                else -> NeonAmber
+            }
+            val listenerStatusTitle = when {
+                isGmailNotifEnabled && isGmailListenerConnected -> "Connected (Live)"
+                isGmailNotifEnabled -> "Enabled — Reconnecting"
+                else -> "Permission Needed"
+            }
+
             FoldCard {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -868,19 +879,43 @@ fun SyncAndDataSubScreen(
                             modifier = Modifier
                                 .size(10.dp)
                                 .clip(CircleShape)
-                                .background(if (isGmailNotifEnabled) NeonEmerald else NeonAmber)
+                                .background(listenerStatusColor)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isGmailNotifEnabled) "Active — Listening to Gmail" else "Permission Needed",
+                                text = listenerStatusTitle,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isGmailNotifEnabled) NeonEmerald else TextPrimary
+                                color = if (isGmailNotifEnabled) listenerStatusColor else TextPrimary
                             )
                             Text(
-                                text = "Reads bank alert notifications from the Gmail app locally on your device. No Google login or App Password required.",
+                                text = when {
+                                    isGmailNotifEnabled && isGmailListenerConnected ->
+                                        "Reads bank alert notifications from Gmail locally on your device. No Google login required."
+                                    isGmailNotifEnabled ->
+                                        "Access is granted; Android is rebinding the listener service. Tap Refresh Status or toggle access if stuck."
+                                    else ->
+                                        "Reads bank alert notifications from the Gmail app locally on your device. No Google login required."
+                                },
                                 fontSize = 11.sp,
                                 color = TextMuted
+                            )
+                        }
+                    }
+
+                    if (!isGmailNotifEnabled) {
+                        Surface(
+                            color = NeonAmber.copy(alpha = 0.1f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, NeonAmber.copy(alpha = 0.3f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Android 13–15: If the toggle is greyed out, open App Info → ⋮ → Allow restricted settings first.",
+                                fontSize = 11.sp,
+                                color = NeonAmber,
+                                lineHeight = 15.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                             )
                         }
                     }
@@ -894,7 +929,7 @@ fun SyncAndDataSubScreen(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Refresh Status", fontSize = 11.sp)
+                            Text("Refresh Status", fontSize = 11.sp, maxLines = 1)
                         }
 
                         Button(
@@ -906,8 +941,107 @@ fun SyncAndDataSubScreen(
                             Text(
                                 if (isGmailNotifEnabled) "Notification Settings" else "Grant Access",
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { viewModel.scanActiveGmailNotifications() },
+                        enabled = isGmailNotifEnabled,
+                        shape = RoundedCornerShape(8.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (isGmailNotifEnabled) NeonCyan.copy(alpha = 0.5f) else BorderCharcoal
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = null,
+                            tint = if (isGmailNotifEnabled) NeonCyan else TextMuted,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            "Scan Active",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isGmailNotifEnabled) NeonCyan else TextMuted
+                        )
+                    }
+
+                    Divider(color = BorderCharcoal, thickness = 1.dp)
+
+                    // Collapsible Recent Listener Activity (last 15 redacted events)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { showDiagnosticsExpanded = !showDiagnosticsExpanded }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                if (showDiagnosticsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Recent Listener Activity (${listenerDiagnostics.size})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextSecondary
+                            )
+                        }
+                        if (listenerDiagnostics.isNotEmpty()) {
+                            TextButton(
+                                onClick = { viewModel.clearListenerDiagnostics() },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text("Clear", fontSize = 11.sp, color = NeonCrimson)
+                            }
+                        }
+                    }
+
+                    if (showDiagnosticsExpanded) {
+                        Surface(
+                            color = InputBg,
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (listenerDiagnostics.isEmpty()) {
+                                Text(
+                                    text = "No recent Gmail notification events recorded yet.",
+                                    fontSize = 11.sp,
+                                    color = TextMuted,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listenerDiagnostics.take(15).forEachIndexed { idx, event ->
+                                        ListenerDiagnosticRow(
+                                            event = event,
+                                            formatter = diagTimeFormatter
+                                        )
+                                        if (idx < listenerDiagnostics.take(15).lastIndex) {
+                                            Divider(color = BorderCharcoal.copy(alpha = 0.6f), thickness = 0.5.dp)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1146,8 +1280,13 @@ fun SyncAndDataSubScreen(
                                 }
 
                                 if (!s.lastError.isNullOrBlank()) {
+                                    val errorMessage = if (s.source.equals("NOTIFICATION", ignoreCase = true)) {
+                                        "Last error: Listener error — check notification access or recent activity above."
+                                    } else {
+                                        "Last error: Sync failed — check permissions or network."
+                                    }
                                     Text(
-                                        text = "Last error: Sync failed — check permissions or network.",
+                                        text = errorMessage,
                                         fontSize = 11.sp,
                                         color = NeonCrimson,
                                         fontWeight = FontWeight.Medium
@@ -1183,6 +1322,88 @@ fun SyncAndDataSubScreen(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+                }
+            }
+        }
+
+        // Section 4.5: Bank Statement Import
+        item {
+            FoldCard {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "BANK STATEMENT IMPORT",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextMuted
+                    )
+                    Text(
+                        text = "Import Axis Bank Savings, Current & Credit Card statements (CSV, TSV, PDF including password-protected). Processed 100% on-device.",
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        lineHeight = 17.sp
+                    )
+
+                    lastImportSummary?.let { summary ->
+                        Surface(
+                            color = NeonEmerald.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, NeonEmerald.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = NeonEmerald,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = buildString {
+                                        append("Last import: ${summary.importedCount} new")
+                                        if (summary.enrichedCount > 0) append(", ${summary.enrichedCount} enriched")
+                                        if (summary.skippedCount > 0) append(", ${summary.skippedCount} skipped")
+                                        if (summary.balanceUpdated) append(" · balance updated")
+                                    },
+                                    fontSize = 11.sp,
+                                    color = NeonEmerald,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            statementFileLauncher.launch(
+                                arrayOf(
+                                    "application/pdf",
+                                    "text/csv",
+                                    "text/comma-separated-values",
+                                    "text/tab-separated-values",
+                                    "text/plain",
+                                    "*/*"
+                                )
+                            )
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NeonEmerald,
+                            contentColor = OledBlack
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Import Statement (CSV / PDF)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1248,6 +1469,69 @@ fun SyncAndDataSubScreen(
                 viewModel.scanInboxFromDate(startDateMillis)
                 showSmsDateDialog = false
             }
+        )
+    }
+
+    if (statementImportState !is StatementImportUiState.Idle) {
+        StatementImportDialog(
+            state = statementImportState,
+            accounts = accounts,
+            onSubmitPassword = { password -> viewModel.submitStatementPassword(password) },
+            onAccountSelected = { accountId -> viewModel.recomputeStatementDuplicates(accountId) },
+            onConfirmImport = { selectedRows, targetAccountId, createAccountHint, updateClosingBalance ->
+                viewModel.importStatementRows(
+                    selectedRows = selectedRows,
+                    targetAccountId = targetAccountId,
+                    createAccountHint = createAccountHint,
+                    updateClosingBalance = updateClosingBalance
+                )
+            },
+            onDismiss = { viewModel.dismissStatementImport() }
+        )
+    }
+}
+
+@Composable
+private fun ListenerDiagnosticRow(
+    event: ListenerDiagnosticEvent,
+    formatter: SimpleDateFormat
+) {
+    val (bgColor, textColor, label) = when (event.outcome) {
+        GmailNotificationListenerService.OUTCOME_IMPORTED -> Triple(PillBgIncome, PillTextIncome, "IMPORTED")
+        GmailNotificationListenerService.OUTCOME_ENRICHED -> Triple(PillBgTransfer, PillTextTransfer, "ENRICHED")
+        GmailNotificationListenerService.OUTCOME_DUPLICATE -> Triple(PillBgCcBill, PillTextCcBill, "DUPLICATE")
+        GmailNotificationListenerService.OUTCOME_REDACTED -> Triple(PillBgUnmapped, PillTextUnmapped, "REDACTED")
+        GmailNotificationListenerService.OUTCOME_UNPARSED -> Triple(PillBgUnmapped, PillTextUnmapped, "UNPARSED")
+        GmailNotificationListenerService.OUTCOME_ERROR -> Triple(PillBgExpense, PillTextExpense, "ERROR")
+        GmailNotificationListenerService.OUTCOME_FILTERED_SENDER -> Triple(CardElevated, TextSecondary, "SENDER")
+        GmailNotificationListenerService.OUTCOME_FILTERED_SUBJECT -> Triple(CardElevated, TextSecondary, "FILTERED")
+        else -> Triple(CardElevated, TextSecondary, event.outcome.take(10))
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = formatter.format(Date(event.timestamp)),
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            color = TextMuted
+        )
+        StatusPill(
+            text = label,
+            bgColor = bgColor,
+            textColor = textColor,
+            fontSize = 9.sp
+        )
+        Text(
+            text = event.detail.ifBlank { "—" },
+            fontSize = 10.sp,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
     }
 }

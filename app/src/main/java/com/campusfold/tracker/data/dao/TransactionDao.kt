@@ -89,6 +89,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE accountId = :accountId AND timestamp >= :since ORDER BY timestamp ASC")
     suspend fun getTransactionsForAccountSinceSync(accountId: Long, since: Long): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE accountId = :accountId AND timestamp >= :minTime AND timestamp <= :maxTime ORDER BY timestamp ASC")
+    suspend fun getTransactionsForAccountInRangeSync(accountId: Long, minTime: Long, maxTime: Long): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE accountId = :accountId ORDER BY timestamp ASC")
     fun getTransactionsForAccount(accountId: Long): Flow<List<TransactionEntity>>
 

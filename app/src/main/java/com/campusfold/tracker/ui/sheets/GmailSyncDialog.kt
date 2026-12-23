@@ -33,7 +33,22 @@ fun GmailSyncDialog(
 ) {
     val context = LocalContext.current
     val isEnabled by viewModel.isGmailNotificationEnabled.collectAsStateWithLifecycle()
+    val isConnected by viewModel.isGmailListenerConnected.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val statusColor = when {
+        isEnabled && isConnected -> NeonEmerald
+        else -> NeonAmber
+    }
+    val statusLabel = when {
+        isEnabled && isConnected -> "Connected (Live)"
+        isEnabled -> "Enabled — Reconnecting"
+        else -> "Permission Needed"
+    }
+    val statusSubtitle = when {
+        isEnabled && isConnected -> "Listening for bank debit & credit alerts from Gmail notifications on-device."
+        isEnabled -> "Access is granted, waiting for Android to bind the listener service."
+        else -> "Grant Notification Access to capture bank alerts from Gmail automatically on-device."
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -98,7 +113,9 @@ fun GmailSyncDialog(
                     shape = RoundedCornerShape(14.dp),
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
-                        if (isEnabled) NeonEmerald.copy(alpha = 0.4f) else BorderCharcoal
+                        if (isEnabled && isConnected) NeonEmerald.copy(alpha = 0.4f)
+                        else if (isEnabled) NeonAmber.copy(alpha = 0.4f)
+                        else BorderCharcoal
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -113,17 +130,17 @@ fun GmailSyncDialog(
                             modifier = Modifier
                                 .size(10.dp)
                                 .clip(CircleShape)
-                                .background(if (isEnabled) NeonEmerald else NeonAmber)
+                                .background(statusColor)
                         )
                         Column {
                             Text(
-                                text = if (isEnabled) "Active" else "Permission Needed",
+                                text = statusLabel,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isEnabled) NeonEmerald else TextPrimary
+                                color = if (isEnabled) statusColor else TextPrimary
                             )
                             Text(
-                                text = "Captures bank debit & credit alerts from Gmail app notifications automatically on-device.",
+                                text = statusSubtitle,
                                 fontSize = 11.sp,
                                 color = TextMuted
                             )

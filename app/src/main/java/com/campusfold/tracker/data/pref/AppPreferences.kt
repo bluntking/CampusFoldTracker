@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.campusfold.tracker.data.model.GmailSyncStats
+import com.campusfold.tracker.data.model.ListenerDiagnosticEvent
 import com.campusfold.tracker.util.KeystoreHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -42,6 +43,8 @@ class AppPreferences(private val context: Context) {
         private val CUSTOM_BANK_SENDERS = stringSetPreferencesKey("custom_bank_senders")
         private val SCAN_ALL_SENDERS = booleanPreferencesKey("scan_all_senders")
         private val GMAIL_LAST_SYNC_STATS_JSON = stringPreferencesKey("gmail_last_sync_stats_json")
+        private val GMAIL_LISTENER_DIAGNOSTICS_JSON = stringPreferencesKey("gmail_listener_diagnostics_json")
+        private const val MAX_LISTENER_DIAGNOSTICS = 15
         private val GMAIL_OAUTH_ACCESS_TOKEN = stringPreferencesKey("gmail_oauth_access_token")
         private val GMAIL_OAUTH_REFRESH_TOKEN = stringPreferencesKey("gmail_oauth_refresh_token")
         private val GMAIL_OAUTH_TOKEN_EXPIRY = longPreferencesKey("gmail_oauth_token_expiry")
@@ -249,6 +252,63 @@ class AppPreferences(private val context: Context) {
         }.toString()
         context.dataStore.edit { preferences ->
             preferences[GMAIL_LAST_SYNC_STATS_JSON] = json
+        }
+    }
+
+    // ─── Gmail Notification Listener Diagnostics (Redacted, max 15) ──────────
+
+    val gmailListenerDiagnostics: Flow<List<ListenerDiagnosticEvent>> = context.dataStore.data.map { preferences ->
+        parseListenerDiagnostics(preferences[GMAIL_LISTENER_DIAGNOSTICS_JSON])
+    }
+
+    suspend fun appendListenerDiagnostic(event: ListenerDiagnosticEvent) {
+        val sanitized = ListenerDiagnosticEvent(
+            timestamp = event.timestamp,
+            outcome = event.outcome.trim().take(32),
+            detail = event.detail.replace(Regex("[\\r\\n]+"), " ").trim().take(80)
+        )
+        context.dataStore.edit { preferences ->
+            val current = parseListenerDiagnostics(preferences[GMAIL_LISTENER_DIAGNOSTICS_JSON]).toMutableList()
+            current.add(0, sanitized)
+            val trimmed = current.take(MAX_LISTENER_DIAGNOSTICS)
+            val array = org.json.JSONArray()
+            for (item in trimmed) {
+                array.put(
+                    org.json.JSONObject().apply {
+                        put("timestamp", item.timestamp)
+                        put("outcome", item.outcome)
+                        put("detail", item.detail)
+                    }
+                )
+            }
+            preferences[GMAIL_LISTENER_DIAGNOSTICS_JSON] = array.toString()
+        }
+    }
+
+    suspend fun clearListenerDiagnostics() {
+        context.dataStore.edit { preferences ->
+            preferences.remove(GMAIL_LISTENER_DIAGNOSTICS_JSON)
+        }
+    }
+
+    private fun parseListenerDiagnostics(jsonStr: String?): List<ListenerDiagnosticEvent> {
+        if (jsonStr.isNullOrBlank()) return emptyList()
+        return try {
+            val array = org.json.JSONArray(jsonStr)
+            val result = ArrayList<ListenerDiagnosticEvent>(array.length())
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                result.add(
+                    ListenerDiagnosticEvent(
+                        timestamp = obj.optLong("timestamp", 0L),
+                        outcome = obj.optString("outcome", "UNKNOWN"),
+                        detail = obj.optString("detail", "")
+                    )
+                )
+            }
+            result
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
