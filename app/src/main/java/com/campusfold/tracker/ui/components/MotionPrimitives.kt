@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -20,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import com.campusfold.tracker.ui.theme.NeonEmerald
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
@@ -146,7 +146,7 @@ fun StaggeredEntrance(
  */
 @Composable
 fun LivePulseDot(
-    color: Color = NeonEmerald,
+    color: Color = MaterialTheme.colorScheme.primary,
     size: Dp = 7.dp,
     modifier: Modifier = Modifier
 ) {

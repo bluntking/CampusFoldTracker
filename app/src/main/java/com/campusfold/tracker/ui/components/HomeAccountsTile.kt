@@ -62,7 +62,7 @@ fun BankAvatarLogo(
             val fallbackColor = try {
                 Color(android.graphics.Color.parseColor(colorHex))
             } catch (_: Exception) {
-                if (isCreditCard) NeonPurple else NeonEmerald
+                if (isCreditCard) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
             }
             Triple(fallbackColor.copy(alpha = 0.2f), fallbackColor, bankName.take(2).uppercase().ifBlank { "AC" })
         }
@@ -110,9 +110,8 @@ fun DashboardAccountCard(
     }
 
     Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MatteCharcoal),
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = modifier
             .fillMaxWidth()
             .clickable { onClick() }
@@ -144,7 +143,7 @@ fun DashboardAccountCard(
                             text = account.displayName,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = TextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -154,7 +153,7 @@ fun DashboardAccountCard(
                                 text = "••${account.last4}",
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                         }
                     }
@@ -168,7 +167,7 @@ fun DashboardAccountCard(
                     Text(
                         text = if (isCreditCard) "Credit Card • $asOfText" else "Bank Account • $asOfText",
                         fontSize = 10.sp,
-                        color = TextMuted,
+                        color = CampusFoldColors.textMuted,
                         fontFamily = FontFamily.Monospace
                     )
                 }
@@ -178,22 +177,21 @@ fun DashboardAccountCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(NeonAmber.copy(alpha = 0.15f))
-                            .border(1.dp, NeonAmber.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                            .background(CampusFoldColors.warnContainer)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = "Diff",
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NeonAmber
+                            color = CampusFoldColors.onWarnContainer
                         )
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-            Divider(color = BorderCharcoal.copy(alpha = 0.4f), thickness = 1.dp)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), thickness = 1.dp)
             Spacer(modifier = Modifier.height(10.dp))
 
             // Bottom Row: Figures
@@ -204,23 +202,25 @@ fun DashboardAccountCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Owed", fontSize = 10.sp, color = TextMuted, fontFamily = FontFamily.Monospace)
+                        Text("Owed", fontSize = 10.sp, color = CampusFoldColors.textMuted, fontFamily = FontFamily.Monospace)
                         Text(
                             text = if (isAmountHidden) "₹ ••••" else currencyFormatter.format(derived.derivedOwed),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (derived.derivedOwedPaise > 0) NeonAmber else TextPrimary
+                            color = if (derived.derivedOwedPaise > 0) CampusFoldColors.warn else MaterialTheme.colorScheme.onSurface,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                         )
                     }
 
                     if (account.creditLimitPaise > 0L) {
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("Available Credit", fontSize = 10.sp, color = TextMuted, fontFamily = FontFamily.Monospace)
+                            Text("Available Credit", fontSize = 10.sp, color = CampusFoldColors.textMuted, fontFamily = FontFamily.Monospace)
                             Text(
                                 text = if (isAmountHidden) "₹ ••••" else currencyFormatter.format(derived.availableCredit),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = NeonEmerald
+                                color = CampusFoldColors.income,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                             )
                         }
                     }
@@ -231,12 +231,13 @@ fun DashboardAccountCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Current Balance", fontSize = 11.sp, color = TextMuted)
+                    Text("Current Balance", fontSize = 11.sp, color = CampusFoldColors.textMuted)
                     Text(
                         text = if (isAmountHidden) "₹ ••••••" else currencyFormatter.format(derived.derivedBalance),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                     )
                 }
             }
@@ -279,7 +280,7 @@ fun HomeAccountsTile(
                 text = "My Accounts",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             Row(
@@ -293,13 +294,13 @@ fun HomeAccountsTile(
                     text = "Manage",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = NeonEmerald
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.width(2.dp))
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = "Manage Accounts",
-                    tint = NeonEmerald,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -307,9 +308,8 @@ fun HomeAccountsTile(
 
         if (display4.isEmpty()) {
             Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MatteCharcoal),
-                border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
@@ -321,7 +321,7 @@ fun HomeAccountsTile(
                     Text(
                         text = "No accounts added yet",
                         fontSize = 13.sp,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                 }
             }
@@ -348,13 +348,13 @@ fun HomeAccountsTile(
                         text = "Show all ${activeAccounts.size} accounts",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = NeonEmerald
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = null,
-                        tint = NeonEmerald,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(14.dp)
                     )
                 }

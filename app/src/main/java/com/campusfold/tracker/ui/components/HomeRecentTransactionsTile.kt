@@ -55,7 +55,7 @@ fun HomeRecentTransactionsTile(
                 text = "Recent Transactions",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             Row(
@@ -69,13 +69,13 @@ fun HomeRecentTransactionsTile(
                     text = "See All",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = NeonEmerald
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.width(2.dp))
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = "See All",
-                    tint = NeonEmerald,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -83,9 +83,8 @@ fun HomeRecentTransactionsTile(
 
         if (recent5.isEmpty()) {
             Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MatteCharcoal),
-                border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
@@ -97,7 +96,7 @@ fun HomeRecentTransactionsTile(
                     Text(
                         text = "No recent transactions",
                         fontSize = 13.sp,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                 }
             }

@@ -58,13 +58,28 @@ fun SpendingGauge(
 
     val (statusText, statusBgColor, statusTextColor, gaugeColor) = when {
         spent > budgetLimit -> {
-            Tuple4("Over Budget", md_theme_dark_errorContainer, md_theme_dark_error, NeonCrimson)
+            Tuple4(
+                "Over Budget",
+                MaterialTheme.colorScheme.errorContainer,
+                MaterialTheme.colorScheme.onErrorContainer,
+                MaterialTheme.colorScheme.error
+            )
         }
         pacingAhead > 8.0 -> {
-            Tuple4("Pacing Fast", PillBgUnmapped, NeonAmber, NeonAmber)
+            Tuple4(
+                "Pacing Fast",
+                CampusFoldColors.warnContainer,
+                CampusFoldColors.onWarnContainer,
+                CampusFoldColors.warn
+            )
         }
         else -> {
-            Tuple4("On Track", PillBgIncome, NeonEmerald, NeonEmerald)
+            Tuple4(
+                "On Track",
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.onPrimaryContainer,
+                MaterialTheme.colorScheme.primary
+            )
         }
     }
 
@@ -78,7 +93,7 @@ fun SpendingGauge(
             .height(160.dp),
         contentAlignment = Alignment.Center
     ) {
-        val trackColor = BorderCharcoal.copy(alpha = 0.8f)
+        val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
         Canvas(
             modifier = Modifier
@@ -123,15 +138,16 @@ fun SpendingGauge(
                 text = currencyFormatter.format(spent),
                 style = MaterialTheme.typography.headlineMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp
+                    letterSpacing = (-0.5).sp,
+                    fontFeatureSettings = "tnum"
                 ),
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             Text(
                 text = "of ${currencyFormatter.format(budgetLimit)} limit",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(6.dp))

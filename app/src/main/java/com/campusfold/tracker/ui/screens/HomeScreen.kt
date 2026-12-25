@@ -97,7 +97,7 @@ fun HomeScreen(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NeonEmerald,
+                        color = MaterialTheme.colorScheme.primary,
                         letterSpacing = 1.2.sp
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -106,7 +106,7 @@ fun HomeScreen(
                         text = greeting,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -121,34 +121,32 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(7.dp),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(NeonEmerald.copy(alpha = 0.12f))
-                                .border(1.dp, NeonEmerald.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            LivePulseDot(color = NeonEmerald, size = 7.dp)
+                            LivePulseDot(color = MaterialTheme.colorScheme.onPrimaryContainer, size = 7.dp)
                             Text(
                                 text = "Syncing",
                                 fontSize = 11.sp,
-                                color = NeonEmerald,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = FontFamily.Monospace
                             )
                         }
                     }
 
-                    // AI Coach Button
+                    // AI Coach Button (16dp squircle in secondaryContainer)
                     IconButton(
                         onClick = onOpenAiCoach,
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(MatteCharcoal)
-                            .border(1.dp, BorderCharcoal, CircleShape)
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
                     ) {
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = "AI Coach",
-                            tint = NeonCyan,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -159,10 +157,10 @@ fun HomeScreen(
         // ─── 2. Needs-Attention Strip (shown only when non-empty) ─────────────────
         if (hasAttentionItems) {
             item(key = "needs_attention") {
+                val onAttention = MaterialTheme.colorScheme.onTertiaryContainer
                 Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MatteCharcoal),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -185,15 +183,15 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(NeonAmber))
+                                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(onAttention))
                                     Text(
                                         text = "${pendingReviewItems.size} review items need attention",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = TextPrimary
+                                        color = onAttention
                                     )
                                 }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = onAttention.copy(alpha = 0.72f), modifier = Modifier.size(16.dp))
                             }
                         }
 
@@ -211,15 +209,15 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(NeonPurple))
+                                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(onAttention))
                                     Text(
                                         text = "Possible duplicate accounts detected",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = TextPrimary
+                                        color = onAttention
                                     )
                                 }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = onAttention.copy(alpha = 0.72f), modifier = Modifier.size(16.dp))
                             }
                         }
 
@@ -237,20 +235,20 @@ fun HomeScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(NeonCyan))
+                                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(onAttention))
                                         Text(
                                             text = "Accounts merged automatically",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
-                                            color = TextPrimary
+                                            color = onAttention
                                         )
                                     }
                                     TextButton(
                                         onClick = { viewModel.undoMerge(log.id) },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(26.dp)
+                                        modifier = Modifier.height(28.dp)
                                     ) {
-                                        Text("Undo", fontSize = 11.sp, color = NeonCyan, fontWeight = FontWeight.Bold)
+                                        Text("Undo", fontSize = 11.sp, color = onAttention, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -270,15 +268,15 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(NeonEmerald))
+                                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(onAttention))
                                     Text(
                                         text = "${pendingSuggestions.size} pending settlement suggestions",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = TextPrimary
+                                        color = onAttention
                                     )
                                 }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = onAttention.copy(alpha = 0.72f), modifier = Modifier.size(16.dp))
                             }
                         }
                     }

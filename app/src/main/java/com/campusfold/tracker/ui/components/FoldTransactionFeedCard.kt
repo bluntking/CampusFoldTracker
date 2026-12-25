@@ -60,11 +60,11 @@ fun FoldTransactionFeedCard(
 
     val interactionSource = remember { MutableInteractionSource() }
     val borderCol by animateColorAsState(
-        targetValue = if (isSelected) NeonEmerald else BorderCharcoal,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
         label = "txBorder"
     )
     val containerCol by animateColorAsState(
-        targetValue = if (isSelected) NeonEmerald.copy(alpha = 0.14f) else MatteCharcoal,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerLow,
         label = "txContainer"
     )
 
@@ -72,15 +72,18 @@ fun FoldTransactionFeedCard(
         modifier = modifier
             .fillMaxWidth()
             .springPress(interactionSource, pressedScale = 0.98f)
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, borderCol, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .then(
+                if (isSelected) Modifier.border(1.5.dp, borderCol, RoundedCornerShape(20.dp))
+                else Modifier
+            )
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.foundation.LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = containerCol)
     ) {
         Row(
@@ -98,17 +101,17 @@ fun FoldTransactionFeedCard(
                 )
             }
 
-            // Status icon circle
+            // Direction icon rounded square (14dp nested radius inside 20dp row)
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         when {
-                            isInvestment -> NeonPurple.copy(alpha = 0.15f)
-                            isCcBill -> NeonCyan.copy(alpha = 0.15f)
-                            isCredit -> NeonEmerald.copy(alpha = 0.15f)
-                            else -> MaterialTheme.colorScheme.surfaceVariant
+                            isInvestment -> MaterialTheme.colorScheme.tertiaryContainer
+                            isCcBill -> CampusFoldColors.transferContainer
+                            isCredit -> MaterialTheme.colorScheme.primaryContainer
+                            else -> CampusFoldColors.expenseContainer
                         }
                     ),
                 contentAlignment = Alignment.Center
@@ -122,10 +125,10 @@ fun FoldTransactionFeedCard(
                     },
                     contentDescription = null,
                     tint = when {
-                        isInvestment -> NeonPurple
-                        isCcBill -> NeonCyan
-                        isCredit -> NeonEmerald
-                        else -> MaterialTheme.colorScheme.error
+                        isInvestment -> MaterialTheme.colorScheme.onTertiaryContainer
+                        isCcBill -> CampusFoldColors.onTransferContainer
+                        isCredit -> MaterialTheme.colorScheme.onPrimaryContainer
+                        else -> CampusFoldColors.onExpenseContainer
                     },
                     modifier = Modifier.size(18.dp)
                 )
@@ -142,7 +145,7 @@ fun FoldTransactionFeedCard(
                     Text(
                         text = transaction.friendlyVendorName.ifBlank { transaction.rawMerchant }.ifBlank { "Unknown Merchant" },
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -150,20 +153,20 @@ fun FoldTransactionFeedCard(
 
                     if (isUnmapped) {
                         Surface(
-                            color = NeonAmber.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(4.dp)
+                            color = CampusFoldColors.warnContainer,
+                            shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
                                 text = "Unmapped",
-                                color = NeonAmber,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                color = CampusFoldColors.onWarnContainer,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold),
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
 
                 // Category pill & Payment badge
                 Row(
@@ -171,36 +174,36 @@ fun FoldTransactionFeedCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
-                        color = CardElevated,
-                        shape = RoundedCornerShape(6.dp)
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
                             text = categoryName,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
 
                     val badgeText = transaction.paymentMode.ifBlank { "Cash/Manual" }
                     Surface(
-                        color = CardElevated,
-                        shape = RoundedCornerShape(6.dp)
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
                             text = badgeText,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = formattedDate,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                    color = TextMuted
+                    color = CampusFoldColors.textMuted
                 )
             }
 
@@ -217,10 +220,10 @@ fun FoldTransactionFeedCard(
                     prefix = sign + "₹",
                     fontSize = 15.sp,
                     color = when {
-                        isInvestment -> NeonPurple
-                        isCcBill -> NeonCyan
-                        isCredit -> NeonEmerald
-                        else -> TextPrimary
+                        isInvestment -> MaterialTheme.colorScheme.tertiary
+                        isCcBill -> CampusFoldColors.transfer
+                        isCredit -> CampusFoldColors.income
+                        else -> MaterialTheme.colorScheme.onSurface
                     }
                 )
             }

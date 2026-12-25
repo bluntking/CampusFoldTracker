@@ -1,5 +1,6 @@
 package com.campusfold.tracker.ui.sheets
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -27,12 +28,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.campusfold.tracker.data.entity.*
-import com.campusfold.tracker.util.CurrencyUtils
-import org.json.JSONArray
 import com.campusfold.tracker.ui.components.FoldCard
 import com.campusfold.tracker.ui.components.MonospaceCurrencyText
 import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.theme.*
+import com.campusfold.tracker.util.CurrencyUtils
+import org.json.JSONArray
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -167,12 +168,21 @@ fun TransactionDetailBottomSheet(
         it.rawSmsKeyword.equals(transaction.rawMerchant, ignoreCase = true)
     }
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+    )
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         dragHandle = {
-            BottomSheetDefaults.DragHandle(color = BorderCharcoal)
+            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
         }
     ) {
         Column(
@@ -190,49 +200,53 @@ fun TransactionDetailBottomSheet(
             ) {
                 Column {
                     Text(
-                        text = "TRANSACTION ACTIONS",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextMuted
+                        text = "Transaction details",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     MonospaceCurrencyText(
                         amount = currentAmount,
                         fontSize = 28.sp,
                         color = when (selectedType) {
-                            TransactionType.INVESTMENT -> NeonPurple
-                            TransactionType.CC_BILL_TRANSFER -> NeonCyan
-                            TransactionType.INCOME -> NeonEmerald
-                            else -> NeonCrimson
+                            TransactionType.INVESTMENT -> MaterialTheme.colorScheme.tertiary
+                            TransactionType.CC_BILL_TRANSFER -> CampusFoldColors.ccBill
+                            TransactionType.INCOME -> CampusFoldColors.income
+                            else -> CampusFoldColors.expense
                         }
+                    )
+                    Text(
+                        text = formattedDate,
+                        fontSize = 11.sp,
+                        color = CampusFoldColors.textMuted
                     )
                 }
 
                 // Type status pill
                 StatusPill(
                     text = when (selectedType) {
-                        TransactionType.INVESTMENT -> "INVESTMENT"
-                        TransactionType.CC_BILL_TRANSFER -> "CC BILL"
-                        TransactionType.INCOME -> "INCOME"
-                        TransactionType.SPLIT_SETTLEMENT -> "SETTLEMENT"
-                        TransactionType.OWN_TRANSFER -> "SELF TRANSFER"
-                        TransactionType.REFUND -> "REFUND"
+                        TransactionType.INVESTMENT -> "Investment"
+                        TransactionType.CC_BILL_TRANSFER -> "CC bill"
+                        TransactionType.INCOME -> "Income"
+                        TransactionType.SPLIT_SETTLEMENT -> "Settlement"
+                        TransactionType.OWN_TRANSFER -> "Self transfer"
+                        TransactionType.REFUND -> "Refund"
                         TransactionType.ATM -> "ATM"
                         TransactionType.EMI -> "EMI"
-                        TransactionType.EXPENSE -> "EXPENSE"
+                        TransactionType.EXPENSE -> "Expense"
                     },
                     bgColor = when (selectedType) {
-                        TransactionType.INVESTMENT -> NeonPurple.copy(alpha = 0.2f)
-                        TransactionType.CC_BILL_TRANSFER -> PillBgCcBill
-                        TransactionType.INCOME -> PillBgIncome
-                        else -> PillBgExpense
+                        TransactionType.INVESTMENT -> MaterialTheme.colorScheme.tertiaryContainer
+                        TransactionType.CC_BILL_TRANSFER -> CampusFoldColors.ccBillContainer
+                        TransactionType.INCOME -> CampusFoldColors.incomeContainer
+                        else -> CampusFoldColors.expenseContainer
                     },
                     textColor = when (selectedType) {
-                        TransactionType.INVESTMENT -> NeonPurple
-                        TransactionType.CC_BILL_TRANSFER -> PillTextCcBill
-                        TransactionType.INCOME -> PillTextIncome
-                        else -> PillTextExpense
+                        TransactionType.INVESTMENT -> MaterialTheme.colorScheme.onTertiaryContainer
+                        TransactionType.CC_BILL_TRANSFER -> CampusFoldColors.onCcBillContainer
+                        TransactionType.INCOME -> CampusFoldColors.onIncomeContainer
+                        else -> CampusFoldColors.onExpenseContainer
                     }
                 )
             }
@@ -241,8 +255,13 @@ fun TransactionDetailBottomSheet(
 
             // 1-Tap Toggle CC_BILL_TRANSFER Card
             FoldCard(
-                containerColor = if (selectedType == TransactionType.CC_BILL_TRANSFER) PillBgCcBill else InputBg,
-                borderColor = if (selectedType == TransactionType.CC_BILL_TRANSFER) PillTextCcBill else BorderCharcoal,
+                cornerRadius = 18.dp,
+                containerColor = if (selectedType == TransactionType.CC_BILL_TRANSFER) {
+                    CampusFoldColors.ccBillContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                borderColor = Color.Transparent,
                 onClick = {
                     selectedType = if (selectedType == TransactionType.CC_BILL_TRANSFER) {
                         TransactionType.EXPENSE
@@ -261,20 +280,36 @@ fun TransactionDetailBottomSheet(
                     Icon(
                         imageVector = Icons.Default.SwapHoriz,
                         contentDescription = null,
-                        tint = if (selectedType == TransactionType.CC_BILL_TRANSFER) PillTextCcBill else TextSecondary
+                        tint = if (selectedType == TransactionType.CC_BILL_TRANSFER) {
+                            CampusFoldColors.onCcBillContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (selectedType == TransactionType.CC_BILL_TRANSFER) "Credit Card Bill Transfer (Active)" else "Toggle as CC Bill Payment",
-                            fontWeight = FontWeight.Bold,
+                            text = if (selectedType == TransactionType.CC_BILL_TRANSFER) {
+                                "Credit card bill transfer (active)"
+                            } else {
+                                "Mark as credit card bill payment"
+                            },
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
-                            color = if (selectedType == TransactionType.CC_BILL_TRANSFER) PillTextCcBill else TextPrimary
+                            color = if (selectedType == TransactionType.CC_BILL_TRANSFER) {
+                                CampusFoldColors.onCcBillContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
                         )
                         Text(
                             text = "Excludes row from monthly spend, charts, and budget limits",
                             fontSize = 11.sp,
-                            color = TextSecondary
+                            color = if (selectedType == TransactionType.CC_BILL_TRANSFER) {
+                                CampusFoldColors.onCcBillContainer.copy(alpha = 0.85f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                     }
                 }
@@ -282,18 +317,19 @@ fun TransactionDetailBottomSheet(
 
             // Unlink or Map Reimbursement Card
             val isLinkedIncome = transaction.linkedExpenseId != null ||
-                    transaction.description?.contains("LINKED_TO_EXPENSE") == true ||
-                    transaction.friendlyVendorName.startsWith("Reimbursement for", ignoreCase = true)
+                transaction.description?.contains("LINKED_TO_EXPENSE") == true ||
+                transaction.friendlyVendorName.startsWith("Reimbursement for", ignoreCase = true)
             val isLinkedExpense = transaction.linkedIncomeId != null ||
-                    transaction.description?.contains("LINKED_INCOME") == true
+                transaction.description?.contains("LINKED_INCOME") == true
 
             // Map Income to Expense / Offset with Income Card (when not yet linked)
             if (allTransactions.isNotEmpty() && !isLinkedIncome && !isLinkedExpense) {
                 Spacer(modifier = Modifier.height(10.dp))
                 if (selectedType == TransactionType.INCOME) {
                     FoldCard(
-                        containerColor = InputBg,
-                        borderColor = NeonEmerald.copy(alpha = 0.5f),
+                        cornerRadius = 18.dp,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                         onClick = { showLinkIncomeExpenseDialog = true }
                     ) {
                         Row(
@@ -305,34 +341,35 @@ fun TransactionDetailBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.Link,
                                 contentDescription = null,
-                                tint = NeonEmerald
+                                tint = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Map to an Expense (Reimbursement)",
-                                    fontWeight = FontWeight.Bold,
+                                    text = "Link to an expense (reimbursement)",
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
-                                    color = TextPrimary
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "Friend paid back? Link to the expense you covered to reduce your share.",
                                     fontSize = 11.sp,
-                                    color = TextSecondary
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Icon(
                                 imageVector = Icons.Default.ChevronRight,
                                 contentDescription = null,
-                                tint = TextMuted,
+                                tint = CampusFoldColors.textMuted,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     }
                 } else if (selectedType == TransactionType.EXPENSE) {
                     FoldCard(
-                        containerColor = InputBg,
-                        borderColor = NeonCyan.copy(alpha = 0.4f),
+                        cornerRadius = 18.dp,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
                         onClick = { showLinkIncomeExpenseDialog = true }
                     ) {
                         Row(
@@ -344,26 +381,26 @@ fun TransactionDetailBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.AttachMoney,
                                 contentDescription = null,
-                                tint = NeonCyan
+                                tint = MaterialTheme.colorScheme.secondary
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Offset with Income / Friend Payment",
-                                    fontWeight = FontWeight.Bold,
+                                    text = "Offset with income or friend payment",
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
-                                    color = TextPrimary
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "Link an incoming transfer directly to reduce your true share of this bill.",
                                     fontSize = 11.sp,
-                                    color = TextSecondary
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Icon(
                                 imageVector = Icons.Default.ChevronRight,
                                 contentDescription = null,
-                                tint = TextMuted,
+                                tint = CampusFoldColors.textMuted,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -375,8 +412,9 @@ fun TransactionDetailBottomSheet(
             if (isLinkedIncome || isLinkedExpense) {
                 Spacer(modifier = Modifier.height(10.dp))
                 FoldCard(
-                    containerColor = InputBg,
-                    borderColor = NeonRose.copy(alpha = 0.5f),
+                    cornerRadius = 18.dp,
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    borderColor = Color.Transparent,
                     onClick = {
                         onUnlinkTransaction()
                     }
@@ -390,20 +428,24 @@ fun TransactionDetailBottomSheet(
                         Icon(
                             imageVector = Icons.Default.LinkOff,
                             contentDescription = null,
-                            tint = NeonRose
+                            tint = MaterialTheme.colorScheme.onErrorContainer
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Unlink Reimbursement",
-                                fontWeight = FontWeight.Bold,
+                                text = "Unlink reimbursement",
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onErrorContainer
                             )
                             Text(
-                                text = if (isLinkedIncome) "Restore this row to normal Income and reinstate original expense share." else "Remove income offset and restore full share on this expense.",
+                                text = if (isLinkedIncome) {
+                                    "Restore this row to normal income and reinstate original expense share."
+                                } else {
+                                    "Remove income offset and restore full share on this expense."
+                                },
                                 fontSize = 11.sp,
-                                color = TextSecondary
+                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
                             )
                         }
                     }
@@ -414,8 +456,9 @@ fun TransactionDetailBottomSheet(
             if (allTransactions.size > 1) {
                 Spacer(modifier = Modifier.height(10.dp))
                 FoldCard(
-                    containerColor = InputBg,
-                    borderColor = NeonCyan.copy(alpha = 0.4f),
+                    cornerRadius = 18.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    borderColor = Color.Transparent,
                     onClick = { showMergeDuplicateDialog = true }
                 ) {
                     Row(
@@ -427,26 +470,26 @@ fun TransactionDetailBottomSheet(
                         Icon(
                             imageVector = Icons.Default.CallMerge,
                             contentDescription = null,
-                            tint = NeonCyan
+                            tint = MaterialTheme.colorScheme.secondary
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Mark as Duplicate & Merge",
-                                fontWeight = FontWeight.Bold,
+                                text = "Mark as duplicate and merge",
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Merge this into another transaction. Notes, links and splits combine.",
+                                text = "Merge this into another transaction. Notes, links, and splits combine.",
                                 fontSize = 11.sp,
-                                color = TextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Icon(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
-                            tint = TextMuted,
+                            tint = CampusFoldColors.textMuted,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -457,11 +500,27 @@ fun TransactionDetailBottomSheet(
             if (selectedType == TransactionType.EXPENSE) {
                 Spacer(modifier = Modifier.height(10.dp))
                 FoldCard(
-                    containerColor = if (showPaidFriendSection) Color(0xFF14241D) else InputBg,
-                    borderColor = if (showPaidFriendSection) NeonEmerald else NeonAmber.copy(alpha = 0.5f),
+                    cornerRadius = 18.dp,
+                    containerColor = if (showPaidFriendSection) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    borderColor = Color.Transparent,
                     onClick = { showPaidFriendSection = !showPaidFriendSection }
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
+                        val headerTextColor = if (showPaidFriendSection) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                        val subTextColor = if (showPaidFriendSection) {
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -469,43 +528,48 @@ fun TransactionDetailBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.Handshake,
                                 contentDescription = null,
-                                tint = if (showPaidFriendSection) NeonEmerald else NeonAmber
+                                tint = if (showPaidFriendSection) MaterialTheme.colorScheme.onPrimaryContainer else CampusFoldColors.warn
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Paid Friend for My Share",
-                                    fontWeight = FontWeight.Bold,
+                                    text = "Paid friend for my share",
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
-                                    color = TextPrimary
+                                    color = headerTextColor
                                 )
                                 Text(
-                                    text = "Friend paid for you? Assign to friend & select true expense category.",
+                                    text = "Assign to a friend and pick the true expense category.",
                                     fontSize = 11.sp,
-                                    color = TextSecondary
+                                    color = subTextColor
                                 )
                             }
                             Icon(
                                 imageVector = if (showPaidFriendSection) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                 contentDescription = null,
-                                tint = TextMuted,
+                                tint = subTextColor,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
 
                         if (showPaidFriendSection) {
                             Spacer(modifier = Modifier.height(12.dp))
-                            Divider(color = BorderCharcoal)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f))
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            Text("WHICH FRIEND DID YOU PAY?", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = TextMuted)
+                            Text(
+                                "Which friend did you pay?",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = subTextColor
+                            )
                             Spacer(modifier = Modifier.height(6.dp))
 
                             if (allPersons.isEmpty()) {
                                 Text(
-                                    text = "No friends added yet. Add friends in Splits tab to pick them.",
+                                    text = "No friends added yet. Add friends in the Splits tab to pick them.",
                                     fontSize = 11.sp,
-                                    color = TextSecondary
+                                    color = subTextColor
                                 )
                             } else {
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -513,22 +577,24 @@ fun TransactionDetailBottomSheet(
                                         val isCurrentFriend = friendlyVendor.contains(friend.name, ignoreCase = true)
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(if (isCurrentFriend) NeonAmber.copy(alpha = 0.2f) else InputBg)
-                                                .border(1.dp, if (isCurrentFriend) NeonAmber else BorderCharcoal, RoundedCornerShape(8.dp))
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (isCurrentFriend) CampusFoldColors.warnContainer
+                                                    else MaterialTheme.colorScheme.surfaceContainerLow
+                                                )
                                                 .clickable {
                                                     friendlyVendor = "Paid to ${friend.name} (My Share)"
                                                     if (descriptionText.isBlank()) {
                                                         descriptionText = "My share paid to ${friend.name}"
                                                     }
                                                 }
-                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                .padding(horizontal = 10.dp, vertical = 7.dp)
                                         ) {
                                             Text(
                                                 text = friend.name,
                                                 fontSize = 11.sp,
-                                                fontWeight = if (isCurrentFriend) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (isCurrentFriend) NeonAmber else TextPrimary
+                                                fontWeight = if (isCurrentFriend) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (isCurrentFriend) CampusFoldColors.onWarnContainer else MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -536,16 +602,23 @@ fun TransactionDetailBottomSheet(
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
-                            Text("WHAT WAS YOUR SHARE FOR?", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = TextMuted)
+                            Text(
+                                "What was your share for?",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = subTextColor
+                            )
                             Spacer(modifier = Modifier.height(6.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(categories) { cat ->
                                     val isSelected = selectedCategoryId == cat.id
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isSelected) NeonEmerald.copy(alpha = 0.2f) else InputBg)
-                                            .border(1.dp, if (isSelected) NeonEmerald else BorderCharcoal, RoundedCornerShape(8.dp))
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.surfaceContainerLow
+                                            )
                                             .clickable {
                                                 selectedCategoryId = cat.id
                                                 if (descriptionText.isBlank() || descriptionText.startsWith("My share")) {
@@ -557,13 +630,13 @@ fun TransactionDetailBottomSheet(
                                                     }
                                                 }
                                             }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            .padding(horizontal = 10.dp, vertical = 7.dp)
                                     ) {
                                         Text(
                                             text = cat.name,
                                             fontSize = 11.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected) NeonEmerald else TextSecondary
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -577,18 +650,17 @@ fun TransactionDetailBottomSheet(
 
             // Edit Fields Section
             Text(
-                text = "DETAILS",
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextMuted
+                text = "Details",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = CampusFoldColors.textMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
 
             // Amount field
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Amount (₹)", color = TextSecondary, fontSize = 12.sp)
+                    Text("Amount (₹)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     EditedBadge("amount", editedFieldsSet)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -596,20 +668,16 @@ fun TransactionDetailBottomSheet(
                     value = amountText,
                     onValueChange = { amountText = it },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    textStyle = androidx.compose.ui.text.TextStyle(
+                    textStyle = TextStyle(
                         fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 16.sp,
-                        color = TextPrimary
+                        fontFeatureSettings = "tnum",
+                        color = MaterialTheme.colorScheme.onSurface
                     ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal,
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg
-                    ),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp)
                 )
             }
 
@@ -618,21 +686,16 @@ fun TransactionDetailBottomSheet(
             // Vendor Name field
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Campus Friendly Vendor Name", color = TextSecondary, fontSize = 12.sp)
+                    Text("Friendly vendor name", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     EditedBadge("friendlyVendorName", editedFieldsSet)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
                     value = friendlyVendor,
                     onValueChange = { friendlyVendor = it },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal,
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg
-                    ),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp)
                 )
             }
 
@@ -641,24 +704,25 @@ fun TransactionDetailBottomSheet(
             // Note / Description field
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Note / Why did you spend this? (Optional)", color = TextSecondary, fontSize = 12.sp)
+                    Text("Note (optional)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     EditedBadge("description", editedFieldsSet)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
                     value = descriptionText,
                     onValueChange = { descriptionText = it },
-                    placeholder = { Text("e.g. Dinner with Rahul at BBQ Nation, hostel groceries", color = TextMuted, fontSize = 12.sp) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal,
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg
-                    ),
+                    placeholder = {
+                        Text(
+                            "e.g. Dinner with Rahul at BBQ Nation, hostel groceries",
+                            color = CampusFoldColors.textMuted,
+                            fontSize = 12.sp
+                        )
+                    },
+                    colors = fieldColors,
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp)
                 )
             }
 
@@ -666,8 +730,9 @@ fun TransactionDetailBottomSheet(
             if (!isAlreadyMapped && transaction.rawMerchant.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 FoldCard(
-                    containerColor = PillBgUnmapped,
-                    borderColor = PillTextUnmapped.copy(alpha = 0.5f),
+                    cornerRadius = 14.dp,
+                    containerColor = CampusFoldColors.warnContainer,
+                    borderColor = Color.Transparent,
                     onClick = {
                         onSaveVendorMapping(transaction.rawMerchant, friendlyVendor, selectedCategoryId)
                     }
@@ -681,7 +746,7 @@ fun TransactionDetailBottomSheet(
                         Icon(
                             imageVector = Icons.Default.Save,
                             contentDescription = null,
-                            tint = PillTextUnmapped,
+                            tint = CampusFoldColors.onWarnContainer,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -689,7 +754,7 @@ fun TransactionDetailBottomSheet(
                             text = "Always map '${transaction.rawMerchant}' → '$friendlyVendor' for future SMS",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = PillTextUnmapped
+                            color = CampusFoldColors.onWarnContainer
                         )
                     }
                 }
@@ -700,27 +765,26 @@ fun TransactionDetailBottomSheet(
             // Account Picker
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "ACCOUNT",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    text = "Account",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.textMuted
                 )
                 EditedBadge("accountId", editedFieldsSet)
             }
             Spacer(modifier = Modifier.height(6.dp))
 
             val currentAccount = accounts.find { it.id == selectedAccountId }
-            val accountLabel = currentAccount?.let { "${it.name} (${it.bankName})" } ?: if (paymentMode.isNotBlank()) paymentMode else "Unassigned / Cash"
+            val accountLabel = currentAccount?.let { "${it.name} (${it.bankName})" }
+                ?: if (paymentMode.isNotBlank()) paymentMode else "Unassigned / Cash"
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(InputBg)
-                    .border(1.dp, BorderCharcoal, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .clickable { showAccountDropdown = true }
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -731,7 +795,7 @@ fun TransactionDetailBottomSheet(
                         Icon(
                             imageVector = Icons.Default.AccountBalance,
                             contentDescription = null,
-                            tint = NeonCyan,
+                            tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -739,23 +803,23 @@ fun TransactionDetailBottomSheet(
                             text = accountLabel,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = TextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = null,
-                        tint = TextSecondary
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 DropdownMenu(
                     expanded = showAccountDropdown,
                     onDismissRequest = { showAccountDropdown = false },
-                    modifier = Modifier.background(MatteCharcoal)
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Unassigned / Cash", color = TextSecondary) },
+                        text = { Text("Unassigned / Cash", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = {
                             selectedAccountId = null
                             paymentMode = "Cash/Manual"
@@ -766,8 +830,8 @@ fun TransactionDetailBottomSheet(
                         DropdownMenuItem(
                             text = {
                                 Column {
-                                    Text(acc.name, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                    Text("${acc.bankName} • ${acc.accountType}", fontSize = 10.sp, color = TextMuted)
+                                    Text(acc.name, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("${acc.bankName} • ${acc.accountType}", fontSize = 10.sp, color = CampusFoldColors.textMuted)
                                 }
                             },
                             onClick = {
@@ -785,11 +849,10 @@ fun TransactionDetailBottomSheet(
             // Transaction Type Picker
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "TRANSACTION TYPE",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    text = "Transaction type",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.textMuted
                 )
                 EditedBadge("type", editedFieldsSet)
             }
@@ -799,29 +862,27 @@ fun TransactionDetailBottomSheet(
                     TransactionType.EXPENSE to "Expense",
                     TransactionType.INCOME to "Income",
                     TransactionType.INVESTMENT to "Investment",
-                    TransactionType.OWN_TRANSFER to "Own Transfer",
-                    TransactionType.CC_BILL_TRANSFER to "CC Bill",
+                    TransactionType.OWN_TRANSFER to "Own transfer",
+                    TransactionType.CC_BILL_TRANSFER to "CC bill",
                     TransactionType.SPLIT_SETTLEMENT to "Settlement"
                 )
                 items(types) { (type, label) ->
                     val isSelected = selectedType == type
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSelected) NeonCyan.copy(alpha = 0.2f) else InputBg)
-                            .border(
-                                1.dp,
-                                if (isSelected) NeonCyan else BorderCharcoal,
-                                RoundedCornerShape(8.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerLow
                             )
                             .clickable { selectedType = type }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = label,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) NeonCyan else TextSecondary
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -832,11 +893,10 @@ fun TransactionDetailBottomSheet(
             // Category Picker
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "CATEGORY",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    text = "Category",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.textMuted
                 )
                 EditedBadge("categoryId", editedFieldsSet)
             }
@@ -846,21 +906,19 @@ fun TransactionDetailBottomSheet(
                     val isSelected = selectedCategoryId == cat.id
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSelected) NeonEmerald.copy(alpha = 0.2f) else InputBg)
-                            .border(
-                                1.dp,
-                                if (isSelected) NeonEmerald else BorderCharcoal,
-                                RoundedCornerShape(8.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerLow
                             )
                             .clickable { selectedCategoryId = cat.id }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = cat.name,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) NeonEmerald else TextSecondary
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -870,8 +928,9 @@ fun TransactionDetailBottomSheet(
 
             // Split Expense Section
             FoldCard(
-                containerColor = InputBg,
-                borderColor = BorderCharcoal
+                cornerRadius = 18.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                borderColor = Color.Transparent
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
@@ -885,21 +944,21 @@ fun TransactionDetailBottomSheet(
                             Icon(
                                 Icons.Default.Group,
                                 contentDescription = null,
-                                tint = NeonAmber,
+                                tint = CampusFoldColors.warn,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Split Expense with Friends",
-                                fontWeight = FontWeight.Bold,
+                                text = "Split expense with friends",
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         Icon(
                             imageVector = if (showSplitSection) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = null,
-                            tint = TextSecondary
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -910,13 +969,13 @@ fun TransactionDetailBottomSheet(
                         Button(
                             onClick = { showFullSplitSheet = true },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = NeonAmber,
-                                contentColor = OledBlack
+                                containerColor = CampusFoldColors.warnContainer,
+                                contentColor = CampusFoldColors.onWarnContainer
                             ),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(38.dp)
+                                .height(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.CallSplit,
@@ -925,8 +984,8 @@ fun TransactionDetailBottomSheet(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Equal & Custom Split Calculator",
-                                fontWeight = FontWeight.Bold,
+                                text = "Equal and custom split calculator",
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 12.sp
                             )
                         }
@@ -947,29 +1006,32 @@ fun TransactionDetailBottomSheet(
                                     Text(
                                         text = personName,
                                         fontSize = 13.sp,
-                                        color = TextPrimary
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         MonospaceCurrencyText(
                                             amount = split.amountOwed,
                                             fontSize = 13.sp,
-                                            color = NeonAmber
+                                            color = CampusFoldColors.warn
                                         )
                                         IconButton(
                                             onClick = { splitList.removeAt(index) },
-                                            modifier = Modifier.size(24.dp)
+                                            modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
                                                 Icons.Default.Close,
                                                 contentDescription = "Remove",
-                                                tint = NeonCrimson,
-                                                modifier = Modifier.size(14.dp)
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(15.dp)
                                             )
                                         }
                                     }
                                 }
                             }
-                            Divider(color = BorderCharcoal, modifier = Modifier.padding(vertical = 8.dp))
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
                         }
 
                         // Add new split
@@ -982,14 +1044,13 @@ fun TransactionDetailBottomSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                // Friend selector dropdown (44.dp height)
+                                // Friend selector dropdown (48.dp height)
                                 Box(
                                     modifier = Modifier
                                         .weight(1.2f)
-                                        .height(44.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MatteCharcoal)
-                                        .border(1.dp, BorderCharcoal, RoundedCornerShape(8.dp))
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainer)
                                         .clickable { showPersonDropdown = true }
                                         .padding(horizontal = 10.dp),
                                     contentAlignment = Alignment.CenterStart
@@ -1002,7 +1063,7 @@ fun TransactionDetailBottomSheet(
                                         Text(
                                             text = currentPerson.name,
                                             fontSize = 12.sp,
-                                            color = TextPrimary,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
@@ -1010,7 +1071,7 @@ fun TransactionDetailBottomSheet(
                                         Icon(
                                             Icons.Default.ArrowDropDown,
                                             contentDescription = null,
-                                            tint = TextSecondary,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -1018,7 +1079,7 @@ fun TransactionDetailBottomSheet(
                                     DropdownMenu(
                                         expanded = showPersonDropdown,
                                         onDismissRequest = { showPersonDropdown = false },
-                                        modifier = Modifier.background(MatteCharcoal)
+                                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                     ) {
                                         allPersons.forEach { person ->
                                             DropdownMenuItem(
@@ -1026,7 +1087,7 @@ fun TransactionDetailBottomSheet(
                                                     Text(
                                                         text = person.name,
                                                         fontSize = 12.sp,
-                                                        color = if (person.id == currentPerson.id) NeonAmber else TextPrimary
+                                                        color = if (person.id == currentPerson.id) CampusFoldColors.warn else MaterialTheme.colorScheme.onSurface
                                                     )
                                                 },
                                                 onClick = {
@@ -1038,37 +1099,40 @@ fun TransactionDetailBottomSheet(
                                     }
                                 }
 
-                                // Owed Amount Input (44.dp height, perfectly matching)
+                                // Owed Amount Input (48.dp height)
                                 OutlinedTextField(
                                     value = newSplitAmountText,
                                     onValueChange = { newSplitAmountText = it },
-                                    placeholder = { Text("Owed ₹", fontSize = 11.sp, color = TextMuted) },
+                                    placeholder = { Text("Owed ₹", fontSize = 11.sp, color = CampusFoldColors.textMuted) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(44.dp),
-                                    shape = RoundedCornerShape(8.dp),
+                                        .height(48.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = MatteCharcoal,
-                                        unfocusedContainerColor = MatteCharcoal,
-                                        focusedBorderColor = NeonAmber,
-                                        unfocusedBorderColor = BorderCharcoal
+                                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                        focusedBorderColor = CampusFoldColors.warn,
+                                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                                     ),
-                                    textStyle = androidx.compose.ui.text.TextStyle(
+                                    textStyle = TextStyle(
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextPrimary
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum",
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 )
 
-                                // Add Button (44.dp square, perfectly matching)
+                                // Add Button (48.dp square)
                                 Box(
                                     modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(NeonAmber)
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(CampusFoldColors.warnContainer)
                                         .clickable {
                                             val owed = newSplitAmountText.toDoubleOrNull() ?: 0.0
                                             if (owed > 0) {
@@ -1086,17 +1150,17 @@ fun TransactionDetailBottomSheet(
                                 ) {
                                     Icon(
                                         Icons.Default.Add,
-                                        contentDescription = "Add Split",
-                                        tint = OledBlack,
+                                        contentDescription = "Add split",
+                                        tint = CampusFoldColors.onWarnContainer,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
                         } else {
                             Text(
-                                text = "Add friends in Persons section to split expenses.",
+                                text = "Add friends in the Splits tab to split expenses.",
                                 fontSize = 11.sp,
-                                color = TextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
@@ -1106,15 +1170,14 @@ fun TransactionDetailBottomSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "My True Share:",
+                                text = "My true share",
                                 fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = TextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             MonospaceCurrencyText(
                                 amount = mySharePreview,
                                 fontSize = 14.sp,
-                                color = NeonEmerald
+                                color = CampusFoldColors.income
                             )
                         }
                     }
@@ -1126,24 +1189,23 @@ fun TransactionDetailBottomSheet(
             // Raw SMS preview info
             if (!transaction.rawSms.isNullOrBlank()) {
                 Text(
-                    text = "ORIGINAL BANK SMS",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    text = "Original bank SMS",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.textMuted
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = transaction.rawSms,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = TextMuted,
-                    lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 16.sp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(InputBg)
-                        .padding(8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(10.dp)
                 )
             }
 
@@ -1158,17 +1220,17 @@ fun TransactionDetailBottomSheet(
                 OutlinedButton(
                     onClick = { showDeleteConfirmDialog = true },
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = NeonCrimson
+                        contentColor = MaterialTheme.colorScheme.error
                     ),
-                    border = ButtonDefaults.outlinedButtonBorder.copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(NeonCrimson.copy(alpha = 0.5f))
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
                 ) {
                     Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Delete", fontWeight = FontWeight.Bold)
+                    Text("Delete", fontWeight = FontWeight.SemiBold)
                 }
 
                 // Save
@@ -1207,15 +1269,17 @@ fun TransactionDetailBottomSheet(
                         onDismiss()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonEmerald,
-                        contentColor = OledBlack
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1.5f)
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1.5f)
+                        .height(50.dp)
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Save Changes", fontWeight = FontWeight.Bold)
+                    Text("Save changes", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1225,18 +1289,19 @@ fun TransactionDetailBottomSheet(
     if (showDeleteConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            containerColor = MatteCharcoal,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(24.dp),
             title = {
                 Text(
-                    text = "Delete Transaction?",
-                    fontWeight = FontWeight.Bold,
-                    color = NeonCrimson
+                    text = "Delete transaction?",
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error
                 )
             },
             text = {
                 Text(
-                    text = "Are you sure you want to delete this transaction of ₹${currentAmount}? You can undo this action right after deleting.",
-                    color = TextPrimary,
+                    text = "Delete this transaction of ₹$currentAmount? You can undo right after.",
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 13.sp
                 )
             },
@@ -1247,24 +1312,24 @@ fun TransactionDetailBottomSheet(
                         onDelete()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonCrimson,
-                        contentColor = TextPrimary
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
                     ),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Delete", fontWeight = FontWeight.Bold)
+                    Text("Delete", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
     }
 
     // Merge Duplicate Transaction Dialog
-    if (showMergeDuplicateDialog && onMergeWithDuplicate != null) {
+    if (showMergeDuplicateDialog) {
         MergeDuplicateTransactionDialog(
             currentTransaction = transaction,
             allTransactions = allTransactions,
@@ -1292,7 +1357,7 @@ fun TransactionDetailBottomSheet(
         )
     }
 
-    if (showLinkIncomeExpenseDialog && onLinkIncomeToExpense != null) {
+    if (showLinkIncomeExpenseDialog) {
         LinkIncomeExpenseDialog(
             currentTransaction = transaction,
             allTransactions = allTransactions,
@@ -1324,12 +1389,12 @@ fun LinkIncomeExpenseDialog(
     val candidates = remember(allTransactions, candidateType, searchQuery) {
         allTransactions.filter { tx ->
             tx.id != currentTransaction.id &&
-            tx.type == candidateType &&
-            (if (isCurrentIncome) tx.myActualShare > 0.01 else true) &&
-            (searchQuery.isBlank() ||
-                tx.friendlyVendorName.contains(searchQuery, ignoreCase = true) ||
-                tx.rawMerchant.contains(searchQuery, ignoreCase = true) ||
-                tx.amount.toString().contains(searchQuery))
+                tx.type == candidateType &&
+                (if (isCurrentIncome) tx.myActualShare > 0.01 else true) &&
+                (searchQuery.isBlank() ||
+                    tx.friendlyVendorName.contains(searchQuery, ignoreCase = true) ||
+                    tx.rawMerchant.contains(searchQuery, ignoreCase = true) ||
+                    tx.amount.toString().contains(searchQuery))
         }.sortedByDescending { it.timestamp }
     }
 
@@ -1349,22 +1414,22 @@ fun LinkIncomeExpenseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Default.Link,
                     contentDescription = null,
-                    tint = if (isCurrentIncome) NeonEmerald else NeonCyan,
+                    tint = if (isCurrentIncome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isCurrentIncome) "Map to an Expense" else "Offset with Income",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = TextPrimary
+                    text = if (isCurrentIncome) "Link to an expense" else "Offset with income",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         },
@@ -1377,39 +1442,40 @@ fun LinkIncomeExpenseDialog(
             ) {
                 Text(
                     text = if (isCurrentIncome) {
-                        "Select the expense that this incoming payment (₹${currentTransaction.amount.toInt()}) is reimbursing. Your share of the expense will be reduced."
+                        "Select the expense that this incoming payment (₹${currentTransaction.amount.toInt()}) reimburses. Your share of the expense will be reduced."
                     } else {
-                        "Select the incoming payment that reimburses this expense (Share: ₹${currentTransaction.myActualShare.toInt()})."
+                        "Select the incoming payment that reimburses this expense (share: ₹${currentTransaction.myActualShare.toInt()})."
                     },
                     fontSize = 12.sp,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 // Search field
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search payee, vendor, or amount...", fontSize = 11.sp, color = TextMuted) },
+                    placeholder = { Text("Search payee, vendor, or amount...", fontSize = 11.sp, color = CampusFoldColors.textMuted) },
                     singleLine = true,
                     leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Search, contentDescription = null, tint = CampusFoldColors.textMuted, modifier = Modifier.size(16.dp))
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonCyan,
-                        unfocusedBorderColor = BorderCharcoal
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                     )
                 )
 
                 Text(
-                    text = if (isCurrentIncome) "RECENT EXPENSES (${candidates.size})" else "RECENT INCOMES (${candidates.size})",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    text = if (isCurrentIncome) "Recent expenses (${candidates.size})" else "Recent incomes (${candidates.size})",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.textMuted
                 )
 
                 if (candidates.isEmpty()) {
@@ -1422,7 +1488,7 @@ fun LinkIncomeExpenseDialog(
                         Text(
                             text = if (isCurrentIncome) "No eligible expenses found." else "No eligible incoming payments found.",
                             fontSize = 12.sp,
-                            color = TextMuted
+                            color = CampusFoldColors.textMuted
                         )
                     }
                 } else {
@@ -1435,15 +1501,19 @@ fun LinkIncomeExpenseDialog(
                     ) {
                         candidates.take(25).forEach { candidate ->
                             val isSelected = selectedCandidate?.id == candidate.id
+                            val highlightColor = if (isCurrentIncome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) InputBg else MatteCharcoal)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.surfaceContainerLow
+                                        else MaterialTheme.colorScheme.surfaceContainer
+                                    )
                                     .border(
                                         1.dp,
-                                        if (isSelected) (if (isCurrentIncome) NeonEmerald else NeonCyan) else BorderCharcoal,
-                                        RoundedCornerShape(8.dp)
+                                        if (isSelected) highlightColor else Color.Transparent,
+                                        RoundedCornerShape(12.dp)
                                     )
                                     .clickable { selectedCandidate = candidate }
                                     .padding(horizontal = 10.dp, vertical = 8.dp)
@@ -1457,16 +1527,15 @@ fun LinkIncomeExpenseDialog(
                                         Text(
                                             text = candidate.friendlyVendorName.ifBlank { candidate.rawMerchant },
                                             fontSize = 12.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = TextPrimary,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "${dateFormat.format(Date(candidate.timestamp))} • ${candidate.paymentMode}",
                                             fontSize = 10.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            color = TextMuted
+                                            color = CampusFoldColors.textMuted
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -1474,14 +1543,15 @@ fun LinkIncomeExpenseDialog(
                                         MonospaceCurrencyText(
                                             amount = candidate.amount,
                                             fontSize = 12.sp,
-                                            color = TextPrimary
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         if (candidate.type == TransactionType.EXPENSE) {
                                             Text(
                                                 text = "Share: ₹${candidate.myActualShare.toInt()}",
                                                 fontSize = 10.sp,
                                                 fontFamily = FontFamily.Monospace,
-                                                color = NeonAmber
+                                                color = CampusFoldColors.warn,
+                                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                                             )
                                         }
                                     }
@@ -1495,14 +1565,13 @@ fun LinkIncomeExpenseDialog(
                 if (selectedCandidate != null) {
                     val candidate = selectedCandidate!!
                     val expenseTx = if (isCurrentIncome) candidate else currentTransaction
-                    val incomeTx = if (isCurrentIncome) currentTransaction else candidate
-
                     val parsedOffset = offsetAmountText.toDoubleOrNull() ?: 0.0
                     val newShare = (expenseTx.myActualShare - parsedOffset).coerceAtLeast(0.0)
 
                     FoldCard(
-                        containerColor = InputBg,
-                        borderColor = BorderCharcoal
+                        cornerRadius = 14.dp,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        borderColor = Color.Transparent
                     ) {
                         Column(
                             modifier = Modifier
@@ -1515,44 +1584,60 @@ fun LinkIncomeExpenseDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Reimbursement Offset ₹:", fontSize = 11.sp, color = TextSecondary)
+                                Text("Offset amount (₹)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 OutlinedTextField(
                                     value = offsetAmountText,
                                     onValueChange = { offsetAmountText = it },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     modifier = Modifier
-                                        .width(130.dp)
+                                        .width(120.dp)
                                         .heightIn(min = 48.dp),
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = MatteCharcoal,
-                                        unfocusedContainerColor = MatteCharcoal,
-                                        focusedBorderColor = NeonCyan,
-                                        unfocusedBorderColor = BorderCharcoal
+                                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                        focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                                     ),
-                                    textStyle = androidx.compose.ui.text.TextStyle(
+                                    textStyle = TextStyle(
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextPrimary
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum",
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 )
                             }
-                            Divider(color = BorderCharcoal)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Original Share:", fontSize = 11.sp, color = TextMuted)
-                                Text("₹${expenseTx.myActualShare.toInt()}", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = TextPrimary)
+                                Text("Original share", fontSize = 11.sp, color = CampusFoldColors.textMuted)
+                                Text(
+                                    "₹${expenseTx.myActualShare.toInt()}",
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                )
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("New Share After Offset:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = NeonEmerald)
-                                Text("₹${newShare.toInt()}", fontSize = 13.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = NeonEmerald)
+                                Text("New share after offset", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CampusFoldColors.income)
+                                Text(
+                                    "₹${newShare.toInt()}",
+                                    fontSize = 13.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CampusFoldColors.income,
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                )
                             }
                         }
                     }
@@ -1573,17 +1658,17 @@ fun LinkIncomeExpenseDialog(
                 },
                 enabled = selectedCandidate != null && (offsetAmountText.toDoubleOrNull() ?: 0.0) > 0.0,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isCurrentIncome) NeonEmerald else NeonCyan,
-                    contentColor = OledBlack
+                    containerColor = if (isCurrentIncome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                    contentColor = if (isCurrentIncome) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondary
                 ),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Confirm Link", fontWeight = FontWeight.Bold)
+                Text("Confirm link", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -1594,11 +1679,10 @@ private fun EditedBadge(field: String, editedSet: Set<String>) {
     if (editedSet.contains(field)) {
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = "✎ Edited",
+            text = "Edited",
             fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            color = NeonAmber
+            fontWeight = FontWeight.SemiBold,
+            color = CampusFoldColors.warn
         )
     }
 }
@@ -1614,11 +1698,11 @@ fun MergeDuplicateTransactionDialog(
     val candidates = remember(allTransactions, searchQuery) {
         allTransactions.filter { tx ->
             tx.id != currentTransaction.id &&
-            (searchQuery.isBlank() ||
-                tx.friendlyVendorName.contains(searchQuery, ignoreCase = true) ||
-                tx.rawMerchant.contains(searchQuery, ignoreCase = true) ||
-                tx.amount.toString().contains(searchQuery) ||
-                (tx.description ?: "").contains(searchQuery, ignoreCase = true))
+                (searchQuery.isBlank() ||
+                    tx.friendlyVendorName.contains(searchQuery, ignoreCase = true) ||
+                    tx.rawMerchant.contains(searchQuery, ignoreCase = true) ||
+                    tx.amount.toString().contains(searchQuery) ||
+                    (tx.description ?: "").contains(searchQuery, ignoreCase = true))
         }.sortedByDescending { it.timestamp }
     }
 
@@ -1628,22 +1712,22 @@ fun MergeDuplicateTransactionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Default.CallMerge,
                     contentDescription = null,
-                    tint = NeonCyan,
+                    tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Merge with Duplicate",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = TextPrimary
+                    text = "Merge with duplicate",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         },
@@ -1655,36 +1739,37 @@ fun MergeDuplicateTransactionDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Select the surviving transaction. The current transaction (₹${currentTransaction.amount.toInt()} • ${currentTransaction.friendlyVendorName}) will be merged into it, combining descriptions and splits.",
+                    text = "Select the surviving transaction. This transaction (₹${currentTransaction.amount.toInt()} · ${currentTransaction.friendlyVendorName}) will be merged into it, combining notes and splits.",
                     fontSize = 12.sp,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 // Search field
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search by vendor, note or amount...", fontSize = 11.sp, color = TextMuted) },
+                    placeholder = { Text("Search by vendor, note, or amount...", fontSize = 11.sp, color = CampusFoldColors.textMuted) },
                     singleLine = true,
                     leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Search, contentDescription = null, tint = CampusFoldColors.textMuted, modifier = Modifier.size(16.dp))
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonCyan,
-                        unfocusedBorderColor = BorderCharcoal
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                     )
                 )
 
                 Text(
-                    text = "CANDIDATE TRANSACTIONS (${candidates.size})",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    text = "Candidate transactions (${candidates.size})",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.textMuted
                 )
 
                 if (candidates.isEmpty()) {
@@ -1697,7 +1782,7 @@ fun MergeDuplicateTransactionDialog(
                         Text(
                             text = "No matching transactions found.",
                             fontSize = 12.sp,
-                            color = TextMuted
+                            color = CampusFoldColors.textMuted
                         )
                     }
                 } else {
@@ -1713,12 +1798,15 @@ fun MergeDuplicateTransactionDialog(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) InputBg else MatteCharcoal)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.surfaceContainerLow
+                                        else MaterialTheme.colorScheme.surfaceContainer
+                                    )
                                     .border(
                                         1.dp,
-                                        if (isSelected) NeonCyan else BorderCharcoal,
-                                        RoundedCornerShape(8.dp)
+                                        if (isSelected) MaterialTheme.colorScheme.secondary else Color.Transparent,
+                                        RoundedCornerShape(12.dp)
                                     )
                                     .clickable { selectedCandidate = candidate }
                                     .padding(horizontal = 10.dp, vertical = 8.dp)
@@ -1732,23 +1820,22 @@ fun MergeDuplicateTransactionDialog(
                                         Text(
                                             text = candidate.friendlyVendorName.ifBlank { candidate.rawMerchant },
                                             fontSize = 12.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = TextPrimary,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "${dateFormat.format(Date(candidate.timestamp))} • ${candidate.paymentMode}",
                                             fontSize = 10.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            color = TextMuted
+                                            color = CampusFoldColors.textMuted
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
                                     MonospaceCurrencyText(
                                         amount = candidate.amount,
                                         fontSize = 12.sp,
-                                        color = NeonCyan
+                                        color = MaterialTheme.colorScheme.secondary
                                     )
                                 }
                             }
@@ -1766,17 +1853,17 @@ fun MergeDuplicateTransactionDialog(
                 },
                 enabled = selectedCandidate != null,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NeonCyan,
-                    contentColor = OledBlack
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = MaterialTheme.colorScheme.onSecondary
                 ),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Select & Merge", fontWeight = FontWeight.Bold)
+                Text("Select and merge", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -1785,15 +1872,16 @@ fun MergeDuplicateTransactionDialog(
         val target = selectedCandidate!!
         AlertDialog(
             onDismissRequest = { showConfirmMergeDialog = false },
-            containerColor = MatteCharcoal,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(24.dp),
             title = {
-                Text("Confirm Duplicate Merge", fontWeight = FontWeight.Bold, color = NeonCyan)
+                Text("Confirm duplicate merge", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.secondary)
             },
             text = {
                 Text(
-                    "Merge current transaction into '${target.friendlyVendorName}' (₹${target.amount})?\n\nNotes and split bills will be reassigned to the surviving transaction, and the duplicate will be deleted.",
+                    "Merge this transaction into '${target.friendlyVendorName}' (₹${target.amount})?\n\nNotes and split bills will move to the surviving transaction, and the duplicate will be deleted.",
                     fontSize = 13.sp,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             confirmButton = {
@@ -1802,14 +1890,18 @@ fun MergeDuplicateTransactionDialog(
                         showConfirmMergeDialog = false
                         onConfirmMerge(target.id)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = OledBlack)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    ),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Confirm Merge", fontWeight = FontWeight.Bold)
+                    Text("Confirm merge", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmMergeDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )

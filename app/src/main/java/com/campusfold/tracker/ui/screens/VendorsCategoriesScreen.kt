@@ -84,7 +84,7 @@ fun VendorsCategoriesScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(OledBlack)
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
         Column(
@@ -106,7 +106,7 @@ fun VendorsCategoriesScreen(
                 ) {
                     if (onBack != null) {
                         IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                     }
@@ -116,14 +116,14 @@ fun VendorsCategoriesScreen(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TextMuted,
+                            color = CampusFoldColors.textMuted,
                             maxLines = 1
                         )
                         Text(
                             text = "Campus Rules & Budgets",
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp,
-                            color = TextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -134,18 +134,18 @@ fun VendorsCategoriesScreen(
                 Button(
                     onClick = { showDataSyncSheet = true },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = InputBg,
-                        contentColor = TextPrimary
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     ),
                     shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.height(34.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.SyncAlt,
                         contentDescription = "Sync & Data Management",
-                        tint = NeonCyan,
+                        tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -153,7 +153,7 @@ fun VendorsCategoriesScreen(
                         text = "Sync & Data",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -167,8 +167,8 @@ fun VendorsCategoriesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MatteCharcoal)
-                    .border(1.dp, BorderCharcoal, RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                     .horizontalScroll(rememberScrollState())
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -177,7 +177,7 @@ fun VendorsCategoriesScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selectedTab == 0) CardElevated else Color.Transparent)
+                        .background(if (selectedTab == 0) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
                         .clickable { selectedTab = 0 }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
@@ -190,14 +190,14 @@ fun VendorsCategoriesScreen(
                             text = "Rules",
                             fontSize = 11.sp,
                             fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selectedTab == 0) NeonEmerald else TextSecondary,
+                            color = if (selectedTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         StatusPill(
                             text = rules.size.toString(),
-                            bgColor = if (selectedTab == 0) NeonEmerald.copy(alpha = 0.2f) else BorderCharcoal,
-                            textColor = if (selectedTab == 0) NeonEmerald else TextSecondary,
+                            bgColor = if (selectedTab == 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant,
+                            textColor = if (selectedTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 9.sp
                         )
                     }
@@ -207,7 +207,7 @@ fun VendorsCategoriesScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selectedTab == 1) CardElevated else Color.Transparent)
+                        .background(if (selectedTab == 1) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
                         .clickable { selectedTab = 1 }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
@@ -220,14 +220,14 @@ fun VendorsCategoriesScreen(
                             text = "Review",
                             fontSize = 11.sp,
                             fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selectedTab == 1) NeonPurple else TextSecondary,
+                            color = if (selectedTab == 1) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         StatusPill(
                             text = reviewItems.size.toString(),
-                            bgColor = if (reviewItems.isNotEmpty()) NeonPurple.copy(alpha = 0.25f) else BorderCharcoal,
-                            textColor = if (reviewItems.isNotEmpty()) NeonPurple else TextSecondary,
+                            bgColor = if (reviewItems.isNotEmpty()) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outlineVariant,
+                            textColor = if (reviewItems.isNotEmpty()) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 9.sp
                         )
                     }
@@ -237,7 +237,7 @@ fun VendorsCategoriesScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selectedTab == 2) CardElevated else Color.Transparent)
+                        .background(if (selectedTab == 2) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
                         .clickable { selectedTab = 2 }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
@@ -250,14 +250,14 @@ fun VendorsCategoriesScreen(
                             text = "Unparsed",
                             fontSize = 11.sp,
                             fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selectedTab == 2) NeonCrimson else TextSecondary,
+                            color = if (selectedTab == 2) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         StatusPill(
                             text = unparsedMessages.size.toString(),
-                            bgColor = if (unparsedMessages.isNotEmpty()) NeonCrimson.copy(alpha = 0.25f) else BorderCharcoal,
-                            textColor = if (unparsedMessages.isNotEmpty()) NeonCrimson else TextSecondary,
+                            bgColor = if (unparsedMessages.isNotEmpty()) MaterialTheme.colorScheme.error.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outlineVariant,
+                            textColor = if (unparsedMessages.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 9.sp
                         )
                     }
@@ -267,7 +267,7 @@ fun VendorsCategoriesScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selectedTab == 3) CardElevated else Color.Transparent)
+                        .background(if (selectedTab == 3) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
                         .clickable { selectedTab = 3 }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
@@ -280,14 +280,14 @@ fun VendorsCategoriesScreen(
                             text = "Vendors",
                             fontSize = 11.sp,
                             fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selectedTab == 3) NeonCyan else TextSecondary,
+                            color = if (selectedTab == 3) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         StatusPill(
                             text = vendorMappings.size.toString(),
-                            bgColor = if (selectedTab == 3) NeonCyan.copy(alpha = 0.2f) else BorderCharcoal,
-                            textColor = if (selectedTab == 3) NeonCyan else TextSecondary,
+                            bgColor = if (selectedTab == 3) MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant,
+                            textColor = if (selectedTab == 3) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 9.sp
                         )
                     }
@@ -297,7 +297,7 @@ fun VendorsCategoriesScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selectedTab == 4) CardElevated else Color.Transparent)
+                        .background(if (selectedTab == 4) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
                         .clickable { selectedTab = 4 }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
@@ -310,14 +310,14 @@ fun VendorsCategoriesScreen(
                             text = "Categories",
                             fontSize = 11.sp,
                             fontWeight = if (selectedTab == 4) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selectedTab == 4) NeonAmber else TextSecondary,
+                            color = if (selectedTab == 4) CampusFoldColors.warn else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         StatusPill(
                             text = categories.size.toString(),
-                            bgColor = if (selectedTab == 4) NeonAmber.copy(alpha = 0.2f) else BorderCharcoal,
-                            textColor = if (selectedTab == 4) NeonAmber else TextSecondary,
+                            bgColor = if (selectedTab == 4) CampusFoldColors.warn.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant,
+                            textColor = if (selectedTab == 4) CampusFoldColors.warn else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 9.sp
                         )
                     }
@@ -406,12 +406,12 @@ fun VendorsCategoriesScreen(
                     }
                 },
                 containerColor = when (selectedTab) {
-                    0 -> NeonEmerald
-                    3 -> NeonCyan
-                    4 -> NeonAmber
-                    else -> NeonEmerald
+                    0 -> MaterialTheme.colorScheme.primary
+                    3 -> MaterialTheme.colorScheme.secondary
+                    4 -> CampusFoldColors.warn
+                    else -> MaterialTheme.colorScheme.primary
                 },
-                contentColor = OledBlack,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
@@ -533,8 +533,8 @@ fun VendorsCategoriesScreen(
     if (showDataSyncSheet) {
         ModalBottomSheet(
             onDismissRequest = { showDataSyncSheet = false },
-            containerColor = CardElevated,
-            dragHandle = { BottomSheetDefaults.DragHandle(color = BorderCharcoal) }
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) }
         ) {
             DataSyncSheetContent(viewModel = viewModel)
         }
@@ -554,7 +554,7 @@ fun VendorsListContent(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            Text("No vendor mappings yet. Tap '+' to create one.", color = TextSecondary)
+            Text("No vendor mappings yet. Tap '+' to create one.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
         LazyColumn(
@@ -576,7 +576,7 @@ fun VendorsListContent(
                                 text = mapping.friendlyName,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = TextPrimary,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -585,14 +585,14 @@ fun VendorsListContent(
                                 Text(
                                     text = "SMS Keyword: ",
                                     fontSize = 11.sp,
-                                    color = TextMuted
+                                    color = CampusFoldColors.textMuted
                                 )
                                 Text(
                                     text = "'${mapping.rawSmsKeyword}'",
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = NeonAmber,
+                                    color = CampusFoldColors.warn,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -601,8 +601,8 @@ fun VendorsListContent(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 StatusPill(
                                     text = category.name,
-                                    bgColor = InputBg,
-                                    textColor = TextSecondary,
+                                    bgColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 9.sp
                                 )
                             }
@@ -610,13 +610,13 @@ fun VendorsListContent(
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { onMerge(mapping) }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.CallMerge, contentDescription = "Merge", tint = NeonCyan, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.CallMerge, contentDescription = "Merge", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                             }
                             IconButton(onClick = { onEdit(mapping) }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                             }
                             IconButton(onClick = { onDelete(mapping) }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = NeonCrimson, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -639,7 +639,7 @@ fun CategoriesListContent(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            Text("No categories yet. Tap '+' to create one.", color = TextSecondary)
+            Text("No categories yet. Tap '+' to create one.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
         LazyColumn(
@@ -653,7 +653,7 @@ fun CategoriesListContent(
                 val color = try {
                     Color(android.graphics.Color.parseColor(cat.colorHex))
                 } catch (e: Exception) {
-                    NeonEmerald
+                    MaterialTheme.colorScheme.primary
                 }
 
                 FoldCard {
@@ -678,7 +678,7 @@ fun CategoriesListContent(
                                     text = cat.name,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
-                                    color = TextPrimary,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -686,13 +686,13 @@ fun CategoriesListContent(
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { onMerge(cat) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.CallMerge, contentDescription = "Merge", tint = NeonAmber, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.CallMerge, contentDescription = "Merge", tint = CampusFoldColors.warn, modifier = Modifier.size(16.dp))
                                 }
                                 IconButton(onClick = { onEdit(cat) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                                 }
                                 IconButton(onClick = { onDelete(cat) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = NeonCrimson, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -709,12 +709,12 @@ fun CategoriesListContent(
                                     text = "Monthly Spent",
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    color = TextMuted
+                                    color = CampusFoldColors.textMuted
                                 )
                                 MonospaceCurrencyText(
                                     amount = spent,
                                     fontSize = 14.sp,
-                                    color = if (spent > cat.monthlyBudget && cat.monthlyBudget > 0) NeonCrimson else TextPrimary
+                                    color = if (spent > cat.monthlyBudget && cat.monthlyBudget > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             Column(horizontalAlignment = Alignment.End) {
@@ -722,12 +722,12 @@ fun CategoriesListContent(
                                     text = "Budget",
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    color = TextMuted
+                                    color = CampusFoldColors.textMuted
                                 )
                                 MonospaceCurrencyText(
                                     amount = cat.monthlyBudget,
                                     fontSize = 14.sp,
-                                    color = TextSecondary
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -739,8 +739,8 @@ fun CategoriesListContent(
                                 .fillMaxWidth()
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp)),
-                            color = if (spent > cat.monthlyBudget && cat.monthlyBudget > 0) NeonCrimson else color,
-                            trackColor = BorderCharcoal
+                            color = if (spent > cat.monthlyBudget && cat.monthlyBudget > 0) MaterialTheme.colorScheme.error else color,
+                            trackColor = MaterialTheme.colorScheme.outlineVariant
                         )
                     }
                 }
@@ -762,12 +762,12 @@ fun AddEditVendorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = {
             Text(
                 text = if (initialMapping == null) "Add Campus Vendor" else "Edit Campus Vendor",
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
@@ -775,32 +775,32 @@ fun AddEditVendorDialog(
                 OutlinedTextField(
                     value = rawKeyword,
                     onValueChange = { rawKeyword = it },
-                    label = { Text("Raw SMS Keyword (e.g. 'Sekar store')", color = TextSecondary) },
+                    label = { Text("Raw SMS Keyword (e.g. 'Sekar store')", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 )
 
                 OutlinedTextField(
                     value = friendlyName,
                     onValueChange = { friendlyName = it },
-                    label = { Text("Friendly Name (e.g. 'Akka shop')", color = TextSecondary) },
+                    label = { Text("Friendly Name (e.g. 'Akka shop')", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 )
 
-                Text("Default Category:", fontSize = 11.sp, color = TextMuted)
+                Text("Default Category:", fontSize = 11.sp, color = CampusFoldColors.textMuted)
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -822,14 +822,14 @@ fun AddEditVendorDialog(
                         onSave(rawKeyword.trim(), friendlyName.trim(), selectedCategoryId)
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = OledBlack)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
             ) {
                 Text("Save")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -847,12 +847,12 @@ fun AddEditCategoryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = {
             Text(
                 text = if (initialCategory == null) "Add Category" else "Edit Category",
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
@@ -860,43 +860,43 @@ fun AddEditCategoryDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Category Name (e.g. 'Food')", color = TextSecondary) },
+                    label = { Text("Category Name (e.g. 'Food')", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonCyan,
-                        unfocusedBorderColor = BorderCharcoal
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 )
 
                 OutlinedTextField(
                     value = colorHex,
                     onValueChange = { colorHex = it },
-                    label = { Text("Color Hex (e.g. '#10B981')", color = TextSecondary) },
+                    label = { Text("Color Hex (e.g. '#10B981')", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonCyan,
-                        unfocusedBorderColor = BorderCharcoal
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 )
 
                 OutlinedTextField(
                     value = budgetText,
                     onValueChange = { budgetText = it },
-                    label = { Text("Monthly Budget (₹)", color = TextSecondary) },
+                    label = { Text("Monthly Budget (₹)", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonCyan,
-                        unfocusedBorderColor = BorderCharcoal
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 )
             }
@@ -909,14 +909,14 @@ fun AddEditCategoryDialog(
                         onSave(name.trim(), colorHex.trim(), budget)
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = OledBlack)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)
             ) {
                 Text("Save")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -953,18 +953,18 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
         val uri = showImportConfirmDialog!!
         AlertDialog(
             onDismissRequest = { showImportConfirmDialog = null },
-            containerColor = MatteCharcoal,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             title = {
                 Text(
                     text = "Confirm Data Restore",
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
                 Text(
                     text = "This will restore transactions, categories, vendor mappings, persons, and accounts from the selected JSON backup file. Matching records will be updated safely.",
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp
                 )
             },
@@ -974,14 +974,14 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                         viewModel.importBackup(context, uri)
                         showImportConfirmDialog = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = OledBlack)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
                     Text("Restore Now")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showImportConfirmDialog = null }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -991,21 +991,21 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
     if (showClearAllConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showClearAllConfirmDialog = false },
-            containerColor = MatteCharcoal,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             title = {
                 Text(
                     text = "Start Afresh (Clear All)?",
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
-                    color = NeonCrimson
+                    color = MaterialTheme.colorScheme.error
                 )
             },
             text = {
                 Text(
                     text = "This will erase all transactions, unsettled splits, and suggestions so you start with ₹0.00 spend.\n\nYour categories, vendor mappings, and accounts will be preserved.",
                     fontSize = 13.sp,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             confirmButton = {
@@ -1014,7 +1014,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                         viewModel.clearAllTransactionsAndReset()
                         showClearAllConfirmDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonCrimson, contentColor = TextPrimary),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text("Clear All & Start Afresh", fontWeight = FontWeight.Bold)
@@ -1022,7 +1022,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = { showClearAllConfirmDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -1062,18 +1062,18 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    color = CampusFoldColors.textMuted
                 )
                 Text(
                     text = "Sync & Data Management",
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "Fetch bank transactions, export offline backups, and manage app storage.",
                     fontSize = 12.sp,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -1087,13 +1087,13 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(NeonPurple.copy(alpha = 0.15f)),
+                                .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Sync,
                                 contentDescription = null,
-                                tint = NeonPurple,
+                                tint = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1103,12 +1103,12 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 text = "Live Bank & SMS Sync",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Fetch historical & real-time transactions",
                                 fontSize = 11.sp,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                         }
                     }
@@ -1120,8 +1120,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(InputBg)
-                            .border(1.dp, BorderCharcoal, RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
                             .clickable { showGmailSyncDialog = true }
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1135,10 +1135,10 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(NeonPurple.copy(alpha = 0.15f)),
+                                    .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Email, contentDescription = null, tint = NeonPurple, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Email, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp))
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
@@ -1146,19 +1146,19 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                     text = "Sync Axis Bank from Gmail",
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
-                                    color = TextPrimary
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "Direct IMAP fetch for Debits & Credits",
                                     fontSize = 11.sp,
-                                    color = TextMuted
+                                    color = CampusFoldColors.textMuted
                                 )
                             }
                         }
 
                         Button(
                             onClick = { showGmailSyncDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonPurple, contentColor = OledBlack),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary),
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier.height(30.dp)
@@ -1174,8 +1174,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(InputBg)
-                            .border(1.dp, BorderCharcoal, RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
                             .clickable { showSyncDateDialog = true }
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1189,10 +1189,10 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(NeonCyan.copy(alpha = 0.15f)),
+                                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
@@ -1200,19 +1200,19 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                     text = "Sync SMS from Date",
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
-                                    color = TextPrimary
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "Import bank SMS from any chosen date",
                                     fontSize = 11.sp,
-                                    color = TextMuted
+                                    color = CampusFoldColors.textMuted
                                 )
                             }
                         }
 
                         Button(
                             onClick = { showSyncDateDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = OledBlack),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier.height(30.dp)
@@ -1233,13 +1233,13 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(NeonEmerald.copy(alpha = 0.15f)),
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Save,
                                 contentDescription = null,
-                                tint = NeonEmerald,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1249,12 +1249,12 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 text = "Portable JSON Backup & Restore",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Storage Access Framework (SAF)",
                                 fontSize = 11.sp,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                         }
                     }
@@ -1264,7 +1264,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                     Text(
                         text = "Exports all transactions, split shares, custom categories, campus vendor mappings, and accounts into an offline JSON file.",
                         fontSize = 12.sp,
-                        color = TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
                     )
 
@@ -1281,8 +1281,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 exportLauncher.launch("CampusFold_Backup_$timestamp.json")
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = NeonEmerald,
-                                contentColor = OledBlack
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.background
                             ),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
@@ -1299,9 +1299,9 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                             },
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = NeonCyan
+                                contentColor = MaterialTheme.colorScheme.secondary
                             ),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, NeonCyan.copy(alpha = 0.7f)),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1321,14 +1321,14 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                 var confirmInput by remember { mutableStateOf("") }
                 AlertDialog(
                     onDismissRequest = { showRebuildConfirmDialog = false },
-                    containerColor = MatteCharcoal,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     title = {
                         Text(
                             text = "Rebuild from Scratch?",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
-                            color = NeonCrimson
+                            color = MaterialTheme.colorScheme.error
                         )
                     },
                     text = {
@@ -1336,19 +1336,19 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                             Text(
                                 text = "This will wipe all transactions and scan history, reset account balances, and re-read all SMS and Gmail messages from the beginning, reapplying your rules.\n\nType 'REBUILD' to confirm:",
                                 fontSize = 12.sp,
-                                color = TextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             OutlinedTextField(
                                 value = confirmInput,
                                 onValueChange = { confirmInput = it },
-                                placeholder = { Text("REBUILD", color = TextMuted) },
+                                placeholder = { Text("REBUILD", color = CampusFoldColors.textMuted) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = InputBg,
-                                    unfocusedContainerColor = InputBg,
-                                    focusedBorderColor = NeonCrimson,
-                                    unfocusedBorderColor = BorderCharcoal
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    focusedBorderColor = MaterialTheme.colorScheme.error,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                                 )
                             )
                         }
@@ -1362,7 +1362,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 }
                             },
                             enabled = confirmInput.trim().equals("REBUILD", ignoreCase = true),
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonCrimson, contentColor = TextPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text("Rebuild Now", fontWeight = FontWeight.Bold)
@@ -1370,15 +1370,15 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                     },
                     dismissButton = {
                         TextButton(onClick = { showRebuildConfirmDialog = false }) {
-                            Text("Cancel", color = TextSecondary)
+                            Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 )
             }
 
             FoldCard(
-                containerColor = Color(0xFF261014),
-                borderColor = NeonCrimson.copy(alpha = 0.4f)
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1386,13 +1386,13 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(NeonCrimson.copy(alpha = 0.15f)),
+                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Warning,
                                 contentDescription = null,
-                                tint = NeonCrimson,
+                                tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1402,12 +1402,12 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 text = "Danger Zone",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = NeonCrimson
+                                color = MaterialTheme.colorScheme.error
                             )
                             Text(
                                 text = "Destructive data operations",
                                 fontSize = 11.sp,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                         }
                     }
@@ -1417,7 +1417,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                     Text(
                         text = "Reset transactions to ₹0.00 spend, or rebuild the entire database from SMS and Gmail inbox history.",
                         fontSize = 12.sp,
-                        color = TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
                     )
 
@@ -1430,10 +1430,10 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                         Button(
                             onClick = { showClearAllConfirmDialog = true },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = NeonCrimson.copy(alpha = 0.3f),
-                                contentColor = NeonCrimson
+                                containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.3f),
+                                contentColor = MaterialTheme.colorScheme.error
                             ),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, NeonCrimson.copy(alpha = 0.5f)),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -1443,8 +1443,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                         Button(
                             onClick = { showRebuildConfirmDialog = true },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = NeonCrimson,
-                                contentColor = TextPrimary
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
                             ),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.weight(1f)
@@ -1473,13 +1473,13 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(NeonPurple.copy(alpha = 0.15f)),
+                                .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = null,
-                                tint = NeonPurple,
+                                tint = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1489,12 +1489,12 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 text = "Local AI Engine & Fallbacks",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Fine-tune on-device AI tasks & auto-acceptance",
                                 fontSize = 11.sp,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                         }
                     }
@@ -1558,13 +1558,13 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(NeonCyan.copy(alpha = 0.15f)),
+                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.History,
                                 contentDescription = null,
-                                tint = NeonCyan,
+                                tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1574,12 +1574,12 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 text = "Scan History",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Recent inbox sync and ingestion logs",
                                 fontSize = 11.sp,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                         }
                     }
@@ -1590,7 +1590,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                         Text(
                             text = "No scan history recorded yet.",
                             fontSize = 12.sp,
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 8.dp)
                         )
                     } else {
@@ -1601,8 +1601,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(InputBg)
-                                        .border(1.dp, BorderCharcoal, RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                                         .padding(10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
@@ -1611,15 +1611,15 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             StatusPill(
                                                 text = scan.source.uppercase(),
-                                                bgColor = if (scan.source.contains("GMAIL", true)) NeonPurple.copy(alpha = 0.2f) else NeonCyan.copy(alpha = 0.2f),
-                                                textColor = if (scan.source.contains("GMAIL", true)) NeonPurple else NeonCyan,
+                                                bgColor = if (scan.source.contains("GMAIL", true)) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
+                                                textColor = if (scan.source.contains("GMAIL", true)) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
                                                 fontSize = 9.sp
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = historyFmt.format(Date(scan.startedAt)),
                                                 fontSize = 11.sp,
-                                                color = TextPrimary,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 fontWeight = FontWeight.Medium
                                             )
                                         }
@@ -1628,7 +1628,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                             text = "Read: ${scan.read}  •  Added: ${scan.added}  •  Dupes: ${scan.duplicatesSkipped}  •  Review: ${scan.sentToReview}",
                                             fontFamily = FontFamily.Monospace,
                                             fontSize = 10.sp,
-                                            color = TextSecondary
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -1648,13 +1648,13 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(NeonCyan.copy(alpha = 0.15f)),
+                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Security,
                                 contentDescription = null,
-                                tint = NeonCyan,
+                                tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1664,12 +1664,12 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 text = "Data Safety & Architecture",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Zero data loss during APK updates",
                                 fontSize = 11.sp,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                         }
                     }
@@ -1713,15 +1713,15 @@ private fun SafetyFeatureRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(InputBg)
-            .border(1.dp, BorderCharcoal, RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
             .padding(10.dp),
         verticalAlignment = Alignment.Top
     ) {
         Icon(
             imageVector = if (isActive) Icons.Default.CheckCircle else Icons.Default.Info,
             contentDescription = null,
-            tint = if (isActive) NeonEmerald else TextMuted,
+            tint = if (isActive) MaterialTheme.colorScheme.primary else CampusFoldColors.textMuted,
             modifier = Modifier
                 .size(16.dp)
                 .padding(top = 2.dp)
@@ -1732,13 +1732,13 @@ private fun SafetyFeatureRow(
                 text = title,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 fontSize = 10.sp,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 14.sp
             )
         }
@@ -1756,8 +1756,8 @@ private fun AiTaskSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(InputBg)
-            .border(1.dp, BorderCharcoal, RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
             .padding(10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -1771,13 +1771,13 @@ private fun AiTaskSwitchRow(
                 text = title,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 fontSize = 10.sp,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 13.sp
             )
         }
@@ -1785,10 +1785,10 @@ private fun AiTaskSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = NeonPurple,
-                checkedTrackColor = NeonPurple.copy(alpha = 0.4f),
-                uncheckedThumbColor = TextMuted,
-                uncheckedTrackColor = MatteCharcoal
+                checkedThumbColor = MaterialTheme.colorScheme.tertiary,
+                checkedTrackColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f),
+                uncheckedThumbColor = CampusFoldColors.textMuted,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainer
             )
         )
     }
@@ -1812,7 +1812,7 @@ fun UnparsedMessagesTabContent(
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = null,
-                    tint = NeonEmerald,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(44.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1820,13 +1820,13 @@ fun UnparsedMessagesTabContent(
                     text = "No Unparsed Messages",
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "All scanned messages matched bank regex or AI fallback cleanly.",
                     fontSize = 12.sp,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -1848,15 +1848,15 @@ fun UnparsedMessagesTabContent(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 StatusPill(
                                     text = msg.sender.ifBlank { "UNKNOWN" },
-                                    bgColor = NeonCrimson.copy(alpha = 0.15f),
-                                    textColor = NeonCrimson,
+                                    bgColor = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                                    textColor = MaterialTheme.colorScheme.error,
                                     fontSize = 10.sp
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 StatusPill(
                                     text = msg.source.uppercase(),
-                                    bgColor = BorderCharcoal,
-                                    textColor = TextSecondary,
+                                    bgColor = MaterialTheme.colorScheme.outlineVariant,
+                                    textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 9.sp
                                 )
                             }
@@ -1864,7 +1864,7 @@ fun UnparsedMessagesTabContent(
                                 text = dateFormat.format(Date(msg.receivedAt)),
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                         }
 
@@ -1874,12 +1874,12 @@ fun UnparsedMessagesTabContent(
                             text = msg.body,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 15.sp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(InputBg)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                 .padding(8.dp)
                         )
 
@@ -1893,8 +1893,8 @@ fun UnparsedMessagesTabContent(
                             Button(
                                 onClick = { onCreateTransaction(msg) },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = NeonEmerald,
-                                    contentColor = OledBlack
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.background
                                 ),
                                 shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
@@ -1909,7 +1909,7 @@ fun UnparsedMessagesTabContent(
                                 onClick = { onDeleteMessage(msg.id) },
                                 modifier = Modifier.size(28.dp)
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Delete, contentDescription = "Dismiss", tint = CampusFoldColors.textMuted, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -1947,12 +1947,12 @@ fun CreateTransactionFromUnparsedDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = {
             Text(
                 text = "Create Transaction",
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
@@ -1961,23 +1961,23 @@ fun CreateTransactionFromUnparsedDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("From sender: ", fontSize = 11.sp, color = TextMuted)
-                    StatusPill(text = message.sender.ifBlank { "UNKNOWN" }, bgColor = InputBg, textColor = NeonAmber, fontSize = 10.sp)
+                    Text("From sender: ", fontSize = 11.sp, color = CampusFoldColors.textMuted)
+                    StatusPill(text = message.sender.ifBlank { "UNKNOWN" }, bgColor = MaterialTheme.colorScheme.surfaceContainerLow, textColor = CampusFoldColors.warn, fontSize = 10.sp)
                 }
 
                 // Amount
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
-                    label = { Text("Amount (₹)", color = TextSecondary) },
+                    label = { Text("Amount (₹)", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 )
 
@@ -1985,14 +1985,14 @@ fun CreateTransactionFromUnparsedDialog(
                 OutlinedTextField(
                     value = vendorName,
                     onValueChange = { vendorName = it },
-                    label = { Text("Vendor / Merchant Name", color = TextSecondary) },
+                    label = { Text("Vendor / Merchant Name", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 )
 
@@ -2006,17 +2006,17 @@ fun CreateTransactionFromUnparsedDialog(
                         value = currentAccountName,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Account", color = TextSecondary) },
+                        label = { Text("Account", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountMenuExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(),
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = InputBg,
-                            unfocusedContainerColor = InputBg,
-                            focusedBorderColor = NeonEmerald,
-                            unfocusedBorderColor = BorderCharcoal
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                         )
                     )
                     ExposedDropdownMenu(
@@ -2052,17 +2052,17 @@ fun CreateTransactionFromUnparsedDialog(
                         value = currentCategoryName,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Category", color = TextSecondary) },
+                        label = { Text("Category", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryMenuExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(),
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = InputBg,
-                            unfocusedContainerColor = InputBg,
-                            focusedBorderColor = NeonEmerald,
-                            unfocusedBorderColor = BorderCharcoal
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                         )
                     )
                     ExposedDropdownMenu(
@@ -2089,7 +2089,7 @@ fun CreateTransactionFromUnparsedDialog(
                 }
 
                 // Transaction Type Chips
-                Text("Transaction Type:", fontSize = 11.sp, color = TextMuted)
+                Text("Transaction Type:", fontSize = 11.sp, color = CampusFoldColors.textMuted)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2112,15 +2112,15 @@ fun CreateTransactionFromUnparsedDialog(
                 OutlinedTextField(
                     value = descriptionText,
                     onValueChange = { descriptionText = it },
-                    label = { Text("Description / SMS Body", color = TextSecondary) },
+                    label = { Text("Description / SMS Body", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 )
             }
@@ -2149,14 +2149,14 @@ fun CreateTransactionFromUnparsedDialog(
                     )
                     onSaveTransaction(tx)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = OledBlack)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
             ) {
                 Text("Save Transaction", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -2178,12 +2178,12 @@ fun MergeVendorsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = {
             Text(
                 text = "Merge Vendor",
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
@@ -2191,12 +2191,12 @@ fun MergeVendorsDialog(
                 Text(
                     text = "Merge '${sourceVendor.friendlyName}' into another vendor:",
                     fontSize = 13.sp,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "All transactions and raw SMS keywords ('${sourceVendor.rawSmsKeyword}') mapped to '${sourceVendor.friendlyName}' will be reassigned to the selected surviving vendor. '${sourceVendor.friendlyName}' will then be removed.",
                     fontSize = 11.sp,
-                    color = TextMuted,
+                    color = CampusFoldColors.textMuted,
                     lineHeight = 15.sp
                 )
 
@@ -2204,7 +2204,7 @@ fun MergeVendorsDialog(
                     Text(
                         text = "No other vendors exist to merge into. Create another vendor first.",
                         fontSize = 12.sp,
-                        color = NeonAmber
+                        color = CampusFoldColors.warn
                     )
                 } else {
                     ExposedDropdownMenuBox(
@@ -2216,17 +2216,17 @@ fun MergeVendorsDialog(
                             value = currentTarget?.friendlyName ?: "Select target vendor",
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Surviving Target Vendor", color = TextSecondary) },
+                            label = { Text("Surviving Target Vendor", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .menuAnchor(),
                             shape = RoundedCornerShape(10.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = InputBg,
-                                unfocusedContainerColor = InputBg,
-                                focusedBorderColor = NeonCyan,
-                                unfocusedBorderColor = BorderCharcoal
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                             )
                         )
                         ExposedDropdownMenu(
@@ -2256,14 +2256,14 @@ fun MergeVendorsDialog(
                     }
                 },
                 enabled = selectedTargetId != null,
-                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = OledBlack)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)
             ) {
                 Text("Merge Vendors", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -2282,12 +2282,12 @@ fun DeleteCategoryReassignDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = {
             Text(
                 text = "Delete Category: ${categoryToDelete.name}",
                 fontWeight = FontWeight.Bold,
-                color = NeonCrimson
+                color = MaterialTheme.colorScheme.error
             )
         },
         text = {
@@ -2295,12 +2295,12 @@ fun DeleteCategoryReassignDialog(
                 Text(
                     text = "Where should transactions in '${categoryToDelete.name}' go?",
                     fontSize = 13.sp,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "All logged transactions and vendor defaults mapped to this category will be moved to the chosen category below.",
                     fontSize = 11.sp,
-                    color = TextMuted,
+                    color = CampusFoldColors.textMuted,
                     lineHeight = 15.sp
                 )
 
@@ -2313,17 +2313,17 @@ fun DeleteCategoryReassignDialog(
                         value = currentTargetName,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Reassign Transactions To", color = TextSecondary) },
+                        label = { Text("Reassign Transactions To", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(),
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = InputBg,
-                            unfocusedContainerColor = InputBg,
-                            focusedBorderColor = NeonCrimson,
-                            unfocusedBorderColor = BorderCharcoal
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.error,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                         )
                     )
                     ExposedDropdownMenu(
@@ -2353,14 +2353,14 @@ fun DeleteCategoryReassignDialog(
         confirmButton = {
             Button(
                 onClick = { onConfirmDelete(selectedTargetId) },
-                colors = ButtonDefaults.buttonColors(containerColor = NeonCrimson, contentColor = TextPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
             ) {
                 Text("Reassign & Delete", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -2382,12 +2382,12 @@ fun MergeCategoriesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = {
             Text(
                 text = "Merge Category",
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
@@ -2395,12 +2395,12 @@ fun MergeCategoriesDialog(
                 Text(
                     text = "Merge '${sourceCategory.name}' into another category:",
                     fontSize = 13.sp,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "All transactions, rules, and vendor mappings currently assigned to '${sourceCategory.name}' will be moved to the selected category. '${sourceCategory.name}' will be permanently deleted.",
                     fontSize = 11.sp,
-                    color = TextMuted,
+                    color = CampusFoldColors.textMuted,
                     lineHeight = 15.sp
                 )
 
@@ -2408,7 +2408,7 @@ fun MergeCategoriesDialog(
                     Text(
                         text = "No other categories exist to merge into. Create another category first.",
                         fontSize = 12.sp,
-                        color = NeonAmber
+                        color = CampusFoldColors.warn
                     )
                 } else {
                     ExposedDropdownMenuBox(
@@ -2420,17 +2420,17 @@ fun MergeCategoriesDialog(
                             value = currentTarget?.name ?: "Select target category",
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Surviving Target Category", color = TextSecondary) },
+                            label = { Text("Surviving Target Category", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .menuAnchor(),
                             shape = RoundedCornerShape(10.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = InputBg,
-                                unfocusedContainerColor = InputBg,
-                                focusedBorderColor = NeonAmber,
-                                unfocusedBorderColor = BorderCharcoal
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                focusedBorderColor = CampusFoldColors.warn,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                             )
                         )
                         ExposedDropdownMenu(
@@ -2460,14 +2460,14 @@ fun MergeCategoriesDialog(
                     }
                 },
                 enabled = selectedTargetId != null,
-                colors = ButtonDefaults.buttonColors(containerColor = NeonAmber, contentColor = OledBlack)
+                colors = ButtonDefaults.buttonColors(containerColor = CampusFoldColors.warnContainer, contentColor = CampusFoldColors.onWarnContainer)
             ) {
                 Text("Merge Categories", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )

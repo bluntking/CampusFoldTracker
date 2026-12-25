@@ -293,7 +293,7 @@ fun AnalyticsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(OledBlack)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         LazyColumn(
             modifier = Modifier
@@ -316,13 +316,13 @@ fun AnalyticsScreen(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                             Text(
                                 text = "True Spend Matrix",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
 
@@ -330,15 +330,15 @@ fun AnalyticsScreen(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(InputBg)
-                                .border(1.dp, BorderCharcoal, RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
                                 .padding(2.dp),
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (dateViewMode == DateViewMode.MONTH) MatteCharcoal else Color.Transparent)
+                                    .background(if (dateViewMode == DateViewMode.MONTH) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent)
                                     .clickable {
                                         dateViewMode = DateViewMode.MONTH
                                         monthOffset = 0
@@ -350,13 +350,13 @@ fun AnalyticsScreen(
                                     text = "Month",
                                     fontSize = 11.sp,
                                     fontWeight = if (dateViewMode == DateViewMode.MONTH) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (dateViewMode == DateViewMode.MONTH) NeonEmerald else TextSecondary
+                                    color = if (dateViewMode == DateViewMode.MONTH) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (dateViewMode == DateViewMode.WEEK) MatteCharcoal else Color.Transparent)
+                                    .background(if (dateViewMode == DateViewMode.WEEK) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent)
                                     .clickable {
                                         dateViewMode = DateViewMode.WEEK
                                         weekOffset = 0
@@ -368,7 +368,7 @@ fun AnalyticsScreen(
                                     text = "Week",
                                     fontSize = 11.sp,
                                     fontWeight = if (dateViewMode == DateViewMode.WEEK) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (dateViewMode == DateViewMode.WEEK) NeonCyan else TextSecondary
+                                    color = if (dateViewMode == DateViewMode.WEEK) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -381,8 +381,8 @@ fun AnalyticsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MatteCharcoal)
-                            .border(1.dp, BorderCharcoal, RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -393,7 +393,7 @@ fun AnalyticsScreen(
                             },
                             modifier = Modifier.size(28.dp)
                         ) {
-                            Icon(Icons.Default.ChevronLeft, contentDescription = "Previous", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.ChevronLeft, contentDescription = "Previous", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
 
                         Row(
@@ -404,10 +404,10 @@ fun AnalyticsScreen(
                                 text = periodLabel,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CampusFoldColors.textMuted, modifier = Modifier.size(16.dp))
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -425,7 +425,7 @@ fun AnalyticsScreen(
                                 Icon(
                                     Icons.Default.ChevronRight,
                                     contentDescription = "Next",
-                                    tint = if (if (dateViewMode == DateViewMode.MONTH) monthOffset < 0 else weekOffset < 0) TextSecondary else BorderCharcoal,
+                                    tint = if (if (dateViewMode == DateViewMode.MONTH) monthOffset < 0 else weekOffset < 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outlineVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -436,7 +436,7 @@ fun AnalyticsScreen(
                                 onClick = { showPeriodPickerSheet = true },
                                 modifier = Modifier.size(28.dp)
                             ) {
-                                Icon(Icons.Default.DateRange, contentDescription = "Select Period", tint = NeonCyan, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.DateRange, contentDescription = "Select Period", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -446,8 +446,8 @@ fun AnalyticsScreen(
             // Interactive Donut Chart Card
             item {
                 FoldCard(
-                    containerColor = MatteCharcoal,
-                    borderColor = BorderCharcoal
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant
                 ) {
                     Column(
                         modifier = Modifier
@@ -460,7 +460,7 @@ fun AnalyticsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(InputBg)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                 .padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -468,7 +468,7 @@ fun AnalyticsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (breakdownMode == ChartBreakdownMode.CATEGORY) MatteCharcoal else Color.Transparent)
+                                    .background(if (breakdownMode == ChartBreakdownMode.CATEGORY) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent)
                                     .clickable {
                                         breakdownMode = ChartBreakdownMode.CATEGORY
                                         selectedSliceId = null
@@ -480,7 +480,7 @@ fun AnalyticsScreen(
                                     text = "By Category",
                                     fontSize = 11.sp,
                                     fontWeight = if (breakdownMode == ChartBreakdownMode.CATEGORY) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (breakdownMode == ChartBreakdownMode.CATEGORY) NeonEmerald else TextSecondary
+                                    color = if (breakdownMode == ChartBreakdownMode.CATEGORY) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
@@ -488,7 +488,7 @@ fun AnalyticsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (breakdownMode == ChartBreakdownMode.CAMPUS_VENDOR) MatteCharcoal else Color.Transparent)
+                                    .background(if (breakdownMode == ChartBreakdownMode.CAMPUS_VENDOR) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent)
                                     .clickable {
                                         breakdownMode = ChartBreakdownMode.CAMPUS_VENDOR
                                         selectedSliceId = null
@@ -500,7 +500,7 @@ fun AnalyticsScreen(
                                     text = "By Campus Vendor",
                                     fontSize = 11.sp,
                                     fontWeight = if (breakdownMode == ChartBreakdownMode.CAMPUS_VENDOR) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (breakdownMode == ChartBreakdownMode.CAMPUS_VENDOR) NeonCyan else TextSecondary
+                                    color = if (breakdownMode == ChartBreakdownMode.CAMPUS_VENDOR) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -519,19 +519,19 @@ fun AnalyticsScreen(
                                     Icon(
                                         Icons.Default.PieChart,
                                         contentDescription = null,
-                                        tint = TextMuted,
+                                        tint = CampusFoldColors.textMuted,
                                         modifier = Modifier.size(44.dp)
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
                                         text = "No Personal Expenses in $periodLabel",
                                         fontSize = 12.sp,
-                                        color = TextSecondary
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
                                         text = "True personal share is calculated from EXPENSE rows.",
                                         fontSize = 10.sp,
-                                        color = TextMuted
+                                        color = CampusFoldColors.textMuted
                                     )
                                 }
                             }
@@ -627,14 +627,14 @@ fun AnalyticsScreen(
                                         MonospaceCurrencyText(
                                             amount = selectedSlice.amount,
                                             fontSize = 18.sp,
-                                            color = TextPrimary
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = "${selectedSlice.percentage.toInt()}% of personal spend",
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
-                                            color = TextMuted
+                                            color = CampusFoldColors.textMuted
                                         )
                                     } else {
                                         Text(
@@ -642,26 +642,26 @@ fun AnalyticsScreen(
                                             fontFamily = FontFamily.Monospace,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = TextMuted
+                                            color = CampusFoldColors.textMuted
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         MonospaceCurrencyText(
                                             amount = selectedPeriodTotalTrueSpend,
                                             fontSize = 20.sp,
-                                            color = TextPrimary
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = "Tap slice for details",
                                             fontSize = 9.sp,
-                                            color = TextMuted
+                                            color = CampusFoldColors.textMuted
                                         )
                                     }
                                 }
                             }
 
                             Spacer(modifier = Modifier.height(14.dp))
-                            Divider(color = BorderCharcoal, thickness = 1.dp)
+                            Divider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
                             Spacer(modifier = Modifier.height(10.dp))
 
                             // Interactive Legend List
@@ -704,7 +704,7 @@ fun AnalyticsScreen(
                                                     text = slice.name,
                                                     fontSize = 12.sp,
                                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                    color = TextPrimary,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1
                                                 )
                                             }
@@ -714,13 +714,13 @@ fun AnalyticsScreen(
                                                     text = "${slice.percentage.toInt()}%",
                                                     fontFamily = FontFamily.Monospace,
                                                     fontSize = 11.sp,
-                                                    color = TextMuted
+                                                    color = CampusFoldColors.textMuted
                                                 )
                                                 Spacer(modifier = Modifier.width(12.dp))
                                                 MonospaceCurrencyText(
                                                     amount = slice.amount,
                                                     fontSize = 13.sp,
-                                                    color = if (isSelected) slice.color else TextPrimary
+                                                    color = if (isSelected) slice.color else MaterialTheme.colorScheme.onSurface
                                                 )
                                             }
                                         }
@@ -738,7 +738,7 @@ fun AnalyticsScreen(
                                                 },
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = slice.color,
-                                                    contentColor = OledBlack
+                                                    contentColor = if (contrastRatio(Color.Black, slice.color) >= contrastRatio(Color.White, slice.color)) Color.Black else Color.White
                                                 ),
                                                 shape = RoundedCornerShape(8.dp),
                                                 modifier = Modifier
@@ -783,7 +783,7 @@ fun AnalyticsScreen(
                         Icon(
                             Icons.Default.Insights,
                             contentDescription = null,
-                            tint = NeonAmber,
+                            tint = CampusFoldColors.warn,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -793,7 +793,7 @@ fun AnalyticsScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             letterSpacing = 1.sp,
-                            color = TextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
@@ -801,7 +801,7 @@ fun AnalyticsScreen(
                         text = "Real-time Audits",
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                 }
             }
@@ -832,7 +832,7 @@ fun AnalyticsScreen(
                         Icon(
                             Icons.Default.Speed,
                             contentDescription = null,
-                            tint = NeonEmerald,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -842,14 +842,14 @@ fun AnalyticsScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             letterSpacing = 1.sp,
-                            color = TextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
                     TextButton(onClick = { showOverallBudgetDialog = true }) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(12.dp), tint = NeonCyan)
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.secondary)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Set Overall", fontSize = 11.sp, color = NeonCyan)
+                        Text("Set Overall", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
             }
@@ -877,8 +877,8 @@ fun AnalyticsScreen(
     if (showPeriodPickerSheet) {
         ModalBottomSheet(
             onDismissRequest = { showPeriodPickerSheet = false },
-            containerColor = CardElevated,
-            dragHandle = { BottomSheetDefaults.DragHandle(color = BorderCharcoal) }
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) }
         ) {
             PeriodPickerContent(
                 currentMode = dateViewMode,
@@ -900,14 +900,14 @@ fun AnalyticsScreen(
 
         AlertDialog(
             onDismissRequest = { showOverallBudgetDialog = false },
-            containerColor = MatteCharcoal,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             title = {
                 Text(
                     text = "Set Overall Monthly Budget",
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
@@ -915,20 +915,20 @@ fun AnalyticsScreen(
                     Text(
                         text = "Applies to true personal expenses across all campus activities. High-priority alerts fire at 50%, 70%, 90%, and 100%.",
                         fontSize = 12.sp,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = budgetInput,
                         onValueChange = { budgetInput = it },
-                        label = { Text("Monthly Target ₹", color = TextSecondary) },
+                        label = { Text("Monthly Target ₹", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = InputBg,
-                            unfocusedContainerColor = InputBg,
-                            focusedBorderColor = NeonCyan,
-                            unfocusedBorderColor = BorderCharcoal
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                         )
                     )
                 }
@@ -940,14 +940,14 @@ fun AnalyticsScreen(
                         viewModel.setOverallMonthlyBudget(amount)
                         showOverallBudgetDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = OledBlack)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)
                 ) {
                     Text("Save Budget", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showOverallBudgetDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -959,14 +959,14 @@ fun AnalyticsScreen(
 
         AlertDialog(
             onDismissRequest = { categoryToEditBudget = null },
-            containerColor = MatteCharcoal,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             title = {
                 Text(
                     text = "Set Budget for ${cat.categoryName}",
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
@@ -974,20 +974,20 @@ fun AnalyticsScreen(
                     Text(
                         text = "Current spend: ₹${cat.totalSpent.toInt()}. Alerts will trigger when crossing 50%, 70%, 90%, and 100%.",
                         fontSize = 12.sp,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = budgetInput,
                         onValueChange = { budgetInput = it },
-                        label = { Text("Category Monthly Target ₹", color = TextSecondary) },
+                        label = { Text("Category Monthly Target ₹", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = InputBg,
-                            unfocusedContainerColor = InputBg,
-                            focusedBorderColor = NeonEmerald,
-                            unfocusedBorderColor = BorderCharcoal
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                         )
                     )
                 }
@@ -999,14 +999,14 @@ fun AnalyticsScreen(
                         viewModel.updateCategoryBudget(cat.categoryId, amount)
                         categoryToEditBudget = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = OledBlack)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
                     Text("Update", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { categoryToEditBudget = null }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -1020,8 +1020,8 @@ fun AnalyticsScreen(
 @Composable
 fun BurnRateWarningCard(burnRateWarnings: List<BurnRateInsight>) {
     FoldCard(
-        containerColor = if (burnRateWarnings.isNotEmpty()) CardElevated else MatteCharcoal,
-        borderColor = if (burnRateWarnings.isNotEmpty()) NeonCrimson.copy(alpha = 0.6f) else BorderCharcoal
+        containerColor = if (burnRateWarnings.isNotEmpty()) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+        borderColor = if (burnRateWarnings.isNotEmpty()) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -1033,7 +1033,7 @@ fun BurnRateWarningCard(burnRateWarnings: List<BurnRateInsight>) {
                     Icon(
                         imageVector = Icons.Default.LocalFireDepartment,
                         contentDescription = null,
-                        tint = if (burnRateWarnings.isNotEmpty()) NeonCrimson else NeonEmerald,
+                        tint = if (burnRateWarnings.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1041,14 +1041,14 @@ fun BurnRateWarningCard(burnRateWarnings: List<BurnRateInsight>) {
                         text = "Burn Rate Warning",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
                 StatusPill(
                     text = if (burnRateWarnings.isNotEmpty()) "${burnRateWarnings.size} CRITICAL" else "HEALTHY",
-                    bgColor = if (burnRateWarnings.isNotEmpty()) PillBgExpense else PillBgIncome,
-                    textColor = if (burnRateWarnings.isNotEmpty()) PillTextExpense else PillTextIncome,
+                    bgColor = if (burnRateWarnings.isNotEmpty()) CampusFoldColors.expenseContainer else CampusFoldColors.incomeContainer,
+                    textColor = if (burnRateWarnings.isNotEmpty()) CampusFoldColors.onExpenseContainer else CampusFoldColors.onIncomeContainer,
                     fontSize = 9.sp
                 )
             }
@@ -1061,13 +1061,13 @@ fun BurnRateWarningCard(burnRateWarnings: List<BurnRateInsight>) {
                     text = "${topWarning.categoryName} is pacing ${topWarning.pacingAheadPercent.toInt()}% ahead of monthly schedule!",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = NeonCrimson
+                    color = MaterialTheme.colorScheme.error
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "${topWarning.spentPercent.toInt()}% of budget spent (₹${topWarning.spent.toInt()}/₹${topWarning.budget.toInt()}) while only ${topWarning.daysElapsedPercent.toInt()}% of the month has elapsed.",
                     fontSize = 11.sp,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 15.sp
                 )
 
@@ -1077,14 +1077,14 @@ fun BurnRateWarningCard(burnRateWarnings: List<BurnRateInsight>) {
                         text = "+ ${burnRateWarnings.size - 1} other category pacing ahead: ${burnRateWarnings.drop(1).joinToString { it.categoryName }}",
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                 }
             } else {
                 Text(
                     text = "All category spends are pacing within or below the month's elapsed days. No overburn detected.",
                     fontSize = 11.sp,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -1094,8 +1094,8 @@ fun BurnRateWarningCard(burnRateWarnings: List<BurnRateInsight>) {
 @Composable
 fun HighFrequencyLeaksCard(leaks: List<HighFrequencyLeak>) {
     FoldCard(
-        containerColor = if (leaks.isNotEmpty()) CardElevated else MatteCharcoal,
-        borderColor = if (leaks.isNotEmpty()) NeonAmber.copy(alpha = 0.6f) else BorderCharcoal
+        containerColor = if (leaks.isNotEmpty()) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+        borderColor = if (leaks.isNotEmpty()) CampusFoldColors.warn.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -1107,7 +1107,7 @@ fun HighFrequencyLeaksCard(leaks: List<HighFrequencyLeak>) {
                     Icon(
                         imageVector = Icons.Default.Repeat,
                         contentDescription = null,
-                        tint = if (leaks.isNotEmpty()) NeonAmber else NeonEmerald,
+                        tint = if (leaks.isNotEmpty()) CampusFoldColors.warn else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1115,14 +1115,14 @@ fun HighFrequencyLeaksCard(leaks: List<HighFrequencyLeak>) {
                         text = "High-Frequency Micro-Leaks",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
                 StatusPill(
                     text = if (leaks.isNotEmpty()) ">5 VISITS/WEEK" else "NO LEAKS",
-                    bgColor = if (leaks.isNotEmpty()) PillBgCard else PillBgIncome,
-                    textColor = if (leaks.isNotEmpty()) PillTextCard else PillTextIncome,
+                    bgColor = if (leaks.isNotEmpty()) CampusFoldColors.warnContainer else CampusFoldColors.incomeContainer,
+                    textColor = if (leaks.isNotEmpty()) CampusFoldColors.onWarnContainer else CampusFoldColors.onIncomeContainer,
                     fontSize = 9.sp
                 )
             }
@@ -1142,19 +1142,19 @@ fun HighFrequencyLeaksCard(leaks: List<HighFrequencyLeak>) {
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(NeonAmber)
+                                        .background(CampusFoldColors.warn)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "${leak.vendorName} (${leak.transactionCount} visits this week)",
                                     fontSize = 12.sp,
-                                    color = TextPrimary
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             MonospaceCurrencyText(
                                 amount = leak.totalSpent,
                                 fontSize = 12.sp,
-                                color = NeonAmber
+                                color = CampusFoldColors.warn
                             )
                         }
                     }
@@ -1163,7 +1163,7 @@ fun HighFrequencyLeaksCard(leaks: List<HighFrequencyLeak>) {
                 Text(
                     text = "No campus vendors have exceeded 5 visits in the last 7 days. Micro-spends remain well under control.",
                     fontSize = 11.sp,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -1173,8 +1173,8 @@ fun HighFrequencyLeaksCard(leaks: List<HighFrequencyLeak>) {
 @Composable
 fun WeekOverWeekSpikeCard(spike: WeekOverWeekSpike?) {
     FoldCard(
-        containerColor = if (spike != null) CardElevated else MatteCharcoal,
-        borderColor = if (spike != null) NeonCyan.copy(alpha = 0.6f) else BorderCharcoal
+        containerColor = if (spike != null) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+        borderColor = if (spike != null) MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -1186,7 +1186,7 @@ fun WeekOverWeekSpikeCard(spike: WeekOverWeekSpike?) {
                     Icon(
                         imageVector = Icons.Default.TrendingUp,
                         contentDescription = null,
-                        tint = if (spike != null) NeonCyan else NeonEmerald,
+                        tint = if (spike != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1194,14 +1194,14 @@ fun WeekOverWeekSpikeCard(spike: WeekOverWeekSpike?) {
                         text = "Week-over-Week Spike",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
                 StatusPill(
                     text = if (spike != null) "+${spike.percentIncrease.toInt()}% WOW" else "BALANCED",
-                    bgColor = if (spike != null) InputBg else PillBgIncome,
-                    textColor = if (spike != null) NeonCyan else PillTextIncome,
+                    bgColor = if (spike != null) MaterialTheme.colorScheme.surfaceContainerLow else CampusFoldColors.incomeContainer,
+                    textColor = if (spike != null) MaterialTheme.colorScheme.secondary else CampusFoldColors.onIncomeContainer,
                     fontSize = 9.sp
                 )
             }
@@ -1213,20 +1213,20 @@ fun WeekOverWeekSpikeCard(spike: WeekOverWeekSpike?) {
                     text = "${spike.categoryName} spiked by +₹${spike.increaseAmount.toInt()} (+${spike.percentIncrease.toInt()}%) compared to previous 7 days.",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Current 7 days: ₹${spike.currentWeekSpend.toInt()}  •  Previous 7 days: ₹${spike.previousWeekSpend.toInt()}",
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = TextMuted
+                    color = CampusFoldColors.textMuted
                 )
             } else {
                 Text(
                     text = "Weekly spending is steady or lower across all categories compared to the preceding 7 days.",
                     fontSize = 11.sp,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -1247,15 +1247,15 @@ fun OverallBudgetProgressCard(
     val pct = if (overallBudget > 0.0) ((totalSpend / overallBudget) * 100.0).toInt() else 0
 
     val barColor = when {
-        pct >= 100 -> NeonCrimson
-        pct >= 90 -> NeonCrimson
-        pct >= 70 -> NeonAmber
-        pct >= 50 -> NeonCyan
-        else -> NeonEmerald
+        pct >= 100 -> MaterialTheme.colorScheme.error
+        pct >= 90 -> MaterialTheme.colorScheme.error
+        pct >= 70 -> CampusFoldColors.warn
+        pct >= 50 -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.primary
     }
 
     FoldCard(
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         borderColor = barColor.copy(alpha = 0.5f)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -1270,19 +1270,19 @@ fun OverallBudgetProgressCard(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                     Row(verticalAlignment = Alignment.Bottom) {
                         MonospaceCurrencyText(
                             amount = totalSpend,
                             fontSize = 18.sp,
-                            color = TextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = " / ₹${overallBudget.toInt()}",
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 2.dp)
                         )
                     }
@@ -1306,7 +1306,7 @@ fun OverallBudgetProgressCard(
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp)),
                 color = barColor,
-                trackColor = InputBg
+                trackColor = MaterialTheme.colorScheme.surfaceContainerLow
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -1320,13 +1320,13 @@ fun OverallBudgetProgressCard(
                     text = "Remaining: ₹${remaining.toInt()}",
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = "Alerts: 50%, 70%, 90%, 100%",
                     fontSize = 9.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = TextMuted
+                    color = CampusFoldColors.textMuted
                 )
             }
         }
@@ -1344,19 +1344,19 @@ fun CategoryBudgetProgressRow(
     val progress = if (budget > 0.0) (spent / budget).toFloat().coerceIn(0f, 1f) else 0f
 
     val barColor = when {
-        pct >= 100 -> NeonCrimson
-        pct >= 90 -> NeonCrimson
-        pct >= 70 -> NeonAmber
-        pct >= 50 -> NeonCyan
-        else -> NeonEmerald
+        pct >= 100 -> MaterialTheme.colorScheme.error
+        pct >= 90 -> MaterialTheme.colorScheme.error
+        pct >= 70 -> CampusFoldColors.warn
+        pct >= 50 -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.primary
     }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(MatteCharcoal)
-            .border(1.dp, BorderCharcoal, RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
             .clickable { onEditBudget() }
             .padding(12.dp)
     ) {
@@ -1375,7 +1375,7 @@ fun CategoryBudgetProgressRow(
                                 try {
                                     Color(android.graphics.Color.parseColor(categorySpending.colorHex))
                                 } catch (e: Exception) {
-                                    NeonEmerald
+                                    MaterialTheme.colorScheme.primary
                                 }
                             )
                     )
@@ -1384,7 +1384,7 @@ fun CategoryBudgetProgressRow(
                         text = categorySpending.categoryName,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -1392,13 +1392,13 @@ fun CategoryBudgetProgressRow(
                     MonospaceCurrencyText(
                         amount = spent,
                         fontSize = 12.sp,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = " / ₹${budget.toInt()}",
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     StatusPill(
@@ -1419,7 +1419,7 @@ fun CategoryBudgetProgressRow(
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp)),
                 color = barColor,
-                trackColor = InputBg
+                trackColor = MaterialTheme.colorScheme.surfaceContainerLow
             )
         }
     }
@@ -1482,8 +1482,8 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
     }
 
     FoldCard(
-        containerColor = MatteCharcoal,
-        borderColor = BorderCharcoal
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        borderColor = MaterialTheme.colorScheme.outlineVariant
     ) {
         Column(
             modifier = Modifier
@@ -1500,7 +1500,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                     Icon(
                         Icons.Default.AutoGraph,
                         contentDescription = null,
-                        tint = NeonCyan,
+                        tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1511,13 +1511,13 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                             letterSpacing = 1.sp,
-                            color = TextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = if (period == ComparisonPeriod.WEEK_OVER_WEEK) "Week-over-Week Area" else "Month-over-Month Area",
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
-                            color = TextMuted
+                            color = CampusFoldColors.textMuted
                         )
                     }
                 }
@@ -1526,8 +1526,8 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(InputBg)
-                        .border(1.dp, BorderCharcoal, RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                         .padding(2.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -1561,8 +1561,8 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(InputBg)
-                        .border(1.dp, BorderCharcoal, RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                         .padding(2.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -1583,7 +1583,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                         text = "✕ Reset Inspection",
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = NeonAmber,
+                        color = CampusFoldColors.warn,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
@@ -1595,7 +1595,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                         text = "Drag/Tap to Inspect",
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                 }
             }
@@ -1614,8 +1614,8 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(InputBg)
-                        .border(1.dp, NeonCyan.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -1626,27 +1626,27 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            color = NeonCyan
+                            color = MaterialTheme.colorScheme.secondary
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "Curr: ",
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                             if (inspectedPoint.isFuture) {
                                 Text(
                                     text = "-- (Future)",
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    color = TextMuted
+                                    color = CampusFoldColors.textMuted
                                 )
                             } else {
                                 MonospaceCurrencyText(
                                     amount = currVal,
                                     fontSize = 13.sp,
-                                    color = NeonCyan
+                                    color = MaterialTheme.colorScheme.secondary
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
@@ -1654,19 +1654,19 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                                 text = "Prev: ",
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                             MonospaceCurrencyText(
                                 amount = prevVal,
                                 fontSize = 13.sp,
-                                color = Color(0xFF9CA3AF)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
                     if (!inspectedPoint.isFuture) {
                         val diffSign = if (diffVal > 0) "+" else ""
-                        val diffColor = if (diffVal > 0) NeonAmber else NeonEmerald
+                        val diffColor = if (diffVal > 0) CampusFoldColors.warn else MaterialTheme.colorScheme.primary
                         StatusPill(
                             text = "$diffSign₹${diffVal.toInt()}",
                             bgColor = diffColor.copy(alpha = 0.18f),
@@ -1686,8 +1686,8 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(InputBg)
-                        .border(1.dp, BorderCharcoal, RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -1699,12 +1699,12 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                             fontSize = 9.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            color = NeonCyan
+                            color = MaterialTheme.colorScheme.secondary
                         )
                         MonospaceCurrencyText(
                             amount = currentTotal,
                             fontSize = 16.sp,
-                            color = NeonCyan
+                            color = MaterialTheme.colorScheme.secondary
                         )
                     }
 
@@ -1715,17 +1715,17 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                             fontSize = 9.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            color = TextMuted
+                            color = CampusFoldColors.textMuted
                         )
                         MonospaceCurrencyText(
                             amount = previousTotal,
                             fontSize = 14.sp,
-                            color = Color(0xFF9CA3AF)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     // Pct Badge
-                    val badgeColor = if (diffTotal > 0) NeonAmber else if (diffTotal < 0) NeonEmerald else TextMuted
+                    val badgeColor = if (diffTotal > 0) CampusFoldColors.warn else if (diffTotal < 0) MaterialTheme.colorScheme.primary else CampusFoldColors.textMuted
                     val badgeSign = if (diffTotal > 0) "+" else ""
                     StatusPill(
                         text = "$badgeSign$pctChange%",
@@ -1751,6 +1751,12 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
             }
             val effectiveMax = maxVal * 1.15
 
+            val canvasGridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+            val canvasBaselineColor = MaterialTheme.colorScheme.outlineVariant
+            val canvasPrevLineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+            val canvasCurrColor = MaterialTheme.colorScheme.secondary
+            val canvasGuideColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            val canvasDotCoreColor = MaterialTheme.colorScheme.surfaceContainer
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1802,7 +1808,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                 val xStep = if (nPoints > 1) chartWidth / (nPoints - 1) else 0f
 
                 // Draw Horizontal Subtle Dashed Gridlines
-                val gridColor = Color(0xFF2B2F38)
+                val gridColor = canvasGridColor
                 val gridDash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
                 for (fraction in listOf(0.25f, 0.5f, 0.75f)) {
                     val gy = baselineY - fraction * chartHeight
@@ -1817,7 +1823,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
 
                 // Baseline line
                 drawLine(
-                    color = Color(0xFF383D48),
+                    color = canvasBaselineColor,
                     start = Offset(paddingLeft, baselineY),
                     end = Offset(size.width - paddingRight, baselineY),
                     strokeWidth = 1.5f
@@ -1841,8 +1847,8 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                 if (prevPoints.isNotEmpty()) {
                     val prevFillBrush = Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF6B7280).copy(alpha = 0.28f),
-                            Color(0xFF374151).copy(alpha = 0.04f)
+                            canvasPrevLineColor.copy(alpha = 0.22f),
+                            canvasPrevLineColor.copy(alpha = 0.03f)
                         ),
                         startY = paddingTop,
                         endY = baselineY
@@ -1853,7 +1859,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                     val prevLinePath = buildSmoothPath(prevPoints, baselineY, closeForFill = false)
                     drawPath(
                         prevLinePath,
-                        color = Color(0xFF9CA3AF).copy(alpha = 0.85f),
+                        color = canvasPrevLineColor,
                         style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
                     )
                 }
@@ -1862,8 +1868,8 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                 if (currPoints.isNotEmpty()) {
                     val currFillBrush = Brush.verticalGradient(
                         colors = listOf(
-                            NeonCyan.copy(alpha = 0.40f),
-                            NeonCyan.copy(alpha = 0.04f)
+                            canvasCurrColor.copy(alpha = 0.35f),
+                            canvasCurrColor.copy(alpha = 0.03f)
                         ),
                         startY = paddingTop,
                         endY = baselineY
@@ -1874,24 +1880,24 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                     val currLinePath = buildSmoothPath(currPoints, baselineY, closeForFill = false)
                     drawPath(
                         currLinePath,
-                        color = NeonCyan,
+                        color = canvasCurrColor,
                         style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                     )
 
                     // Glowing Head Dot on the latest active point
                     val lastPt = currPoints.last()
                     drawCircle(
-                        color = NeonCyan.copy(alpha = 0.35f),
+                        color = canvasCurrColor.copy(alpha = 0.35f),
                         radius = 8.dp.toPx(),
                         center = lastPt
                     )
                     drawCircle(
-                        color = NeonCyan,
+                        color = canvasCurrColor,
                         radius = 4.dp.toPx(),
                         center = lastPt
                     )
                     drawCircle(
-                        color = Color.White,
+                        color = canvasDotCoreColor,
                         radius = 1.8.dp.toPx(),
                         center = lastPt
                     )
@@ -1904,7 +1910,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
 
                     // Vertical guideline
                     drawLine(
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = canvasGuideColor,
                         start = Offset(scrubX, paddingTop),
                         end = Offset(scrubX, baselineY),
                         strokeWidth = 1.5.dp.toPx(),
@@ -1914,7 +1920,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                     // Dot on previous period
                     if (sIdx in prevPoints.indices) {
                         drawCircle(
-                            color = Color(0xFF9CA3AF),
+                            color = canvasPrevLineColor,
                             radius = 4.dp.toPx(),
                             center = prevPoints[sIdx]
                         )
@@ -1924,12 +1930,12 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                     val currPt = currPoints.getOrNull(activePoints.indexOfFirst { it.index == sIdx })
                     if (currPt != null) {
                         drawCircle(
-                            color = NeonCyan,
+                            color = canvasCurrColor,
                             radius = 5.dp.toPx(),
                             center = currPt
                         )
                         drawCircle(
-                            color = Color.White,
+                            color = canvasDotCoreColor,
                             radius = 2.dp.toPx(),
                             center = currPt
                         )
@@ -1954,7 +1960,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = if (isScrubbed) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isScrubbed) NeonCyan else TextMuted
+                            color = if (isScrubbed) MaterialTheme.colorScheme.secondary else CampusFoldColors.textMuted
                         )
                     }
                 } else {
@@ -1967,7 +1973,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = if (isScrubbed) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isScrubbed) NeonCyan else TextMuted
+                            color = if (isScrubbed) MaterialTheme.colorScheme.secondary else CampusFoldColors.textMuted
                         )
                     }
                 }
@@ -1985,7 +1991,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .background(NeonCyan, CircleShape)
+                        .background(MaterialTheme.colorScheme.secondary, CircleShape)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -1993,7 +1999,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Medium,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Spacer(modifier = Modifier.width(20.dp))
@@ -2002,7 +2008,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .background(Color(0xFF9CA3AF), CircleShape)
+                        .background(MaterialTheme.colorScheme.outline, CircleShape)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -2010,7 +2016,7 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Medium,
-                    color = TextMuted
+                    color = CampusFoldColors.textMuted
                 )
             }
         }
@@ -2026,7 +2032,7 @@ private fun ComparisonTabPill(
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(if (isSelected) NeonCyan else Color.Transparent)
+            .background(if (isSelected) MaterialTheme.colorScheme.secondary else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
@@ -2036,7 +2042,7 @@ private fun ComparisonTabPill(
             fontSize = 10.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            color = if (isSelected) OledBlack else TextSecondary
+            color = if (isSelected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -2259,20 +2265,20 @@ fun PeriodPickerContent(
             fontFamily = FontFamily.Monospace,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            color = TextSecondary
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MatteCharcoal, RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
                 .padding(4.dp)
         ) {
             Button(
                 onClick = { mode = DateViewMode.MONTH },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (mode == DateViewMode.MONTH) NeonEmerald else Color.Transparent,
-                    contentColor = if (mode == DateViewMode.MONTH) OledBlack else TextSecondary
+                    containerColor = if (mode == DateViewMode.MONTH) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    contentColor = if (mode == DateViewMode.MONTH) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant
                 ),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.weight(1f)
@@ -2282,8 +2288,8 @@ fun PeriodPickerContent(
             Button(
                 onClick = { mode = DateViewMode.WEEK },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (mode == DateViewMode.WEEK) NeonCyan else Color.Transparent,
-                    contentColor = if (mode == DateViewMode.WEEK) OledBlack else TextSecondary
+                    containerColor = if (mode == DateViewMode.WEEK) MaterialTheme.colorScheme.secondary else Color.Transparent,
+                    contentColor = if (mode == DateViewMode.WEEK) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant
                 ),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.weight(1f)
@@ -2334,11 +2340,11 @@ fun PeriodPickerContent(
                 ) {
                     Text(
                         text = label,
-                        color = if (isSelected) NeonCyan else TextPrimary,
+                        color = if (isSelected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                     )
                     if (isSelected) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                     }
                 }
             }

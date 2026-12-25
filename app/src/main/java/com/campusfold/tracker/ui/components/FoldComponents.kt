@@ -29,14 +29,14 @@ import java.text.NumberFormat
 import java.util.Locale
 
 /**
- * Signature Rounded Card with subtle border, adapting seamlessly to Material 3 themes.
+ * Borderless tonal Material 3 rounded card (supports optional explicit border for alert states).
  */
 @Composable
 fun FoldCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
-    containerColor: Color = MatteCharcoal,
-    borderColor: Color = BorderCharcoal,
+    cornerRadius: Dp = 24.dp,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    borderColor: Color = Color.Transparent,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -54,7 +54,11 @@ fun FoldCard(
                         )
                 } else Modifier
             )
-            .border(1.dp, borderColor, RoundedCornerShape(cornerRadius)),
+            .then(
+                if (borderColor != Color.Transparent) {
+                    Modifier.border(1.dp, borderColor, RoundedCornerShape(cornerRadius))
+                } else Modifier
+            ),
         shape = RoundedCornerShape(cornerRadius),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         content = content
@@ -139,7 +143,8 @@ fun MonospaceCurrencyText(
             fontFamily = FontFamily.Monospace,
             fontWeight = fontWeight,
             fontSize = fontSize,
-            color = color
+            color = color,
+            style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
         )
     }
 }

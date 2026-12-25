@@ -67,11 +67,15 @@ fun BalanceCard(
     }
 
     Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MatteCharcoal),
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         modifier = modifier.fillMaxWidth()
     ) {
+        val onHero = MaterialTheme.colorScheme.onPrimaryContainer
+        val onHeroSubtle = onHero.copy(alpha = 0.72f)
+        val badgeBg = onHero.copy(alpha = 0.12f)
+        val hairline = onHero.copy(alpha = 0.14f)
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -90,15 +94,15 @@ fun BalanceCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(NeonEmerald.copy(alpha = 0.12f)),
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(badgeBg),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Default.AccountBalance,
                             contentDescription = null,
-                            tint = NeonEmerald,
+                            tint = onHero,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -106,35 +110,35 @@ fun BalanceCard(
                         text = "NET AVAILABLE BALANCE",
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Medium,
-                        color = TextMuted,
+                        fontWeight = FontWeight.SemiBold,
+                        color = onHeroSubtle,
                         letterSpacing = 0.8.sp
                     )
                 }
 
                 IconButton(
                     onClick = onToggleBalanceVisibility,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = if (isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                         contentDescription = if (isBalanceHidden) "Show balances" else "Hide balances",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
+                        tint = onHeroSubtle,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Headline Net Amount (animated count-up with tabular numerals)
             val netRupees = netOverview.netAvailableBalance
             if (isBalanceHidden) {
                 Text(
                     text = "₹ ••••••••",
-                    fontSize = 30.sp,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
+                    color = onHero,
                     letterSpacing = (-0.5).sp
                 )
             } else {
@@ -142,15 +146,15 @@ fun BalanceCard(
                 AnimatedCurrencyText(
                     targetAmount = kotlin.math.abs(netRupees),
                     prefix = "${sign}₹",
-                    fontSize = 30.sp,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (netOverview.netAvailableBalancePaise < 0) NeonRose else TextPrimary,
+                    color = onHero,
                     style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-0.6).sp)
                 )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Divider(color = BorderCharcoal.copy(alpha = 0.6f), thickness = 1.dp)
+            HorizontalDivider(color = hairline, thickness = 1.dp)
             Spacer(modifier = Modifier.height(14.dp))
 
             // Breakdown: Savings vs Credit Card Owed
@@ -163,7 +167,7 @@ fun BalanceCard(
                     Text(
                         text = "Savings",
                         fontSize = 11.sp,
-                        color = TextMuted,
+                        color = onHeroSubtle,
                         fontFamily = FontFamily.Monospace
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -172,14 +176,14 @@ fun BalanceCard(
                             text = "₹ •••••",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
+                            color = onHero
                         )
                     } else {
                         AnimatedCurrencyText(
                             targetAmount = netOverview.totalSavingsBalance,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = NeonEmerald
+                            color = onHero
                         )
                     }
                 }
@@ -192,7 +196,7 @@ fun BalanceCard(
                     Text(
                         text = "Credit card owed",
                         fontSize = 11.sp,
-                        color = TextMuted,
+                        color = onHeroSubtle,
                         fontFamily = FontFamily.Monospace
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -201,14 +205,14 @@ fun BalanceCard(
                             text = "₹ •••••",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (netOverview.totalCardOwedPaise > 0) NeonAmber else TextSecondary
+                            color = onHero
                         )
                     } else {
                         AnimatedCurrencyText(
                             targetAmount = netOverview.totalCardOwed,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (netOverview.totalCardOwedPaise > 0) NeonAmber else TextSecondary
+                            color = if (netOverview.totalCardOwedPaise > 0) onHero else onHeroSubtle
                         )
                     }
                 }
@@ -216,14 +220,13 @@ fun BalanceCard(
 
             // Owed to Friends Row (Only if > 0, NOT subtracted from net)
             if (netOverview.totalOwedToFriendsPaise > 0L) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(NeonAmber.copy(alpha = 0.08f))
-                        .border(1.dp, NeonAmber.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CampusFoldColors.warnContainer)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -231,19 +234,20 @@ fun BalanceCard(
                         Text(
                             text = "Owed to friends: ",
                             fontSize = 11.sp,
-                            color = TextMuted
+                            color = CampusFoldColors.onWarnContainer
                         )
                         Text(
                             text = if (isBalanceHidden) "₹ •••" else currencyFormatter.format(netOverview.totalOwedToFriends),
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = NeonAmber
+                            fontWeight = FontWeight.Bold,
+                            color = CampusFoldColors.onWarnContainer,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                         )
                     }
                     Text(
-                        text = "Not deducted from net",
+                        text = "Not deducted",
                         fontSize = 10.sp,
-                        color = TextMuted,
+                        color = CampusFoldColors.onWarnContainer.copy(alpha = 0.8f),
                         fontFamily = FontFamily.Monospace
                     )
                 }
@@ -266,23 +270,22 @@ fun BalanceCard(
                 Text(
                     text = "Tracked since $trackedDate",
                     fontSize = 10.sp,
-                    color = TextMuted,
+                    color = onHeroSubtle,
                     fontFamily = FontFamily.Monospace
                 )
 
                 if (netOverview.unanchoredAccountsCount > 0) {
-                    OutlinedButton(
-                        onClick = onSetOpeningBalances,
-                        modifier = Modifier.height(28.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        shape = RoundedCornerShape(6.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, NeonEmerald.copy(alpha = 0.5f))
+                    Surface(
+                        color = badgeBg,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.clickable(onClick = onSetOpeningBalances)
                     ) {
                         Text(
                             text = "Set opening balances",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = NeonEmerald
+                            color = onHero,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
                 }

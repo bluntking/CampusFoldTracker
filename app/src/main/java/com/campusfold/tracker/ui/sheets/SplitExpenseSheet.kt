@@ -4,21 +4,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,7 +30,6 @@ import com.campusfold.tracker.data.entity.SplitItemEntity
 import com.campusfold.tracker.data.entity.TransactionEntity
 import com.campusfold.tracker.ui.components.FoldCard
 import com.campusfold.tracker.ui.components.MonospaceCurrencyText
-import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.theme.*
 import com.campusfold.tracker.util.CurrencyUtils
 import kotlin.math.round
@@ -112,9 +112,9 @@ fun SplitExpenseSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         dragHandle = {
-            BottomSheetDefaults.DragHandle(color = BorderCharcoal)
+            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
         }
     ) {
         Column(
@@ -130,25 +130,25 @@ fun SplitExpenseSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "SPLIT BILL WITH FRIENDS",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextMuted
+                        text = "Split bill with friends",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted
                     )
                     Text(
                         text = transaction.friendlyVendorName,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = TextPrimary
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 19.sp,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 MonospaceCurrencyText(
                     amount = totalAmount,
                     fontSize = 20.sp,
-                    color = NeonCrimson
+                    color = CampusFoldColors.expense
                 )
             }
 
@@ -158,42 +158,48 @@ fun SplitExpenseSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(InputBg)
-                    .border(1.dp, BorderCharcoal, RoundedCornerShape(10.dp))
-                    .padding(3.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (splitMode == SplitMode.EQUAL) CardElevated else Color.Transparent)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (splitMode == SplitMode.EQUAL) MaterialTheme.colorScheme.secondaryContainer
+                            else Color.Transparent
+                        )
                         .clickable { splitMode = SplitMode.EQUAL }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Split Equally",
+                        text = "Split equally",
                         fontSize = 12.sp,
-                        fontWeight = if (splitMode == SplitMode.EQUAL) FontWeight.Bold else FontWeight.Normal,
-                        color = if (splitMode == SplitMode.EQUAL) NeonEmerald else TextSecondary
+                        fontWeight = if (splitMode == SplitMode.EQUAL) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (splitMode == SplitMode.EQUAL) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (splitMode == SplitMode.CUSTOM) CardElevated else Color.Transparent)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (splitMode == SplitMode.CUSTOM) CampusFoldColors.warnContainer
+                            else Color.Transparent
+                        )
                         .clickable { splitMode = SplitMode.CUSTOM }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Custom Exact Amounts",
+                        text = "Custom amounts",
                         fontSize = 12.sp,
-                        fontWeight = if (splitMode == SplitMode.CUSTOM) FontWeight.Bold else FontWeight.Normal,
-                        color = if (splitMode == SplitMode.CUSTOM) NeonAmber else TextSecondary
+                        fontWeight = if (splitMode == SplitMode.CUSTOM) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (splitMode == SplitMode.CUSTOM) CampusFoldColors.onWarnContainer else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -203,22 +209,24 @@ fun SplitExpenseSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { includeMyself = !includeMyself },
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { includeMyself = !includeMyself }
+                        .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(
                         checked = includeMyself,
                         onCheckedChange = { includeMyself = it },
                         colors = CheckboxDefaults.colors(
-                            checkedColor = NeonEmerald,
-                            checkmarkColor = OledBlack,
-                            uncheckedColor = BorderCharcoal
+                            checkedColor = MaterialTheme.colorScheme.primary,
+                            checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                            uncheckedColor = MaterialTheme.colorScheme.outline
                         )
                     )
                     Text(
                         text = "Include myself in equal split",
-                        fontSize = 12.sp,
-                        color = TextPrimary
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -232,20 +240,29 @@ fun SplitExpenseSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "SELECT FRIENDS",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    text = "Select friends",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.textMuted
                 )
 
                 TextButton(
                     onClick = { showAddFriendDialog = true },
-                    contentPadding = PaddingValues(0.dp)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(14.dp), tint = NeonCyan)
+                    Icon(
+                        Icons.Default.PersonAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        tint = MaterialTheme.colorScheme.secondary
+                    )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("+ Add Friend", fontSize = 11.sp, color = NeonCyan, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Add friend",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
 
@@ -253,31 +270,43 @@ fun SplitExpenseSheet(
 
             // Friends Selection List
             if (allPersons.isEmpty()) {
-                FoldCard(containerColor = InputBg) {
+                FoldCard(
+                    cornerRadius = 18.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    borderColor = Color.Transparent
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("No friends added yet.", fontSize = 12.sp, color = TextSecondary)
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "No friends added yet.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
                         Button(
                             onClick = { showAddFriendDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = OledBlack),
-                            shape = RoundedCornerShape(8.dp)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
+                            shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("+ Add First Friend", fontSize = 11.sp)
+                            Text("Add first friend", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     allPersons.forEach { person ->
                         val isSelected = selectedPersonIds.contains(person.id)
                         FoldCard(
-                            containerColor = if (isSelected) CardElevated else InputBg,
-                            borderColor = if (isSelected) NeonEmerald else BorderCharcoal,
+                            cornerRadius = 18.dp,
+                            containerColor = if (isSelected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+                            borderColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else Color.Transparent,
                             onClick = {
                                 if (isSelected) {
                                     selectedPersonIds.remove(person.id)
@@ -293,7 +322,7 @@ fun SplitExpenseSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(10.dp),
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
@@ -310,9 +339,9 @@ fun SplitExpenseSheet(
                                         }
                                     },
                                     colors = CheckboxDefaults.colors(
-                                        checkedColor = NeonEmerald,
-                                        checkmarkColor = OledBlack,
-                                        uncheckedColor = BorderCharcoal
+                                        checkedColor = MaterialTheme.colorScheme.primary,
+                                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                                        uncheckedColor = MaterialTheme.colorScheme.outline
                                     )
                                 )
 
@@ -321,14 +350,13 @@ fun SplitExpenseSheet(
                                         text = person.name,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 13.sp,
-                                        color = TextPrimary
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     if (person.exactSmsAliases.isNotBlank()) {
                                         Text(
                                             text = "Aliases: ${person.exactSmsAliases}",
-                                            fontSize = 10.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            color = TextMuted,
+                                            fontSize = 11.sp,
+                                            color = CampusFoldColors.textMuted,
                                             maxLines = 1
                                         )
                                     }
@@ -337,32 +365,33 @@ fun SplitExpenseSheet(
                                 if (isSelected && splitMode == SplitMode.CUSTOM) {
                                     Row(
                                         modifier = Modifier
-                                            .width(105.dp)
-                                            .height(36.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(MatteCharcoal)
-                                            .border(1.dp, NeonAmber, RoundedCornerShape(8.dp))
+                                            .width(108.dp)
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                            .border(1.dp, CampusFoldColors.warn, RoundedCornerShape(10.dp))
                                             .padding(horizontal = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
                                             text = "₹",
-                                            fontFamily = FontFamily.Monospace,
                                             fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = NeonAmber
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = CampusFoldColors.warn
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        androidx.compose.foundation.text.BasicTextField(
+                                        BasicTextField(
                                             value = customAmounts[person.id] ?: "",
                                             onValueChange = { customAmounts[person.id] = it },
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                            textStyle = androidx.compose.ui.text.TextStyle(
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            textStyle = TextStyle(
                                                 fontFamily = FontFamily.Monospace,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.SemiBold,
                                                 fontSize = 13.sp,
-                                                color = TextPrimary
+                                                fontFeatureSettings = "tnum",
+                                                color = MaterialTheme.colorScheme.onSurface
                                             ),
                                             modifier = Modifier.fillMaxWidth()
                                         )
@@ -378,7 +407,7 @@ fun SplitExpenseSheet(
                                         MonospaceCurrencyText(
                                             amount = owedForThisPerson,
                                             fontSize = 13.sp,
-                                            color = NeonAmber
+                                            color = CampusFoldColors.warn
                                         )
                                     }
                                 }
@@ -392,8 +421,9 @@ fun SplitExpenseSheet(
 
             // Split Breakdown Summary Card
             FoldCard(
-                containerColor = MatteCharcoal,
-                borderColor = BorderCharcoal
+                cornerRadius = 18.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                borderColor = Color.Transparent
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
@@ -401,15 +431,14 @@ fun SplitExpenseSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Friends' Total Owed:",
+                            text = "Friends' total owed",
                             fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = TextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         MonospaceCurrencyText(
                             amount = friendsTotalOwed,
                             fontSize = 14.sp,
-                            color = NeonAmber
+                            color = CampusFoldColors.warn
                         )
                     }
 
@@ -420,25 +449,24 @@ fun SplitExpenseSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "My True Share (Expense):",
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            text = "My true share",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         MonospaceCurrencyText(
                             amount = myActualShare,
                             fontSize = 16.sp,
-                            color = NeonEmerald
+                            color = CampusFoldColors.income
                         )
                     }
 
                     if (friendsTotalOwed > totalAmount) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Warning: Split total exceeds bill amount by ₹${(friendsTotalOwed - totalAmount).toInt()}",
+                            text = "Split total exceeds bill amount by ₹${(friendsTotalOwed - totalAmount).toInt()}",
                             fontSize = 11.sp,
-                            color = NeonCrimson
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
@@ -453,22 +481,24 @@ fun SplitExpenseSheet(
                     onDismiss()
                 },
                 enabled = selectedPersonIds.isNotEmpty() &&
-                        CurrencyUtils.rupeesToPaise(friendsTotalOwed) <= transaction.amountPaise,
+                    CurrencyUtils.rupeesToPaise(friendsTotalOwed) <= transaction.amountPaise,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NeonEmerald,
-                    contentColor = OledBlack
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContentColor = CampusFoldColors.textMuted
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(50.dp)
             ) {
                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Apply Bill Split (${calculatedSplits.size} Friends)",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
+                    text = if (calculatedSplits.size == 1) "Apply split (1 friend)" else "Apply split (${calculatedSplits.size} friends)",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
                 )
             }
         }
@@ -481,12 +511,13 @@ fun SplitExpenseSheet(
 
         AlertDialog(
             onDismissRequest = { showAddFriendDialog = false },
-            containerColor = MatteCharcoal,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(24.dp),
             title = {
                 Text(
-                    text = "Add Friend for Bill Splitting",
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    text = "Add friend for splitting",
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
@@ -494,28 +525,33 @@ fun SplitExpenseSheet(
                     OutlinedTextField(
                         value = friendName,
                         onValueChange = { friendName = it },
-                        label = { Text("Friend's Name (e.g. 'Rahul')", color = TextSecondary) },
+                        label = { Text("Friend's name (e.g. Rahul)") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = InputBg,
-                            unfocusedContainerColor = InputBg,
-                            focusedBorderColor = NeonCyan,
-                            unfocusedBorderColor = BorderCharcoal
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                         )
                     )
 
                     OutlinedTextField(
                         value = friendAliases,
                         onValueChange = { friendAliases = it },
-                        label = { Text("Exact SMS Aliases (e.g. 'rahul@oksbi, Rahul Sharma')", color = TextSecondary) },
+                        label = { Text("SMS aliases (comma-separated)") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = InputBg,
-                            unfocusedContainerColor = InputBg,
-                            focusedBorderColor = NeonCyan,
-                            unfocusedBorderColor = BorderCharcoal
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                         )
                     )
                 }
@@ -528,14 +564,18 @@ fun SplitExpenseSheet(
                             showAddFriendDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = OledBlack)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Add Friend")
+                    Text("Add friend", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAddFriendDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )

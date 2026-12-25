@@ -1,28 +1,24 @@
 package com.campusfold.tracker.ui.sheets
 
 import android.app.DatePickerDialog
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.campusfold.tracker.ui.components.FoldCard
 import com.campusfold.tracker.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
@@ -83,9 +79,8 @@ fun SyncFromDateDialog(
 
     Dialog(onDismissRequest = { if (!isScanning) onDismiss() }) {
         Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MatteCharcoal),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -96,38 +91,34 @@ fun SyncFromDateDialog(
                 // Header
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(NeonCyan.copy(alpha = 0.15f))
-                            .border(1.dp, NeonCyan.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Default.CalendarMonth,
                             contentDescription = null,
-                            tint = NeonCyan,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }
 
                     Column {
                         Text(
-                            text = "SYNC SMS FROM DATE",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
-                            color = NeonCyan,
-                            letterSpacing = 1.sp
+                            text = "Sync SMS from date",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Track from Custom Date",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
-                            color = TextPrimary
+                            text = "Track from a custom date",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -135,9 +126,9 @@ fun SyncFromDateDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "Select the exact date you want to start tracking from. Only SMS alerts received on or after this date will be imported.",
+                    text = "Select the date you want to start tracking from. Only SMS alerts received on or after this date will be imported.",
                     fontSize = 12.sp,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 17.sp
                 )
 
@@ -147,9 +138,8 @@ fun SyncFromDateDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(InputBg)
-                        .border(1.dp, NeonEmerald.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
                         .clickable { openDatePicker() }
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
@@ -158,33 +148,31 @@ fun SyncFromDateDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "START TRACKING FROM",
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = TextMuted,
-                                fontWeight = FontWeight.Bold
+                                text = "Start tracking from",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                fontWeight = FontWeight.Medium
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = dateDisplayFmt.format(selectedCalendar.time),
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NeonEmerald
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
 
                         Button(
                             onClick = { openDatePicker() },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MatteCharcoal,
-                                contentColor = TextPrimary
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface
                             ),
-                            shape = RoundedCornerShape(8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(30.dp)
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
                         ) {
                             Text("Change", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -195,11 +183,10 @@ fun SyncFromDateDialog(
 
                 // Quick Presets
                 Text(
-                    text = "QUICK SHORTCUTS",
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    text = "Quick shortcuts",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.textMuted
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -209,30 +196,26 @@ fun SyncFromDateDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     val chipColors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = NeonCyan.copy(alpha = 0.18f),
-                        selectedLabelColor = NeonCyan,
-                        containerColor = InputBg,
-                        labelColor = TextSecondary
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     val presets = listOf(
-                        "1st of Month" to firstOfMonth,
-                        "Last 7 Days" to last7Days,
-                        "Last 30 Days" to last30Days,
-                        "Last 90 Days" to last90Days
+                        "1st of month" to firstOfMonth,
+                        "Last 7 days" to last7Days,
+                        "Last 30 days" to last30Days,
+                        "Last 90 days" to last90Days
                     )
                     presets.forEach { (label, cal) ->
                         val isSelected = isSameLocalDay(selectedCalendar, cal)
                         FilterChip(
                             selected = isSelected,
                             onClick = { selectedCalendar = cal.clone() as Calendar },
-                            label = { Text(label, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
+                            label = { Text(label, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) },
                             colors = chipColors,
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = isSelected,
-                                borderColor = BorderCharcoal,
-                                selectedBorderColor = NeonCyan.copy(alpha = 0.55f)
-                            )
+                            border = null,
+                            shape = RoundedCornerShape(10.dp)
                         )
                     }
                 }
@@ -243,20 +226,19 @@ fun SyncFromDateDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(InputBg)
-                        .border(1.dp, BorderCharcoal, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .clickable { forceRescan = !forceRescan }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(
                         checked = forceRescan,
                         onCheckedChange = { forceRescan = it },
                         colors = CheckboxDefaults.colors(
-                            checkedColor = NeonEmerald,
-                            checkmarkColor = OledBlack,
-                            uncheckedColor = TextMuted
+                            checkedColor = MaterialTheme.colorScheme.primary,
+                            checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                            uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.size(22.dp)
                     )
@@ -266,12 +248,12 @@ fun SyncFromDateDialog(
                             text = "Re-check previously scanned SMS",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Safe — skips duplicates already in Transactions.",
+                            text = "Skips duplicates already in Transactions.",
                             fontSize = 10.sp,
-                            color = TextMuted
+                            color = CampusFoldColors.textMuted
                         )
                     }
                 }
@@ -288,11 +270,11 @@ fun SyncFromDateDialog(
                         enabled = !isScanning,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Text("Cancel", fontSize = 13.sp, color = TextSecondary)
+                        Text("Cancel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
                     Button(
@@ -303,29 +285,29 @@ fun SyncFromDateDialog(
                         enabled = !isScanning,
                         modifier = Modifier
                             .weight(1.2f)
-                            .height(44.dp),
+                            .height(48.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NeonEmerald,
-                            contentColor = OledBlack
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         if (isScanning) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
-                                color = OledBlack,
+                                color = MaterialTheme.colorScheme.onPrimary,
                                 strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Syncing...", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Syncing...", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         } else {
                             Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Start Sync",
+                                text = "Start sync",
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
                             )
                         }

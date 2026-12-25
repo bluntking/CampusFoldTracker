@@ -38,8 +38,8 @@ fun PeriodPickerBottomSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = OledBlack,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = BorderCharcoal) }
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) }
     ) {
         PeriodPickerContent(
             currentMode = currentMode,
@@ -70,7 +70,7 @@ fun PeriodPickerContent(
             text = "Select Time Period",
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            color = TextPrimary
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -79,7 +79,7 @@ fun PeriodPickerContent(
             text = "QUICK PERIODS",
             fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
-            color = TextMuted,
+            color = CampusFoldColors.textMuted,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -128,7 +128,7 @@ fun PeriodPickerContent(
             text = "PAST MONTHS",
             fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
-            color = TextMuted,
+            color = CampusFoldColors.textMuted,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -143,11 +143,10 @@ fun PeriodPickerContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) MatteCharcoal else InputBg)
-                        .border(1.dp, if (isSelected) NeonEmerald else BorderCharcoal, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
                         .clickable { onSelectPeriod(DateViewMode.MONTH, i, 0) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -155,13 +154,13 @@ fun PeriodPickerContent(
                         text = label,
                         fontSize = 13.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isSelected) NeonEmerald else TextPrimary
+                        color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
                     )
                     if (isSelected) {
                         Icon(
                             Icons.Default.Check,
                             contentDescription = null,
-                            tint = NeonEmerald,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(16.dp)
                         )
                     }

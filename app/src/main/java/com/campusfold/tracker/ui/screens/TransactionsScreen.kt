@@ -228,7 +228,7 @@ fun TransactionsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(OledBlack)
+                        .background(MaterialTheme.colorScheme.background)
                         .statusBarsPadding()
                 ) {
                 // Top App Bar
@@ -239,7 +239,7 @@ fun TransactionsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
                     }
 
                     if (isSelectionMode) {
@@ -247,37 +247,37 @@ fun TransactionsScreen(
                             text = "${selectedIds.size} selected",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
 
                         // Bulk Actions Icons
                         IconButton(onClick = { showRecategorizeDialog = true }, enabled = selectedIds.isNotEmpty()) {
-                            Icon(Icons.Default.Label, contentDescription = "Recategorize", tint = NeonEmerald)
+                            Icon(Icons.Default.Label, contentDescription = "Recategorize", tint = MaterialTheme.colorScheme.primary)
                         }
                         IconButton(onClick = { showMoveAccountDialog = true }, enabled = selectedIds.isNotEmpty()) {
-                            Icon(Icons.Default.AccountBalance, contentDescription = "Move Account", tint = NeonCyan)
+                            Icon(Icons.Default.AccountBalance, contentDescription = "Move Account", tint = MaterialTheme.colorScheme.secondary)
                         }
                         IconButton(onClick = { showDeleteConfirmDialog = true }, enabled = selectedIds.isNotEmpty()) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = NeonCrimson)
+                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
                         }
                         IconButton(onClick = {
                             isSelectionMode = false
                             selectedIds.clear()
                         }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close selection", tint = TextSecondary)
+                            Icon(Icons.Default.Close, contentDescription = "Close selection", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
                         Text(
                             text = "Transactions",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
 
                         IconButton(onClick = { isSelectionMode = true }) {
-                            Icon(Icons.Default.Checklist, contentDescription = "Select multiple", tint = TextSecondary)
+                            Icon(Icons.Default.Checklist, contentDescription = "Select multiple", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -287,22 +287,22 @@ fun TransactionsScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     placeholder = { Text("Search merchant, note, amount...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = CampusFoldColors.textMuted) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = TextMuted)
+                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = CampusFoldColors.textMuted)
                             }
                         }
                     },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal,
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -323,8 +323,8 @@ fun TransactionsScreen(
                             onClick = { selectedTypeFilter = filter },
                             label = { Text(filter.label, fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NeonEmerald,
-                                selectedLabelColor = OledBlack
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         )
                     }
@@ -344,23 +344,26 @@ fun TransactionsScreen(
                             val accName = selectedAccObj?.displayName ?: "Account"
                             AssistChip(
                                 onClick = { selectedAccountId = null },
-                                label = { Text("Account: $accName ✕", fontSize = 11.sp, color = NeonPurple) },
-                                border = androidx.compose.foundation.BorderStroke(1.dp, NeonPurple)
+                                label = { Text("Account: $accName ✕", fontSize = 11.sp, color = MaterialTheme.colorScheme.onTertiaryContainer) },
+                                colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                                border = null
                             )
                         }
                         selectedCategoryFilter?.let { catId ->
                             val catName = categoryMap[catId]?.name ?: "Category"
                             AssistChip(
                                 onClick = { selectedCategoryFilter = null },
-                                label = { Text("Category: $catName ✕", fontSize = 11.sp, color = NeonEmerald) },
-                                border = androidx.compose.foundation.BorderStroke(1.dp, NeonEmerald)
+                                label = { Text("Category: $catName ✕", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer) },
+                                colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                                border = null
                             )
                         }
                         selectedVendorFilter?.let { vendor ->
                             AssistChip(
                                 onClick = { selectedVendorFilter = null },
-                                label = { Text("Vendor: $vendor ✕", fontSize = 11.sp, color = NeonCyan) },
-                                border = androidx.compose.foundation.BorderStroke(1.dp, NeonCyan)
+                                label = { Text("Vendor: $vendor ✕", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSecondaryContainer) },
+                                colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                                border = null
                             )
                         }
                     }
@@ -368,7 +371,7 @@ fun TransactionsScreen(
             }
         }
     },
-    containerColor = OledBlack
+    containerColor = MaterialTheme.colorScheme.background
 ) { innerPadding ->
     LazyColumn(
         state = listState,
@@ -390,7 +393,7 @@ fun TransactionsScreen(
                         Text(
                             text = "No matching transactions",
                             fontSize = 14.sp,
-                            color = TextMuted
+                            color = CampusFoldColors.textMuted
                         )
                     }
                 }
@@ -402,7 +405,7 @@ fun TransactionsScreen(
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            color = TextMuted,
+                            color = CampusFoldColors.textMuted,
                             modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
                         )
                     }
@@ -469,7 +472,7 @@ fun TransactionsScreen(
                                 }
                                 .padding(12.dp)
                         ) {
-                            Text(cat.name, fontSize = 14.sp, color = TextPrimary)
+                            Text(cat.name, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -501,7 +504,7 @@ fun TransactionsScreen(
                                 }
                                 .padding(12.dp)
                         ) {
-                            Text("${acc.displayName} (••${acc.last4})", fontSize = 14.sp, color = TextPrimary)
+                            Text("${acc.displayName} (••${acc.last4})", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -527,7 +530,10 @@ fun TransactionsScreen(
                         isSelectionMode = false
                         selectedIds.clear()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonCrimson)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
                     Text("Delete")
                 }

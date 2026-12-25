@@ -653,22 +653,22 @@ fun AccountReferenceCard(
 
                         if (activeMergeLog != null) {
                             DropdownMenuItem(
-                                text = { Text("Undo Last Merge", color = NeonCyan) },
+                                text = { Text("Undo Last Merge", color = MaterialTheme.colorScheme.secondary) },
                                 onClick = {
                                     menuExpanded = false
                                     onSplitUndoMerge(activeMergeLog.id)
                                 },
-                                leadingIcon = { Icon(Icons.Default.Undo, contentDescription = null, tint = NeonCyan) }
+                                leadingIcon = { Icon(Icons.Default.Undo, contentDescription = null, tint = MaterialTheme.colorScheme.secondary) }
                             )
                         }
 
                         DropdownMenuItem(
-                            text = { Text("Delete Account...", color = NeonCrimson) },
+                            text = { Text("Delete Account...", color = MaterialTheme.colorScheme.error) },
                             onClick = {
                                 menuExpanded = false
                                 onDelete()
                             },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = NeonCrimson) }
+                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) }
                         )
                     }
                 }
@@ -686,13 +686,13 @@ fun AccountReferenceCard(
                         Text(
                             text = "Owed: ${currencyFormatter.format(derived?.derivedOwed ?: 0.0)}",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if ((derived?.derivedOwedPaise ?: 0L) > 0) NeonAmber else MaterialTheme.colorScheme.onSurface
+                            color = if ((derived?.derivedOwedPaise ?: 0L) > 0) CampusFoldColors.warn else MaterialTheme.colorScheme.onSurface
                         )
                         if (account.creditLimitPaise > 0L) {
                             Text(
                                 text = "Avl: ${currencyFormatter.format(derived?.availableCredit ?: 0.0)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = NeonEmerald
+                                color = CampusFoldColors.income
                             )
                         }
                     } else {
@@ -735,9 +735,8 @@ fun AccountReferenceCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(NeonAmber.copy(alpha = 0.12f))
-                        .border(1.dp, NeonAmber.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CampusFoldColors.warnContainer)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -746,14 +745,14 @@ fun AccountReferenceCard(
                         text = "Bank reported: ${currencyFormatter.format(derived.discrepancyBankBalance)}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
-                        color = NeonAmber
+                        color = CampusFoldColors.onWarnContainer
                     )
                     TextButton(
                         onClick = onUseBankBalance,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier.height(26.dp)
                     ) {
-                        Text("Use bank balance", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = NeonAmber)
+                        Text("Use bank balance", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CampusFoldColors.warn)
                     }
                 }
             }
@@ -772,14 +771,14 @@ fun AccountReferenceCard(
                     // Only show "entered manually" if anchor was actually set and source is MANUAL
                     if (account.anchorSet && account.balanceSource == BalanceSource.MANUAL) {
                         Surface(
-                            color = NeonCyan.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(4.dp)
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
                                 text = "entered manually",
-                                color = NeonCyan,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                     } else if (account.balanceSource == BalanceSource.AUTO && account.balanceAsOf > 0L) {

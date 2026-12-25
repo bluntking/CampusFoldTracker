@@ -680,10 +680,10 @@ fun OnboardingScreen(
                                         modifier = Modifier
                                             .size(64.dp)
                                             .clip(CircleShape)
-                                            .background(NeonEmerald.copy(alpha = 0.2f)),
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Default.Check, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(32.dp))
+                                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(32.dp))
                                     }
                                     Spacer(modifier = Modifier.height(20.dp))
                                     Text(
@@ -703,10 +703,10 @@ fun OnboardingScreen(
                                         modifier = Modifier
                                             .size(64.dp)
                                             .clip(CircleShape)
-                                            .background(NeonAmber.copy(alpha = 0.2f)),
+                                            .background(CampusFoldColors.warnContainer),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Default.Warning, contentDescription = null, tint = NeonAmber, modifier = Modifier.size(32.dp))
+                                        Icon(Icons.Default.Warning, contentDescription = null, tint = CampusFoldColors.onWarnContainer, modifier = Modifier.size(32.dp))
                                     }
                                     Spacer(modifier = Modifier.height(20.dp))
                                     Text(
@@ -764,12 +764,8 @@ fun OnboardingScreen(
 
                                 // Notification Listener Status Card
                                 Surface(
-                                    color = MatteCharcoal,
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = androidx.compose.foundation.BorderStroke(
-                                        1.dp,
-                                        if (isGmailNotifEnabled) NeonEmerald.copy(alpha = 0.5f) else BorderCharcoal
-                                    ),
+                                    color = if (isGmailNotifEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                    shape = RoundedCornerShape(18.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -783,13 +779,13 @@ fun OnboardingScreen(
                                             modifier = Modifier
                                                 .size(10.dp)
                                                 .clip(CircleShape)
-                                                .background(if (isGmailNotifEnabled) NeonEmerald else NeonAmber)
+                                                .background(if (isGmailNotifEnabled) MaterialTheme.colorScheme.primary else CampusFoldColors.warn)
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = if (isGmailNotifEnabled) "Notification Access Enabled" else "Permission Needed",
                                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                                color = if (isGmailNotifEnabled) NeonEmerald else TextPrimary
+                                                color = if (isGmailNotifEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                             )
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
@@ -799,7 +795,7 @@ fun OnboardingScreen(
                                                     "Grant Notification Access to CampusFold in Android Settings"
                                                 },
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = TextSecondary
+                                                color = if (isGmailNotifEnabled) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -816,8 +812,8 @@ fun OnboardingScreen(
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = NeonEmerald,
-                                        contentColor = OledBlack
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
@@ -1179,7 +1175,7 @@ private fun PermissionCard(
         shape = RoundedCornerShape(14.dp),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (isGranted) NeonEmerald.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            if (isGranted) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1199,13 +1195,13 @@ private fun PermissionCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(if (isGranted) NeonEmerald.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface),
+                        .background(if (isGranted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (isGranted) NeonEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (isGranted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1229,12 +1225,12 @@ private fun PermissionCard(
 
             if (isGranted) {
                 Surface(
-                    color = NeonEmerald.copy(alpha = 0.2f),
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
                         text = "Granted",
-                        color = NeonEmerald,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )

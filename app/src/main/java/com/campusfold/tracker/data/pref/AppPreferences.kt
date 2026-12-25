@@ -37,6 +37,7 @@ class AppPreferences(private val context: Context) {
         private val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
         private val THEME_MODE = stringPreferencesKey("theme_mode") // "SYSTEM", "LIGHT", "DARK"
         private val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        private val SEED_COLOR_HEX = stringPreferencesKey("seed_color_hex")
         private val AMOLED_MODE = booleanPreferencesKey("amoled_mode")
         private val SYNC_GMAIL_ON_OPEN = booleanPreferencesKey("sync_gmail_on_open")
         private val AUTO_USE_BANK_BALANCES = booleanPreferencesKey("auto_use_bank_balances")
@@ -116,22 +117,40 @@ class AppPreferences(private val context: Context) {
     }
 
     val themeMode: Flow<String> = context.dataStore.data.map { preferences ->
-        preferences[THEME_MODE] ?: "SYSTEM"
+        val raw = preferences[THEME_MODE]?.trim()?.uppercase(java.util.Locale.ROOT)
+        if (raw in setOf("SYSTEM", "DARK", "LIGHT")) raw!! else "SYSTEM"
     }
 
     suspend fun setThemeMode(mode: String) {
+        val normalized = mode.trim().uppercase(java.util.Locale.ROOT).let {
+            if (it in setOf("SYSTEM", "DARK", "LIGHT")) it else "SYSTEM"
+        }
         context.dataStore.edit { preferences ->
-            preferences[THEME_MODE] = mode
+            preferences[THEME_MODE] = normalized
         }
     }
 
     val dynamicColor: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[DYNAMIC_COLOR] ?: false
+        preferences[DYNAMIC_COLOR] ?: true
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[DYNAMIC_COLOR] = enabled
+        }
+    }
+
+    val seedColorHex: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[SEED_COLOR_HEX]?.takeIf { it.isNotBlank() }
+            ?: com.campusfold.tracker.ui.theme.DEFAULT_SEED_COLOR_HEX
+    }
+
+    suspend fun setSeedColorHex(hex: String) {
+        val normalized = hex.trim().uppercase(java.util.Locale.ROOT)
+            .takeIf { it.isNotBlank() }
+            ?: com.campusfold.tracker.ui.theme.DEFAULT_SEED_COLOR_HEX
+        context.dataStore.edit { preferences ->
+            preferences[SEED_COLOR_HEX] = normalized
         }
     }
 

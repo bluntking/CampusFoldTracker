@@ -3,7 +3,6 @@ package com.campusfold.tracker.ui.sheets
 import android.app.DatePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -67,9 +67,8 @@ fun StatementImportDialog(
         properties = DialogProperties(usePlatformDefaultWidth = !isReady)
     ) {
         Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MatteCharcoal),
-            border = BorderStroke(1.dp, BorderCharcoal),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             modifier = if (isReady) {
                 Modifier
                     .fillMaxWidth()
@@ -123,17 +122,21 @@ private fun ParsingContent(fileName: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        CircularProgressIndicator(color = NeonCyan, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
+        CircularProgressIndicator(
+            color = MaterialTheme.colorScheme.primary,
+            strokeWidth = 3.dp,
+            modifier = Modifier.size(36.dp)
+        )
         Text(
-            text = "Reading Statement On-Device...",
+            text = "Reading statement on-device...",
             fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = fileName,
             fontSize = 12.sp,
-            color = TextMuted,
+            color = CampusFoldColors.textMuted,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -162,31 +165,34 @@ private fun PasswordContent(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(NeonAmber.copy(alpha = 0.14f))
-                    .border(1.dp, NeonAmber.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CampusFoldColors.warnContainer),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Lock, contentDescription = null, tint = NeonAmber, modifier = Modifier.size(18.dp))
+                Icon(
+                    Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = CampusFoldColors.onWarnContainer,
+                    modifier = Modifier.size(18.dp)
+                )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "PASSWORD REQUIRED",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = NeonAmber
+                    text = "Password required",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.warn
                 )
                 Text(
-                    text = "Unlock Bank Statement PDF",
+                    text = "Unlock bank statement PDF",
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -194,22 +200,22 @@ private fun PasswordContent(
         Text(
             text = fileName,
             fontSize = 11.sp,
-            color = TextMuted,
+            color = CampusFoldColors.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
 
         Text(
-            text = "Axis Bank PDFs typically use the first 4 letters of your name (UPPERCASE) + DDMM of birth, or your Customer ID. The password is never saved.",
+            text = "Axis Bank PDFs usually use the first 4 letters of your name (uppercase) plus DDMM of birth, or your Customer ID. The password is never saved.",
             fontSize = 12.sp,
-            color = TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 17.sp
         )
 
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("PDF Password", fontSize = 12.sp) },
+            label = { Text("PDF password", fontSize = 12.sp) },
             singleLine = true,
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -218,24 +224,29 @@ private fun PasswordContent(
                     Icon(
                         if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                         contentDescription = if (showPassword) "Hide password" else "Show password",
-                        tint = TextSecondary
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             },
             isError = wrongPassword,
+            shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = NeonCyan,
-                unfocusedBorderColor = BorderCharcoal,
-                errorBorderColor = NeonCrimson
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                errorBorderColor = MaterialTheme.colorScheme.error,
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface
             ),
             modifier = Modifier.fillMaxWidth()
         )
 
         if (wrongPassword) {
             Text(
-                text = "Incorrect password. Please check the format and try again.",
+                text = "Incorrect password. Check the format and try again.",
                 fontSize = 11.sp,
-                color = NeonCrimson,
+                color = MaterialTheme.colorScheme.error,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -249,11 +260,13 @@ private fun PasswordContent(
                     password = ""
                     onDismiss()
                 },
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, BorderCharcoal),
-                modifier = Modifier.weight(1f)
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
             ) {
-                Text("Cancel", color = TextSecondary)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Button(
                 onClick = {
@@ -263,16 +276,18 @@ private fun PasswordContent(
                     onSubmitPassword(submitted)
                 },
                 enabled = password.isNotEmpty(),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NeonEmerald,
-                    contentColor = OledBlack,
-                    disabledContainerColor = CardElevated,
-                    disabledContentColor = TextMuted
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    disabledContentColor = CampusFoldColors.textMuted
                 ),
-                modifier = Modifier.weight(1.2f)
+                modifier = Modifier
+                    .weight(1.2f)
+                    .height(48.dp)
             ) {
-                Text("Unlock", fontWeight = FontWeight.Bold)
+                Text("Unlock", fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -297,7 +312,7 @@ private fun ReadyPreviewContent(
     val typeLabel = when (statement.statementType) {
         StatementType.SAVINGS -> "Savings"
         StatementType.CURRENT -> "Current"
-        StatementType.CREDIT_CARD -> "Credit Card"
+        StatementType.CREDIT_CARD -> "Credit card"
     }
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
     val rowDateFmt = remember { SimpleDateFormat("dd MMM", Locale.getDefault()) }
@@ -373,54 +388,66 @@ private fun ReadyPreviewContent(
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(NeonCyan.copy(alpha = 0.14f))
-                    .border(1.dp, NeonCyan.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Description, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                Icon(
+                    Icons.Default.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${statement.bankName} · $typeLabel".uppercase(Locale.ROOT),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = NeonCyan
+                    text = "${statement.bankName} · $typeLabel",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.secondary
                 )
                 Text(
                     text = state.fileName,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary, modifier = Modifier.size(18.dp))
+            IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Close",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
 
         // Warnings banner
         if (statement.warnings.isNotEmpty()) {
             Surface(
-                color = NeonAmber.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, NeonAmber.copy(alpha = 0.35f)),
+                color = CampusFoldColors.warnContainer,
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = NeonAmber, modifier = Modifier.size(14.dp))
+                    Icon(
+                        Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = CampusFoldColors.onWarnContainer,
+                        modifier = Modifier.size(14.dp)
+                    )
                     Text(
                         text = statement.warnings.joinToString(" • "),
                         fontSize = 11.sp,
-                        color = NeonAmber,
+                        color = CampusFoldColors.onWarnContainer,
                         lineHeight = 15.sp
                     )
                 }
@@ -430,50 +457,52 @@ private fun ReadyPreviewContent(
         // Account selector dropdown
         Box(modifier = Modifier.fillMaxWidth()) {
             Surface(
-                color = InputBg,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, BorderCharcoal),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { accountMenuExpanded = true }
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "TARGET ACCOUNT",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextMuted
+                            text = "Target account",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = CampusFoldColors.textMuted
                         )
                         Text(
                             text = selectedAccount?.displayName ?: "Auto-create: $autoCreateHint",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (selectedAccount != null) TextPrimary else NeonCyan,
+                            color = if (selectedAccount != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select account", tint = TextSecondary)
+                    Icon(
+                        Icons.Default.ArrowDropDown,
+                        contentDescription = "Select account",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
             DropdownMenu(
                 expanded = accountMenuExpanded,
                 onDismissRequest = { accountMenuExpanded = false },
-                modifier = Modifier.background(CardElevated)
+                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
             ) {
                 DropdownMenuItem(
                     text = {
                         Text(
                             "Auto-create: $autoCreateHint",
                             fontSize = 12.sp,
-                            color = NeonCyan,
+                            color = MaterialTheme.colorScheme.secondary,
                             fontWeight = FontWeight.SemiBold
                         )
                     },
@@ -486,9 +515,9 @@ private fun ReadyPreviewContent(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = acc.displayName + if (acc.id == state.detectedAccountId) " (Matched)" else "",
+                                text = acc.displayName + if (acc.id == state.detectedAccountId) " (matched)" else "",
                                 fontSize = 12.sp,
-                                color = if (acc.id == state.selectedAccountId) NeonEmerald else TextPrimary
+                                color = if (acc.id == state.selectedAccountId) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         },
                         onClick = {
@@ -504,30 +533,33 @@ private fun ReadyPreviewContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(InputBg)
-                .border(1.dp, NeonEmerald.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer)
                 .clickable { openStartDatePicker() }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "START DATE FILTER",
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    text = "Start date filter",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                 )
                 Text(
-                    text = startDateMillis?.let { "From ${dateFmt.format(Date(it))}" } ?: "All Dates (${dateFmt.format(Date(earliestDateMillis))})",
+                    text = startDateMillis?.let { "From ${dateFmt.format(Date(it))}" } ?: "All dates (${dateFmt.format(Date(earliestDateMillis))})",
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = NeonEmerald
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
-            Text("Change", fontSize = 11.sp, color = TextSecondary, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Change",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontWeight = FontWeight.SemiBold
+            )
         }
 
         FlowRow(
@@ -535,11 +567,11 @@ private fun ReadyPreviewContent(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            DatePresetChip("All Dates", selected = selectedPreset == "ALL") {
+            DatePresetChip("All dates", selected = selectedPreset == "ALL") {
                 startDateMillis = null
                 selectedPreset = "ALL"
             }
-            DatePresetChip("1st of Month", selected = selectedPreset == "MONTH") {
+            DatePresetChip("1st of month", selected = selectedPreset == "MONTH") {
                 startDateMillis = Calendar.getInstance().apply {
                     set(Calendar.DAY_OF_MONTH, 1)
                     set(Calendar.HOUR_OF_DAY, 0)
@@ -549,7 +581,7 @@ private fun ReadyPreviewContent(
                 }.timeInMillis
                 selectedPreset = "MONTH"
             }
-            DatePresetChip("Last 30 Days", selected = selectedPreset == "30D") {
+            DatePresetChip("Last 30 days", selected = selectedPreset == "30D") {
                 startDateMillis = Calendar.getInstance().apply {
                     add(Calendar.DAY_OF_MONTH, -30)
                     set(Calendar.HOUR_OF_DAY, 0)
@@ -559,7 +591,7 @@ private fun ReadyPreviewContent(
                 }.timeInMillis
                 selectedPreset = "30D"
             }
-            DatePresetChip("Last 90 Days", selected = selectedPreset == "90D") {
+            DatePresetChip("Last 90 days", selected = selectedPreset == "90D") {
                 startDateMillis = Calendar.getInstance().apply {
                     add(Calendar.DAY_OF_MONTH, -90)
                     set(Calendar.HOUR_OF_DAY, 0)
@@ -581,14 +613,14 @@ private fun ReadyPreviewContent(
                 text = "$newVisibleCount new · $dupVisibleCount duplicate${if (dupVisibleCount == 1) "" else "s"}",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Select All New",
+                    text = "Select all new",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = NeonCyan,
+                    color = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.clickable {
                         val updated = rowSelections.toMutableMap()
                         visibleEntries.forEach { (idx, preview) ->
@@ -597,12 +629,12 @@ private fun ReadyPreviewContent(
                         rowSelections = updated
                     }
                 )
-                Text("·", fontSize = 11.sp, color = TextMuted)
+                Text("·", fontSize = 11.sp, color = CampusFoldColors.textMuted)
                 Text(
-                    text = "Clear All",
+                    text = "Clear all",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.clickable {
                         val updated = rowSelections.toMutableMap()
                         visibleEntries.forEach { (idx, _) ->
@@ -616,9 +648,8 @@ private fun ReadyPreviewContent(
 
         // Scrollable preview rows
         Surface(
-            color = InputBg,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, BorderCharcoal),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 140.dp, max = 320.dp)
@@ -633,7 +664,7 @@ private fun ReadyPreviewContent(
                     Text(
                         text = "No transactions on or after the selected start date.",
                         fontSize = 12.sp,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                 }
             } else {
@@ -652,7 +683,10 @@ private fun ReadyPreviewContent(
                             }
                         )
                         if (listIdx < visibleEntries.lastIndex) {
-                            Divider(color = BorderCharcoal.copy(alpha = 0.6f), thickness = 0.5.dp)
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                thickness = 0.5.dp
+                            )
                         }
                     }
                 }
@@ -673,23 +707,27 @@ private fun ReadyPreviewContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(CardElevated)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .clickable { updateClosingBalance = !updateClosingBalance }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Checkbox(
                     checked = updateClosingBalance,
                     onCheckedChange = { updateClosingBalance = it },
-                    colors = CheckboxDefaults.colors(checkedColor = NeonEmerald, checkmarkColor = OledBlack),
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                        uncheckedColor = MaterialTheme.colorScheme.outline
+                    ),
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = balanceLabel,
                     fontSize = 11.sp,
-                    color = TextPrimary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     lineHeight = 15.sp
                 )
             }
@@ -702,13 +740,13 @@ private fun ReadyPreviewContent(
         ) {
             OutlinedButton(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, BorderCharcoal),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .weight(0.9f)
-                    .height(44.dp)
+                    .height(48.dp)
             ) {
-                Text("Cancel", fontSize = 13.sp, color = TextSecondary)
+                Text("Cancel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Button(
                 onClick = {
@@ -723,21 +761,21 @@ private fun ReadyPreviewContent(
                     )
                 },
                 enabled = selectedVisibleCount > 0,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NeonEmerald,
-                    contentColor = OledBlack,
-                    disabledContainerColor = CardElevated,
-                    disabledContentColor = TextMuted
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    disabledContentColor = CampusFoldColors.textMuted
                 ),
                 modifier = Modifier
                     .weight(1.5f)
-                    .height(44.dp)
+                    .height(48.dp)
             ) {
                 Text(
-                    text = if (selectedVisibleCount == 1) "Import 1 Transaction" else "Import $selectedVisibleCount Transactions",
+                    text = if (selectedVisibleCount == 1) "Import 1 transaction" else "Import $selectedVisibleCount transactions",
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
             }
@@ -752,17 +790,16 @@ private fun DatePresetChip(
     onClick: () -> Unit
 ) {
     Surface(
-        color = if (selected) NeonCyan.copy(alpha = 0.16f) else CardElevated,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, if (selected) NeonCyan.copy(alpha = 0.5f) else BorderCharcoal),
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(10.dp),
         modifier = Modifier.clickable(onClick = onClick)
     ) {
         Text(
             text = label,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (selected) NeonCyan else TextSecondary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         )
     }
 }
@@ -777,19 +814,19 @@ private fun PreviewTransactionRow(
     val row = preview.row
     val isCredit = row.direction == Direction.CREDIT
     val amountText = (if (isCredit) "+" else "-") + CurrencyUtils.formatInr(row.amountPaise, includeSymbol = true)
-    val amountColor = if (isCredit) NeonEmerald else PillTextExpense
+    val amountColor = if (isCredit) CampusFoldColors.income else CampusFoldColors.expense
     val merchant = preview.resolvedVendor.ifBlank { row.merchantRaw.ifBlank { row.description } }
 
     val (pillBg, pillText, pillLabel) = when (row.suggestedType) {
-        TransactionType.EXPENSE -> Triple(PillBgExpense, PillTextExpense, "EXPENSE")
-        TransactionType.INCOME -> Triple(PillBgIncome, PillTextIncome, "INCOME")
-        TransactionType.CC_BILL_TRANSFER -> Triple(PillBgCcBill, PillTextCcBill, "CC BILL")
-        TransactionType.OWN_TRANSFER -> Triple(PillBgTransfer, PillTextTransfer, "TRANSFER")
-        TransactionType.REFUND -> Triple(PillBgIncome, PillTextIncome, "REFUND")
-        TransactionType.ATM -> Triple(PillBgUnmapped, PillTextUnmapped, "ATM")
-        TransactionType.EMI -> Triple(PillBgCard, PillTextCard, "EMI")
-        TransactionType.INVESTMENT -> Triple(PillBgTransfer, PillTextTransfer, "INVEST")
-        TransactionType.SPLIT_SETTLEMENT -> Triple(PillBgTransfer, PillTextTransfer, "SETTLE")
+        TransactionType.EXPENSE -> Triple(CampusFoldColors.expenseContainer, CampusFoldColors.onExpenseContainer, "Expense")
+        TransactionType.INCOME -> Triple(CampusFoldColors.incomeContainer, CampusFoldColors.onIncomeContainer, "Income")
+        TransactionType.CC_BILL_TRANSFER -> Triple(CampusFoldColors.ccBillContainer, CampusFoldColors.onCcBillContainer, "CC bill")
+        TransactionType.OWN_TRANSFER -> Triple(CampusFoldColors.transferContainer, CampusFoldColors.onTransferContainer, "Transfer")
+        TransactionType.REFUND -> Triple(CampusFoldColors.incomeContainer, CampusFoldColors.onIncomeContainer, "Refund")
+        TransactionType.ATM -> Triple(CampusFoldColors.warnContainer, CampusFoldColors.onWarnContainer, "ATM")
+        TransactionType.EMI -> Triple(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, "EMI")
+        TransactionType.INVESTMENT -> Triple(CampusFoldColors.transferContainer, CampusFoldColors.onTransferContainer, "Invest")
+        TransactionType.SPLIT_SETTLEMENT -> Triple(CampusFoldColors.transferContainer, CampusFoldColors.onTransferContainer, "Settle")
     }
 
     val dupLabel = preview.duplicateOf?.let {
@@ -798,7 +835,7 @@ private fun PreviewTransactionRow(
             reason.contains("UPI", ignoreCase = true) ||
             reason.contains("Already", ignoreCase = true)
         ) {
-            "Duplicate (Ref)"
+            "Duplicate (ref)"
         } else {
             "Possible duplicate"
         }
@@ -816,9 +853,9 @@ private fun PreviewTransactionRow(
             checked = checked,
             onCheckedChange = onToggle,
             colors = CheckboxDefaults.colors(
-                checkedColor = NeonEmerald,
-                checkmarkColor = OledBlack,
-                uncheckedColor = TextMuted
+                checkedColor = MaterialTheme.colorScheme.primary,
+                checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                uncheckedColor = MaterialTheme.colorScheme.outline
             ),
             modifier = Modifier
                 .size(22.dp)
@@ -838,7 +875,7 @@ private fun PreviewTransactionRow(
                     text = merchant,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -848,8 +885,9 @@ private fun PreviewTransactionRow(
                     text = amountText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = amountColor
+                    fontWeight = FontWeight.SemiBold,
+                    color = amountColor,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
             }
 
@@ -857,7 +895,7 @@ private fun PreviewTransactionRow(
                 Text(
                     text = row.description,
                     fontSize = 10.sp,
-                    color = TextMuted,
+                    color = CampusFoldColors.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -871,7 +909,7 @@ private fun PreviewTransactionRow(
                     text = dateFormatter.format(Date(row.dateMillis)),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 StatusPill(
                     text = pillLabel,
@@ -884,7 +922,7 @@ private fun PreviewTransactionRow(
                         text = "Ref ${row.reference.takeLast(8)}",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
-                        color = TextMuted,
+                        color = CampusFoldColors.textMuted,
                         maxLines = 1
                     )
                 }
@@ -893,8 +931,8 @@ private fun PreviewTransactionRow(
             if (dupLabel != null) {
                 StatusPill(
                     text = dupLabel,
-                    bgColor = PillBgUnmapped,
-                    textColor = PillTextUnmapped,
+                    bgColor = CampusFoldColors.warnContainer,
+                    textColor = CampusFoldColors.onWarnContainer,
                     icon = Icons.Default.Warning,
                     fontSize = 8.sp
                 )
@@ -912,17 +950,21 @@ private fun ImportingContent(fileName: String, count: Int) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        CircularProgressIndicator(color = NeonEmerald, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
+        CircularProgressIndicator(
+            color = MaterialTheme.colorScheme.primary,
+            strokeWidth = 3.dp,
+            modifier = Modifier.size(36.dp)
+        )
         Text(
-            text = if (count == 1) "Importing 1 Transaction..." else "Importing $count Transactions...",
+            text = if (count == 1) "Importing 1 transaction..." else "Importing $count transactions...",
             fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = fileName,
             fontSize = 12.sp,
-            color = TextMuted,
+            color = CampusFoldColors.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -947,62 +989,75 @@ private fun CompletedContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(28.dp))
+            Icon(
+                Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = CampusFoldColors.income,
+                modifier = Modifier.size(28.dp)
+            )
             Column {
                 Text(
-                    text = "IMPORT COMPLETE",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = NeonEmerald
+                    text = "Import complete",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.income
                 )
                 Text(
-                    text = "Statement Imported",
+                    text = "Statement imported",
                     fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
 
         Surface(
-            color = InputBg,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, BorderCharcoal),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                SummaryStatRow("Imported", importedCount.toString(), NeonEmerald)
-                SummaryStatRow("Enriched duplicates", enrichedCount.toString(), NeonCyan)
-                SummaryStatRow("Skipped", skippedCount.toString(), TextSecondary)
-                SummaryStatRow("Balance updated", if (balanceUpdated) "Yes" else "No", if (balanceUpdated) NeonEmerald else TextMuted)
+                SummaryStatRow("Imported", importedCount.toString(), CampusFoldColors.income)
+                SummaryStatRow("Enriched duplicates", enrichedCount.toString(), MaterialTheme.colorScheme.secondary)
+                SummaryStatRow("Skipped", skippedCount.toString(), MaterialTheme.colorScheme.onSurfaceVariant)
+                SummaryStatRow("Balance updated", if (balanceUpdated) "Yes" else "No", if (balanceUpdated) CampusFoldColors.income else CampusFoldColors.textMuted)
             }
         }
 
         Button(
             onClick = onDismiss,
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = OledBlack),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(48.dp)
         ) {
-            Text("Done", fontWeight = FontWeight.Bold)
+            Text("Done", fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
-private fun SummaryStatRow(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color) {
+private fun SummaryStatRow(label: String, value: String, valueColor: Color) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, fontSize = 12.sp, color = TextSecondary)
-        Text(value, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = valueColor)
+        Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            value,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor,
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+        )
     }
 }
 
@@ -1018,25 +1073,35 @@ private fun ErrorContent(message: String, onDismiss: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = NeonCrimson, modifier = Modifier.size(26.dp))
+            Icon(
+                Icons.Default.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(26.dp)
+            )
             Text(
-                text = "Import Failed",
+                text = "Import failed",
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
         Text(
             text = message,
             fontSize = 12.sp,
-            color = TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 17.sp
         )
         Button(
             onClick = onDismiss,
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = CardElevated, contentColor = TextPrimary),
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
         ) {
             Text("Dismiss", fontWeight = FontWeight.SemiBold)
         }

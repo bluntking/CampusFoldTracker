@@ -1628,6 +1628,7 @@ class TransactionRepository(
     val hideBalances: Flow<Boolean> = appPreferences.hideBalances
     val themeMode: Flow<String> = appPreferences.themeMode
     val dynamicColor: Flow<Boolean> = appPreferences.dynamicColor
+    val seedColorHex: Flow<String> = appPreferences.seedColorHex
     val amoledMode: Flow<Boolean> = appPreferences.amoledMode
 
     suspend fun setLastSmsSyncTimestamp(timestamp: Long) = appPreferences.setLastSmsSyncTimestamp(timestamp)
@@ -1637,6 +1638,7 @@ class TransactionRepository(
     suspend fun setHideBalances(hide: Boolean) = appPreferences.setHideBalances(hide)
     suspend fun setThemeMode(mode: String) = appPreferences.setThemeMode(mode)
     suspend fun setDynamicColor(enabled: Boolean) = appPreferences.setDynamicColor(enabled)
+    suspend fun setSeedColorHex(hex: String) = appPreferences.setSeedColorHex(hex)
     suspend fun setAmoledMode(enabled: Boolean) = appPreferences.setAmoledMode(enabled)
 
     suspend fun updateCategoryBudget(categoryId: Long, budget: Double) {

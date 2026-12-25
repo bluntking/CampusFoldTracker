@@ -95,7 +95,7 @@ fun DiagnosticsScreen(
     val availRamMb = memInfo.availMem / (1024 * 1024)
 
     Scaffold(
-        containerColor = OledBlack,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -105,27 +105,27 @@ fun DiagnosticsScreen(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NeonPurple
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                         Text(
                             text = "AI Engine Health",
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
-                            color = TextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 actions = {
                     IconButton(onClick = { AiDiagnostics.shareLog(context) }) {
-                        Icon(Icons.Default.Share, contentDescription = "Share Log", tint = NeonCyan)
+                        Icon(Icons.Default.Share, contentDescription = "Share Log", tint = MaterialTheme.colorScheme.secondary)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MatteCharcoal)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
             )
         }
     ) { paddingValues ->
@@ -140,8 +140,8 @@ fun DiagnosticsScreen(
             if (!crashTrace.isNullOrBlank()) {
                 item {
                     FoldCard(
-                        containerColor = NeonCrimson.copy(alpha = 0.12f),
-                        borderColor = NeonCrimson.copy(alpha = 0.6f)
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(
@@ -150,20 +150,20 @@ fun DiagnosticsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.BugReport, contentDescription = null, tint = NeonCrimson, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "Crash Captured From Previous Launch",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
-                                        color = NeonCrimson
+                                        color = MaterialTheme.colorScheme.onErrorContainer
                                     )
                                 }
                                 TextButton(
                                     onClick = { AiDiagnostics.clearCrashTrace() },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
-                                    Text("Dismiss", color = TextSecondary, fontSize = 11.sp)
+                                    Text("Dismiss", color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f), fontSize = 11.sp)
                                 }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
@@ -172,14 +172,14 @@ fun DiagnosticsScreen(
                                     .fillMaxWidth()
                                     .heightIn(max = 140.dp)
                                     .verticalScroll(rememberScrollState())
-                                    .background(OledBlack.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
                                     .padding(8.dp)
                             ) {
                                 Text(
                                     text = crashTrace ?: "",
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 10.sp,
-                                    color = TextPrimary
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -190,8 +190,8 @@ fun DiagnosticsScreen(
             // 2. System Hardware & Engine State Card
             item {
                 FoldCard(
-                    containerColor = CardElevated,
-                    borderColor = BorderCharcoal
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    borderColor = Color.Transparent
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -199,18 +199,18 @@ fun DiagnosticsScreen(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TextMuted
+                            color = CampusFoldColors.textMuted
                         )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Available RAM", color = TextSecondary, fontSize = 12.sp)
+                            Text("Available RAM", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                             Text(
                                 text = "$availRamMb MB / $totalRamMb MB",
                                 fontWeight = FontWeight.Bold,
-                                color = if (memInfo.lowMemory) NeonCrimson else NeonEmerald,
+                                color = if (memInfo.lowMemory) MaterialTheme.colorScheme.error else CampusFoldColors.income,
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace
                             )
@@ -220,13 +220,13 @@ fun DiagnosticsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("AI Process State", color = TextSecondary, fontSize = 12.sp)
+                            Text("AI Process State", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                             val (statusText, statusColor) = when (modelStatus) {
-                                is AiModelStatus.Ready -> Pair("READY (Active)", NeonEmerald)
-                                is AiModelStatus.Loading -> Pair("LOADING...", NeonAmber)
-                                is AiModelStatus.Stopped -> Pair("STOPPED", NeonCrimson)
-                                is AiModelStatus.Error -> Pair("ERROR", NeonCrimson)
-                                else -> Pair("NOT LOADED", TextMuted)
+                                is AiModelStatus.Ready -> Pair("READY (Active)", CampusFoldColors.income)
+                                is AiModelStatus.Loading -> Pair("LOADING...", CampusFoldColors.warn)
+                                is AiModelStatus.Stopped -> Pair("STOPPED", MaterialTheme.colorScheme.error)
+                                is AiModelStatus.Error -> Pair("ERROR", MaterialTheme.colorScheme.error)
+                                else -> Pair("NOT LOADED", CampusFoldColors.textMuted)
                             }
                             Text(
                                 text = statusText,
@@ -241,12 +241,12 @@ fun DiagnosticsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Recommended Model", color = TextSecondary, fontSize = 12.sp)
+                            Text("Recommended Model", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                             val rec = AiModelCatalog.recommendModel(context)
                             Text(
                                 text = rec?.displayName ?: "None (Insufficient RAM)",
                                 fontWeight = FontWeight.Bold,
-                                color = if (rec != null) NeonCyan else NeonAmber,
+                                color = if (rec != null) MaterialTheme.colorScheme.secondary else CampusFoldColors.warn,
                                 fontSize = 12.sp
                             )
                         }
@@ -257,8 +257,8 @@ fun DiagnosticsScreen(
             // 2.5 Ingestion & Notification Debug Log Card
             item {
                 FoldCard(
-                    containerColor = CardElevated,
-                    borderColor = BorderCharcoal
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    borderColor = Color.Transparent
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -274,20 +274,20 @@ fun DiagnosticsScreen(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = NeonCyan
+                                color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
                                 text = "${ingestionStats.entryCount} entr${if (ingestionStats.entryCount == 1) "y" else "ies"} · ${formatLogBytes(ingestionStats.sizeBytes)}",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
-                                color = TextMuted
+                                color = CampusFoldColors.textMuted
                             )
                         }
 
                         Text(
                             text = "Full local trace of raw notifications, SMS, emails, parser choices, and dedup decisions (max 500 / 5 MB, excluded from backups).",
                             fontSize = 11.sp,
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 15.sp
                         )
 
@@ -335,14 +335,14 @@ fun DiagnosticsScreen(
                             Text(
                                 text = note,
                                 fontSize = 11.sp,
-                                color = if (isError) NeonCrimson else NeonEmerald
+                                color = if (isError) MaterialTheme.colorScheme.error else CampusFoldColors.income
                             )
                         }
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { showIngestionPreview = !showIngestionPreview }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -351,29 +351,28 @@ fun DiagnosticsScreen(
                             Icon(
                                 if (showIngestionPreview) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                 contentDescription = null,
-                                tint = TextSecondary,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = "Preview Latest Entries (${ingestionEntries.size})",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = TextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         if (showIngestionPreview) {
                             Surface(
-                                color = InputBg,
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, BorderCharcoal),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 if (ingestionEntries.isEmpty()) {
                                     Text(
                                         text = "No ingestion log entries recorded yet.",
                                         fontSize = 11.sp,
-                                        color = TextMuted,
+                                        color = CampusFoldColors.textMuted,
                                         modifier = Modifier.padding(12.dp)
                                     )
                                 } else {
@@ -385,7 +384,7 @@ fun DiagnosticsScreen(
                                         preview.forEachIndexed { idx, entry ->
                                             DetailedLogPreviewRow(entry = entry, timeFormatter = ingestionTimeFmt)
                                             if (idx < preview.lastIndex) {
-                                                HorizontalDivider(color = BorderCharcoal.copy(alpha = 0.6f), thickness = 0.5.dp)
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), thickness = 0.5.dp)
                                             }
                                         }
                                     }
@@ -404,9 +403,12 @@ fun DiagnosticsScreen(
                 ) {
                     Button(
                         onClick = { AiDiagnostics.shareLog(context) },
-                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = OledBlack),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f).height(38.dp)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondary,
+                            contentColor = MaterialTheme.colorScheme.onSecondary
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(40.dp)
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -415,10 +417,10 @@ fun DiagnosticsScreen(
 
                     OutlinedButton(
                         onClick = { AiDiagnostics.clearEvents() },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f).height(38.dp)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(40.dp)
                     ) {
                         Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -439,7 +441,7 @@ fun DiagnosticsScreen(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                 }
             }
@@ -452,7 +454,7 @@ fun DiagnosticsScreen(
                             .padding(vertical = 32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("No events recorded yet", color = TextMuted, fontSize = 13.sp)
+                        Text("No events recorded yet", color = CampusFoldColors.textMuted, fontSize = 13.sp)
                     }
                 }
             } else {
@@ -467,16 +469,16 @@ fun DiagnosticsScreen(
 @Composable
 fun DiagnosticEventItem(event: DiagnosticEvent) {
     val (badgeBg, badgeTextColor) = when (event.type) {
-        "LOAD_OK", "DOWNLOAD_OK" -> Pair(NeonEmerald.copy(alpha = 0.15f), NeonEmerald)
-        "LOAD_FAIL", "DOWNLOAD_FAIL", "ENGINE_DIED", "UNCAUGHT_EXCEPTION", "CRASH_GUARD" -> Pair(NeonCrimson.copy(alpha = 0.15f), NeonCrimson)
-        "LOAD_START", "DOWNLOAD_START" -> Pair(NeonCyan.copy(alpha = 0.15f), NeonCyan)
-        "RAM_CHECK", "CLEANUP" -> Pair(NeonAmber.copy(alpha = 0.15f), NeonAmber)
-        else -> Pair(BorderCharcoal, TextSecondary)
+        "LOAD_OK", "DOWNLOAD_OK" -> Pair(CampusFoldColors.incomeContainer, CampusFoldColors.onIncomeContainer)
+        "LOAD_FAIL", "DOWNLOAD_FAIL", "ENGINE_DIED", "UNCAUGHT_EXCEPTION", "CRASH_GUARD" -> Pair(CampusFoldColors.expenseContainer, CampusFoldColors.onExpenseContainer)
+        "LOAD_START", "DOWNLOAD_START" -> Pair(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+        "RAM_CHECK", "CLEANUP" -> Pair(CampusFoldColors.warnContainer, CampusFoldColors.onWarnContainer)
+        else -> Pair(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
     FoldCard(
-        containerColor = CardElevated,
-        borderColor = BorderCharcoal
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        borderColor = Color.Transparent
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -486,7 +488,7 @@ fun DiagnosticEventItem(event: DiagnosticEvent) {
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(badgeBg)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
@@ -503,7 +505,7 @@ fun DiagnosticEventItem(event: DiagnosticEvent) {
                     text = event.formattedTime(),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
-                    color = TextMuted
+                    color = CampusFoldColors.textMuted
                 )
             }
 
@@ -512,7 +514,7 @@ fun DiagnosticEventItem(event: DiagnosticEvent) {
                 text = event.message,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             if (!event.details.isNullOrBlank()) {
@@ -521,7 +523,7 @@ fun DiagnosticEventItem(event: DiagnosticEvent) {
                     text = event.details,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = TextMuted
+                    color = CampusFoldColors.textMuted
                 )
             }
         }
@@ -541,14 +543,15 @@ internal fun suggestedIngestionLogFilename(): String {
     return "campusfold_ingestion_log_$stamp.jsonl"
 }
 
+@Composable
 internal fun ingestionStageColors(stage: String): Pair<Color, Color> {
     return when (stage.uppercase(Locale.ROOT)) {
-        "IMPORTED" -> PillBgIncome to PillTextIncome
-        "ENRICHED", "PARSED", "DEDUP" -> PillBgTransfer to PillTextTransfer
-        "DUPLICATE", "SKIPPED_GROUP_SUMMARY" -> PillBgCcBill to PillTextCcBill
-        "UNPARSED", "IGNORED", "FILTERED" -> PillBgUnmapped to PillTextUnmapped
-        "ERROR" -> PillBgExpense to PillTextExpense
-        else -> CardElevated to TextSecondary
+        "IMPORTED" -> CampusFoldColors.incomeContainer to CampusFoldColors.onIncomeContainer
+        "ENRICHED", "PARSED", "DEDUP" -> CampusFoldColors.transferContainer to CampusFoldColors.onTransferContainer
+        "DUPLICATE", "SKIPPED_GROUP_SUMMARY" -> CampusFoldColors.ccBillContainer to CampusFoldColors.onCcBillContainer
+        "UNPARSED", "IGNORED", "FILTERED" -> CampusFoldColors.warnContainer to CampusFoldColors.onWarnContainer
+        "ERROR" -> CampusFoldColors.expenseContainer to CampusFoldColors.onExpenseContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
     }
 }
 
@@ -565,10 +568,10 @@ internal fun IngestionLogActionRow(
     ) {
         Button(
             onClick = onExport,
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(10.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = NeonCyan,
-                contentColor = OledBlack
+                containerColor = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary
             ),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
             modifier = Modifier
@@ -583,29 +586,50 @@ internal fun IngestionLogActionRow(
         OutlinedButton(
             onClick = onShare,
             enabled = hasEntries,
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, if (hasEntries) BorderCharcoal else BorderCharcoal.copy(alpha = 0.5f)),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(
+                1.dp,
+                if (hasEntries) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            ),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
             modifier = Modifier
                 .weight(0.95f)
                 .height(38.dp)
         ) {
-            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = if (hasEntries) TextPrimary else TextMuted)
+            Icon(
+                Icons.Default.Share,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = if (hasEntries) MaterialTheme.colorScheme.onSurface else CampusFoldColors.textMuted
+            )
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Share", fontSize = 11.sp, color = if (hasEntries) TextPrimary else TextMuted, maxLines = 1)
+            Text(
+                "Share",
+                fontSize = 11.sp,
+                color = if (hasEntries) MaterialTheme.colorScheme.onSurface else CampusFoldColors.textMuted,
+                maxLines = 1
+            )
         }
 
         OutlinedButton(
             onClick = onClear,
             enabled = hasEntries,
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, if (hasEntries) NeonCrimson.copy(alpha = 0.4f) else BorderCharcoal.copy(alpha = 0.5f)),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(
+                1.dp,
+                if (hasEntries) MaterialTheme.colorScheme.error.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            ),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
             modifier = Modifier
                 .weight(0.8f)
                 .height(38.dp)
         ) {
-            Text("Clear", fontSize = 11.sp, color = if (hasEntries) NeonCrimson else TextMuted, maxLines = 1)
+            Text(
+                "Clear",
+                fontSize = 11.sp,
+                color = if (hasEntries) MaterialTheme.colorScheme.error else CampusFoldColors.textMuted,
+                maxLines = 1
+            )
         }
     }
 }
@@ -639,8 +663,8 @@ internal fun DetailedLogPreviewRow(
         ) {
             StatusPill(
                 text = shortSource,
-                bgColor = CardElevated,
-                textColor = TextSecondary,
+                bgColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 8.sp
             )
             StatusPill(
@@ -654,12 +678,12 @@ internal fun DetailedLogPreviewRow(
                 text = timeFormatter.format(Date(entry.timestamp)),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 9.sp,
-                color = TextMuted
+                color = CampusFoldColors.textMuted
             )
             Icon(
                 if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                 contentDescription = null,
-                tint = TextMuted,
+                tint = CampusFoldColors.textMuted,
                 modifier = Modifier.size(14.dp)
             )
         }
@@ -671,7 +695,7 @@ internal fun DetailedLogPreviewRow(
         Text(
             text = lineSummary,
             fontSize = 11.sp,
-            color = if (!entry.error.isNullOrBlank()) NeonCrimson else TextPrimary,
+            color = if (!entry.error.isNullOrBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             maxLines = if (expanded) 4 else 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -688,9 +712,9 @@ internal fun DetailedLogPreviewRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 220.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(OledBlack)
-                    .border(1.dp, BorderCharcoal, RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                     .verticalScroll(rememberScrollState())
                     .horizontalScroll(rememberScrollState())
                     .padding(8.dp)
@@ -699,7 +723,7 @@ internal fun DetailedLogPreviewRow(
                     text = formattedJson,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 14.sp
                 )
             }

@@ -2,7 +2,6 @@ package com.campusfold.tracker.ui.theme
 
 import android.app.Activity
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -12,9 +11,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -83,67 +80,46 @@ val DarkColorScheme = darkColorScheme(
     scrim = md_theme_dark_scrim
 )
 
-private val LocalIsDarkTheme = compositionLocalOf { true }
-
-// Semantic Color Extensions
+// Semantic Color Extensions backed by LocalCampusFoldColors
 val ColorScheme.success: Color
     @Composable
-    get() = if (LocalIsDarkTheme.current) success_dark else success_light
+    get() = CampusFoldColors.income
 
 val ColorScheme.warning: Color
     @Composable
-    get() = if (LocalIsDarkTheme.current) warning_dark else warning_light
+    get() = CampusFoldColors.warn
 
 val ColorScheme.income: Color
     @Composable
-    get() = if (LocalIsDarkTheme.current) income_dark else income_light
+    get() = CampusFoldColors.income
 
 val ColorScheme.expense: Color
     @Composable
-    get() = if (LocalIsDarkTheme.current) expense_dark else expense_light
+    get() = CampusFoldColors.expense
 
 val ColorScheme.credit: Color
     @Composable
-    get() = if (LocalIsDarkTheme.current) credit_dark else credit_light
+    get() = CampusFoldColors.ccBill
 
 val ColorScheme.transfer: Color
     @Composable
-    get() = if (LocalIsDarkTheme.current) transfer_dark else transfer_light
+    get() = CampusFoldColors.transfer
 
 @Composable
 fun CampusFoldTrackerTheme(
     darkTheme: Boolean = true,
-    dynamicColor: Boolean = false,
+    dynamicColor: Boolean = true,
+    seedColorHex: String = DEFAULT_SEED_COLOR_HEX,
     isAmoledMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    var colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+    val colorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        buildTonalColorScheme(seedHex = seedColorHex, isDark = darkTheme)
     }
-
-    if (darkTheme) {
-        val darkBg = if (isAmoledMode) amoled_background else OledBlack
-        val darkSurface = if (isAmoledMode) amoled_surface else MatteCharcoal
-        val darkSurfaceVariant = if (isAmoledMode) amoled_surfaceVariant else CardElevated
-        colorScheme = colorScheme.copy(
-            background = darkBg,
-            onBackground = TextPrimary,
-            surface = darkSurface,
-            onSurface = TextPrimary,
-            surfaceVariant = darkSurfaceVariant,
-            onSurfaceVariant = TextSecondary,
-            outlineVariant = BorderCharcoal,
-            primary = if (dynamicColor) colorScheme.primary else NeonEmerald,
-            onPrimary = if (dynamicColor) colorScheme.onPrimary else OledBlack,
-            secondary = if (dynamicColor) colorScheme.secondary else NeonCyan,
-            onSecondary = if (dynamicColor) colorScheme.onSecondary else OledBlack
-        )
-    }
+    val semanticColors = buildSemanticColors(colorScheme = colorScheme, isDark = darkTheme)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -157,7 +133,7 @@ fun CampusFoldTrackerTheme(
         }
     }
 
-    CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
+    CompositionLocalProvider(LocalCampusFoldColors provides semanticColors) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,

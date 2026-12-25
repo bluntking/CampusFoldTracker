@@ -164,13 +164,19 @@ fun HomeActivityHeatmap(
         list
     }
 
-    val cellColors = remember {
+    val emptyCellColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer
+    val outlineDividerColor = MaterialTheme.colorScheme.outlineVariant
+    val accentLabelColor = MaterialTheme.colorScheme.primary
+    val mutedColor = CampusFoldColors.textMuted
+    val cellColors = remember(emptyCellColor, primaryColor, primaryContainerColor) {
         listOf(
-            Color(0xFF212328),
-            Color(0xFF2C3A4E),
-            Color(0xFF435C80),
-            Color(0xFF6287BF),
-            Color(0xFF8CB4F8)
+            emptyCellColor,
+            primaryColor.copy(alpha = 0.25f),
+            primaryColor.copy(alpha = 0.48f),
+            primaryColor.copy(alpha = 0.72f),
+            primaryColor
         )
     }
 
@@ -196,13 +202,12 @@ fun HomeActivityHeatmap(
             text = "Activity Heatmap",
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            color = TextPrimary
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Card(
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MatteCharcoal),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -231,7 +236,7 @@ fun HomeActivityHeatmap(
                                     text = l,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (l == "S") Color(0xFF8CB4F8) else TextMuted
+                                    color = if (l == "S") accentLabelColor else mutedColor
                                 )
                             }
                         }
@@ -257,7 +262,7 @@ fun HomeActivityHeatmap(
                             monthBoundaryColIndices.forEach { boundaryCol ->
                                 val dividerX = boundaryCol * (cellSizePx + spacingPx) - (spacingPx / 2f)
                                 drawLine(
-                                    color = Color(0xFF383D48),
+                                    color = outlineDividerColor,
                                     start = Offset(dividerX, 0f),
                                     end = Offset(dividerX, canvasHeightPx),
                                     strokeWidth = 1.dp.toPx()
@@ -280,7 +285,7 @@ fun HomeActivityHeatmap(
 
                                     if (isSelected) {
                                         drawRoundRect(
-                                            color = NeonEmerald,
+                                            color = primaryColor,
                                             topLeft = Offset(x - 1f, y - 1f),
                                             size = Size(cellSizePx + 2f, cellSizePx + 2f),
                                             cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
@@ -312,7 +317,7 @@ fun HomeActivityHeatmap(
                                         text = monthName,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF8CB4F8)
+                                        color = accentLabelColor
                                     )
                                 }
                             }
@@ -326,9 +331,8 @@ fun HomeActivityHeatmap(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(InputBg)
-                        .border(1.dp, BorderCharcoal, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     if (selectedDay != null) {
@@ -341,13 +345,14 @@ fun HomeActivityHeatmap(
                                 text = selectedDay!!.dayLabel,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = if (selectedDay!!.spendAmount > 0) "₹${selectedDay!!.spendAmount.toInt()} (${selectedDay!!.count} txns)" else "₹0 (No spend)",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selectedDay!!.spendAmount > 0) Color(0xFF8CB4F8) else TextMuted
+                                color = if (selectedDay!!.spendAmount > 0) accentLabelColor else mutedColor,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                             )
                         }
                     } else {
@@ -362,13 +367,14 @@ fun HomeActivityHeatmap(
                                 text = "Last 14 Weeks Activity",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = TextMuted
+                                color = mutedColor
                             )
                             Text(
                                 text = "$activeDays active days • ₹${totalSpend14w.toInt()} spent",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF8CB4F8)
+                                color = accentLabelColor,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                             )
                         }
                     }

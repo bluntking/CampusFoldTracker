@@ -52,9 +52,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
             val dynamicColor by viewModel.dynamicColor.collectAsStateWithLifecycle()
-            val amoledMode by viewModel.amoledMode.collectAsStateWithLifecycle()
+            val seedColorHex by viewModel.seedColorHex.collectAsStateWithLifecycle()
 
-            val isDark = when (themeMode.uppercase()) {
+            val isDark = when (themeMode.uppercase(java.util.Locale.ROOT)) {
                 "DARK" -> true
                 "LIGHT" -> false
                 else -> isSystemInDarkTheme()
@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
             CampusFoldTrackerTheme(
                 darkTheme = isDark,
                 dynamicColor = dynamicColor,
-                isAmoledMode = amoledMode
+                seedColorHex = seedColorHex
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),

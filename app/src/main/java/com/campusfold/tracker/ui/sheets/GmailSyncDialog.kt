@@ -1,7 +1,6 @@
 package com.campusfold.tracker.ui.sheets
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,19 +34,30 @@ fun GmailSyncDialog(
     val isEnabled by viewModel.isGmailNotificationEnabled.collectAsStateWithLifecycle()
     val isConnected by viewModel.isGmailListenerConnected.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
-    val statusColor = when {
-        isEnabled && isConnected -> NeonEmerald
-        else -> NeonAmber
+    val statusContainerColor = if (isEnabled && isConnected) {
+        CampusFoldColors.incomeContainer
+    } else {
+        CampusFoldColors.warnContainer
+    }
+    val statusOnContainerColor = if (isEnabled && isConnected) {
+        CampusFoldColors.onIncomeContainer
+    } else {
+        CampusFoldColors.onWarnContainer
+    }
+    val statusDotColor = if (isEnabled && isConnected) {
+        CampusFoldColors.income
+    } else {
+        CampusFoldColors.warn
     }
     val statusLabel = when {
-        isEnabled && isConnected -> "Connected (Live)"
-        isEnabled -> "Enabled — Reconnecting"
-        else -> "Permission Needed"
+        isEnabled && isConnected -> "Connected (live)"
+        isEnabled -> "Enabled, reconnecting"
+        else -> "Permission needed"
     }
     val statusSubtitle = when {
-        isEnabled && isConnected -> "Listening for bank debit & credit alerts from Gmail notifications on-device."
-        isEnabled -> "Access is granted, waiting for Android to bind the listener service."
-        else -> "Grant Notification Access to capture bank alerts from Gmail automatically on-device."
+        isEnabled && isConnected -> "Listening for bank debit and credit alerts from Gmail notifications on-device."
+        isEnabled -> "Access is granted. Waiting for Android to bind the listener service."
+        else -> "Grant notification access to capture bank alerts from Gmail automatically on-device."
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -61,9 +71,8 @@ fun GmailSyncDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = MatteCharcoal),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 16.dp)
@@ -76,47 +85,40 @@ fun GmailSyncDialog(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(NeonCyan.copy(alpha = 0.14f))
-                            .border(1.dp, NeonCyan.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Default.NotificationsActive,
                             contentDescription = null,
-                            tint = NeonCyan,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     Column {
                         Text(
-                            text = "Gmail Notification Listener",
+                            text = "Gmail notification listener",
                             fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Zero-setup local bank email tracking",
+                            text = "Local bank email tracking",
                             fontSize = 12.sp,
-                            color = TextMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
                 Surface(
-                    color = InputBg,
-                    shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (isEnabled && isConnected) NeonEmerald.copy(alpha = 0.4f)
-                        else if (isEnabled) NeonAmber.copy(alpha = 0.4f)
-                        else BorderCharcoal
-                    ),
+                    color = statusContainerColor,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -130,19 +132,20 @@ fun GmailSyncDialog(
                             modifier = Modifier
                                 .size(10.dp)
                                 .clip(CircleShape)
-                                .background(statusColor)
+                                .background(statusDotColor)
                         )
                         Column {
                             Text(
                                 text = statusLabel,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isEnabled) statusColor else TextPrimary
+                                color = statusOnContainerColor
                             )
                             Text(
                                 text = statusSubtitle,
                                 fontSize = 11.sp,
-                                color = TextMuted
+                                color = statusOnContainerColor.copy(alpha = 0.85f),
+                                lineHeight = 15.sp
                             )
                         }
                     }
@@ -154,24 +157,29 @@ fun GmailSyncDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(14.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
                     ) {
-                        Text("Close", color = TextSecondary)
+                        Text("Close", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
                     Button(
                         onClick = { viewModel.openGmailNotificationSettings(context) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NeonEmerald,
-                            contentColor = OledBlack
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        modifier = Modifier.weight(1.4f)
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(48.dp)
                     ) {
                         Text(
-                            if (isEnabled) "Notification Settings" else "Grant Access",
-                            fontWeight = FontWeight.Bold
+                            if (isEnabled) "Notification settings" else "Grant access",
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }

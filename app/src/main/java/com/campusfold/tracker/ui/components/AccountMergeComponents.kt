@@ -58,9 +58,9 @@ fun AutoMergedCard(
 
     FoldCard(
         modifier = modifier.fillMaxWidth(),
-        containerColor = Color(0xFF0F1E28),
-        borderColor = NeonCyan.copy(alpha = 0.5f)
+        containerColor = CampusFoldColors.transferContainer
     ) {
+        val onAutoMerge = CampusFoldColors.onTransferContainer
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -74,7 +74,7 @@ fun AutoMergedCard(
                     Icon(
                         imageVector = Icons.Default.CallMerge,
                         contentDescription = null,
-                        tint = NeonCyan,
+                        tint = onAutoMerge,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -82,19 +82,19 @@ fun AutoMergedCard(
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,
-                        color = NeonCyan
+                        color = onAutoMerge
                     )
                 }
 
                 IconButton(
                     onClick = { onDismiss(mergeLog.id) },
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(28.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Dismiss",
-                        tint = TextMuted,
-                        modifier = Modifier.size(14.dp)
+                        tint = onAutoMerge.copy(alpha = 0.72f),
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
@@ -105,13 +105,13 @@ fun AutoMergedCard(
                 text = "Merged '$mergedName' into '$survivorName' automatically.",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                color = onAutoMerge
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "All transactions and identifiers were unified. Undo anytime to restore.",
                 fontSize = 11.sp,
-                color = TextSecondary
+                color = onAutoMerge.copy(alpha = 0.8f)
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -122,13 +122,13 @@ fun AutoMergedCard(
             ) {
                 Button(
                     onClick = { onUndo(mergeLog.id) },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonCyan,
-                        contentColor = OledBlack
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
                     ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.height(30.dp)
+                    modifier = Modifier.height(32.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Undo,
@@ -157,9 +157,9 @@ fun SuggestedDuplicateCard(
 ) {
     FoldCard(
         modifier = modifier.fillMaxWidth(),
-        containerColor = Color(0xFF231C10),
-        borderColor = NeonAmber.copy(alpha = 0.5f)
+        containerColor = CampusFoldColors.warnContainer
     ) {
+        val onWarn = CampusFoldColors.onWarnContainer
         Column(modifier = Modifier.padding(14.dp)) {
             // Header Row
             Row(
@@ -174,7 +174,7 @@ fun SuggestedDuplicateCard(
                     Icon(
                         imageVector = if (pair.isAiOnly) Icons.Default.AutoAwesome else Icons.Default.WarningAmber,
                         contentDescription = null,
-                        tint = if (pair.isAiOnly) NeonPurple else NeonAmber,
+                        tint = onWarn,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -182,19 +182,19 @@ fun SuggestedDuplicateCard(
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,
-                        color = if (pair.isAiOnly) NeonPurple else NeonAmber
+                        color = onWarn
                     )
                 }
 
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(28.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Dismiss",
-                        tint = TextMuted,
-                        modifier = Modifier.size(14.dp)
+                        tint = onWarn.copy(alpha = 0.72f),
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
@@ -204,7 +204,7 @@ fun SuggestedDuplicateCard(
             Text(
                 text = pair.reason,
                 fontSize = 11.sp,
-                color = TextSecondary
+                color = onWarn.copy(alpha = 0.85f)
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -238,13 +238,13 @@ fun SuggestedDuplicateCard(
                 OutlinedButton(
                     onClick = { onNotSame(pair.accountA.id, pair.accountB.id) },
                     shape = RoundedCornerShape(8.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, onWarn.copy(alpha = 0.35f)),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = NeonCrimson,
-                        containerColor = InputBg
+                        contentColor = onWarn,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier.height(30.dp)
+                    modifier = Modifier.height(32.dp)
                 ) {
                     Text("Not the same", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -253,20 +253,20 @@ fun SuggestedDuplicateCard(
                     TextButton(
                         onClick = onDismiss,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.height(30.dp)
+                        modifier = Modifier.height(32.dp)
                     ) {
-                        Text("Dismiss", fontSize = 10.sp, color = TextMuted)
+                        Text("Dismiss", fontSize = 10.sp, color = onWarn.copy(alpha = 0.78f))
                     }
 
                     Button(
                         onClick = { onMerge(pair.accountB, pair.accountA) },
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NeonEmerald,
-                            contentColor = OledBlack
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.height(30.dp)
+                        modifier = Modifier.height(32.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.CallMerge,
@@ -289,9 +289,8 @@ fun AccountComparisonBox(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(InputBg)
-            .border(1.dp, BorderCharcoal, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(8.dp)
     ) {
         Column {
@@ -299,7 +298,7 @@ fun AccountComparisonBox(
                 text = account.displayName,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -311,7 +310,7 @@ fun AccountComparisonBox(
                 Text(
                     text = account.bankName,
                     fontSize = 10.sp,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -320,15 +319,15 @@ fun AccountComparisonBox(
                         text = "••${account.last4}",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                 }
             }
             Spacer(modifier = Modifier.height(4.dp))
             StatusPill(
                 text = account.type.name,
-                bgColor = if (account.type == AccountType.CREDIT_CARD) PillBgCard else PillBgIncome,
-                textColor = if (account.type == AccountType.CREDIT_CARD) PillTextCard else PillTextIncome,
+                bgColor = if (account.type == AccountType.CREDIT_CARD) CampusFoldColors.ccBillContainer else CampusFoldColors.incomeContainer,
+                textColor = if (account.type == AccountType.CREDIT_CARD) CampusFoldColors.onCcBillContainer else CampusFoldColors.onIncomeContainer,
                 fontSize = 8.sp
             )
         }
@@ -387,8 +386,7 @@ fun ManualMergeAccountsDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            containerColor = CardElevated,
-            borderColor = BorderCharcoal
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Row(
@@ -401,10 +399,10 @@ fun ManualMergeAccountsDialog(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NeonCyan
+                        color = MaterialTheme.colorScheme.secondary
                     )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = null, tint = CampusFoldColors.textMuted, modifier = Modifier.size(16.dp))
                     }
                 }
 
@@ -413,7 +411,7 @@ fun ManualMergeAccountsDialog(
                 Text(
                     text = "Combine two accounts into one. All transactions, split links, and aliases will be transferred to the surviving account.",
                     fontSize = 11.sp,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -423,7 +421,7 @@ fun ManualMergeAccountsDialog(
                     text = "1. Account to merge & remove:",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -432,9 +430,12 @@ fun ManualMergeAccountsDialog(
                     OutlinedButton(
                         onClick = { sourceMenuExpanded = true },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = InputBg, contentColor = TextPrimary),
+                        shape = RoundedCornerShape(10.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Text(sourceAccount?.displayName ?: "Select Source Account", fontSize = 11.sp, maxLines = 1)
@@ -442,11 +443,11 @@ fun ManualMergeAccountsDialog(
                     DropdownMenu(
                         expanded = sourceMenuExpanded,
                         onDismissRequest = { sourceMenuExpanded = false },
-                        modifier = Modifier.background(CardElevated)
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
                         activeAccounts.forEach { acc ->
                             DropdownMenuItem(
-                                text = { Text("${acc.displayName} (${acc.bankName})", fontSize = 11.sp, color = TextPrimary) },
+                                text = { Text("${acc.displayName} (${acc.bankName})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface) },
                                 onClick = {
                                     selectedSourceId = acc.id
                                     if (selectedTargetId == acc.id) {
@@ -466,7 +467,7 @@ fun ManualMergeAccountsDialog(
                     text = "2. Surviving account to keep:",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -475,9 +476,12 @@ fun ManualMergeAccountsDialog(
                     OutlinedButton(
                         onClick = { targetMenuExpanded = true },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = InputBg, contentColor = TextPrimary),
+                        shape = RoundedCornerShape(10.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Text(targetAccount?.displayName ?: "Select Surviving Account", fontSize = 11.sp, maxLines = 1)
@@ -485,11 +489,11 @@ fun ManualMergeAccountsDialog(
                     DropdownMenu(
                         expanded = targetMenuExpanded,
                         onDismissRequest = { targetMenuExpanded = false },
-                        modifier = Modifier.background(CardElevated)
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
                         activeAccounts.filter { it.id != selectedSourceId }.forEach { acc ->
                             DropdownMenuItem(
-                                text = { Text("${acc.displayName} (${acc.bankName})", fontSize = 11.sp, color = TextPrimary) },
+                                text = { Text("${acc.displayName} (${acc.bankName})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface) },
                                 onClick = {
                                     selectedTargetId = acc.id
                                     targetMenuExpanded = false
@@ -506,33 +510,32 @@ fun ManualMergeAccountsDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(InputBg)
-                            .border(1.dp, BorderCharcoal, RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             .padding(10.dp)
                     ) {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Info, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "PREVIEW",
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = NeonCyan
+                                    color = MaterialTheme.colorScheme.secondary
                                 )
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "• Move ${txCountToMove ?: 0} transaction(s) into '${targetAccount.displayName}'.",
                                 fontSize = 11.sp,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "• Save '${sourceAccount.bankName} ••${sourceAccount.last4}' as an alias so future alerts auto-route here.",
                                 fontSize = 11.sp,
-                                color = TextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -547,7 +550,7 @@ fun ManualMergeAccountsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = TextSecondary)
+                        Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
@@ -571,10 +574,10 @@ fun ManualMergeAccountsDialog(
                             }
                         },
                         enabled = canMerge,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NeonEmerald,
-                            contentColor = OledBlack
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         )
                     ) {
                         Text("Confirm Merge", fontWeight = FontWeight.Bold)

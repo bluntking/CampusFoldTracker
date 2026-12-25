@@ -64,7 +64,7 @@ fun RulesScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(OledBlack)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(
             modifier = Modifier
@@ -85,13 +85,13 @@ fun RulesScreen(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                     Text(
                         text = "Rules & Review Queue",
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -101,12 +101,12 @@ fun RulesScreen(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(MatteCharcoal)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
-                            tint = TextSecondary,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -120,8 +120,8 @@ fun RulesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MatteCharcoal)
-                    .border(1.dp, BorderCharcoal, RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -130,7 +130,7 @@ fun RulesScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selectedTab == 0) CardElevated else Color.Transparent)
+                        .background(if (selectedTab == 0) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
                         .clickable { selectedTab = 0 }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
@@ -143,14 +143,14 @@ fun RulesScreen(
                             text = "Rules",
                             fontSize = 12.sp,
                             fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selectedTab == 0) NeonEmerald else TextSecondary,
+                            color = if (selectedTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         StatusPill(
                             text = rules.size.toString(),
-                            bgColor = if (selectedTab == 0) NeonEmerald.copy(alpha = 0.2f) else BorderCharcoal,
-                            textColor = if (selectedTab == 0) NeonEmerald else TextSecondary,
+                            bgColor = if (selectedTab == 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant,
+                            textColor = if (selectedTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 9.sp
                         )
                     }
@@ -161,7 +161,7 @@ fun RulesScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selectedTab == 1) CardElevated else Color.Transparent)
+                        .background(if (selectedTab == 1) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
                         .clickable { selectedTab = 1 }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
@@ -174,14 +174,14 @@ fun RulesScreen(
                             text = "Review Queue",
                             fontSize = 12.sp,
                             fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selectedTab == 1) NeonPurple else TextSecondary,
+                            color = if (selectedTab == 1) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         StatusPill(
                             text = reviewItems.size.toString(),
-                            bgColor = if (reviewItems.isNotEmpty()) NeonPurple.copy(alpha = 0.25f) else BorderCharcoal,
-                            textColor = if (reviewItems.isNotEmpty()) NeonPurple else TextSecondary,
+                            bgColor = if (reviewItems.isNotEmpty()) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outlineVariant,
+                            textColor = if (reviewItems.isNotEmpty()) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 9.sp
                         )
                     }
@@ -218,8 +218,8 @@ fun RulesScreen(
         if (selectedTab == 0) {
             FloatingActionButton(
                 onClick = { showAddRuleDialog = true },
-                containerColor = NeonEmerald,
-                contentColor = OledBlack,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = CircleShape,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -270,16 +270,16 @@ fun RulesTabContent(
                 onClick = { filterSource = null },
                 label = { Text("All (${rules.size})", fontSize = 11.sp) },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = CardElevated,
-                    selectedLabelColor = TextPrimary,
-                    containerColor = InputBg,
-                    labelColor = TextSecondary
+                    selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                 ),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
                     selected = filterSource == null,
-                    borderColor = BorderCharcoal,
-                    selectedBorderColor = NeonEmerald
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    selectedBorderColor = MaterialTheme.colorScheme.primary
                 )
             )
 
@@ -288,16 +288,16 @@ fun RulesTabContent(
                 onClick = { filterSource = RuleSource.USER },
                 label = { Text("User Rules (${rules.count { it.source == RuleSource.USER }})", fontSize = 11.sp) },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = CardElevated,
-                    selectedLabelColor = NeonEmerald,
-                    containerColor = InputBg,
-                    labelColor = TextSecondary
+                    selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    selectedLabelColor = MaterialTheme.colorScheme.primary,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                 ),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
                     selected = filterSource == RuleSource.USER,
-                    borderColor = BorderCharcoal,
-                    selectedBorderColor = NeonEmerald
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    selectedBorderColor = MaterialTheme.colorScheme.primary
                 )
             )
 
@@ -306,16 +306,16 @@ fun RulesTabContent(
                 onClick = { filterSource = RuleSource.LEARNED },
                 label = { Text("Learned (${rules.count { it.source == RuleSource.LEARNED }})", fontSize = 11.sp) },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = CardElevated,
-                    selectedLabelColor = NeonCyan,
-                    containerColor = InputBg,
-                    labelColor = TextSecondary
+                    selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    selectedLabelColor = MaterialTheme.colorScheme.secondary,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                 ),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
                     selected = filterSource == RuleSource.LEARNED,
-                    borderColor = BorderCharcoal,
-                    selectedBorderColor = NeonCyan
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    selectedBorderColor = MaterialTheme.colorScheme.secondary
                 )
             )
         }
@@ -336,7 +336,7 @@ fun RulesTabContent(
                     Icon(
                         imageVector = Icons.Default.AltRoute,
                         contentDescription = null,
-                        tint = TextMuted,
+                        tint = CampusFoldColors.textMuted,
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -344,13 +344,13 @@ fun RulesTabContent(
                         text = "No Rules Defined",
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Tap + to create a rule, or edit any transaction\nto generate a learned auto-categorization rule.",
                         fontSize = 12.sp,
-                        color = TextMuted,
+                        color = CampusFoldColors.textMuted,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
@@ -386,8 +386,8 @@ fun RuleCard(
 
     FoldCard(
         modifier = Modifier.fillMaxWidth(),
-        containerColor = CardElevated,
-        borderColor = if (rule.enabled) BorderCharcoal else BorderCharcoal.copy(alpha = 0.5f)
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        borderColor = if (rule.enabled) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             // Header Row: Source Pill, Priority, Switch
@@ -402,8 +402,8 @@ fun RuleCard(
                 ) {
                     StatusPill(
                         text = rule.source.name,
-                        bgColor = if (rule.source == RuleSource.USER) NeonEmerald.copy(alpha = 0.15f) else NeonCyan.copy(alpha = 0.15f),
-                        textColor = if (rule.source == RuleSource.USER) NeonEmerald else NeonCyan,
+                        bgColor = if (rule.source == RuleSource.USER) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f),
+                        textColor = if (rule.source == RuleSource.USER) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                         fontSize = 9.sp
                     )
 
@@ -411,7 +411,7 @@ fun RuleCard(
                         text = "Priority: ${rule.priority}",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
-                        color = TextMuted
+                        color = CampusFoldColors.textMuted
                     )
                 }
 
@@ -419,10 +419,10 @@ fun RuleCard(
                     checked = rule.enabled,
                     onCheckedChange = onToggle,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = OledBlack,
-                        checkedTrackColor = NeonEmerald,
-                        uncheckedThumbColor = TextMuted,
-                        uncheckedTrackColor = InputBg
+                        checkedThumbColor = MaterialTheme.colorScheme.onTertiary,
+                        checkedTrackColor = MaterialTheme.colorScheme.primary,
+                        uncheckedThumbColor = CampusFoldColors.textMuted,
+                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
                     modifier = Modifier.size(36.dp, 20.dp)
                 )
@@ -435,8 +435,8 @@ fun RuleCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(InputBg)
-                    .border(1.dp, BorderCharcoal, RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                     .padding(10.dp)
             ) {
                 Text(
@@ -444,7 +444,7 @@ fun RuleCard(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    color = CampusFoldColors.textMuted
                 )
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -452,7 +452,7 @@ fun RuleCard(
                     Text(
                         text = "Matches all incoming messages",
                         fontSize = 11.sp,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     conditions.forEachIndexed { index, cond ->
@@ -462,7 +462,7 @@ fun RuleCard(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = NeonAmber,
+                                color = CampusFoldColors.warn,
                                 modifier = Modifier.padding(vertical = 2.dp)
                             )
                         }
@@ -475,20 +475,20 @@ fun RuleCard(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = cond.operator.name.lowercase().replace('_', ' '),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
-                                color = NeonCyan
+                                color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
                                 text = "\"${cond.value}\"",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TextPrimary,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -504,8 +504,8 @@ fun RuleCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(InputBg)
-                    .border(1.dp, BorderCharcoal, RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                     .padding(10.dp)
             ) {
                 Text(
@@ -513,7 +513,7 @@ fun RuleCard(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    color = CampusFoldColors.textMuted
                 )
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -521,7 +521,7 @@ fun RuleCard(
                     Text(
                         text = "No action defined",
                         fontSize = 11.sp,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     actions.forEach { action ->
@@ -529,7 +529,7 @@ fun RuleCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            val actionColor = if (action.actionType == ActionType.BLOCK) NeonCrimson else NeonEmerald
+                            val actionColor = if (action.actionType == ActionType.BLOCK) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                             Text(
                                 text = action.actionType.name,
                                 fontFamily = FontFamily.Monospace,
@@ -542,14 +542,14 @@ fun RuleCard(
                                     text = action.field.name,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 11.sp,
-                                    color = TextPrimary
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "\"${action.value}\"",
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = NeonEmerald,
+                                    color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -570,10 +570,10 @@ fun RuleCard(
                 OutlinedButton(
                     onClick = onApplyToPast,
                     shape = RoundedCornerShape(8.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = NeonCyan,
-                        containerColor = InputBg
+                        contentColor = MaterialTheme.colorScheme.secondary,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier.height(30.dp)
@@ -582,7 +582,7 @@ fun RuleCard(
                         imageVector = Icons.Default.History,
                         contentDescription = null,
                         modifier = Modifier.size(13.dp),
-                        tint = NeonCyan
+                        tint = MaterialTheme.colorScheme.secondary
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Apply to Past", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
@@ -595,7 +595,7 @@ fun RuleCard(
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
                         contentDescription = "Delete Rule",
-                        tint = TextMuted,
+                        tint = CampusFoldColors.textMuted,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -619,8 +619,8 @@ fun ReviewQueueTabContent(
         // Auto-Accept AI Predictions Banner
         FoldCard(
             modifier = Modifier.fillMaxWidth(),
-            containerColor = CardElevated,
-            borderColor = if (autoAcceptAi) NeonPurple.copy(alpha = 0.5f) else BorderCharcoal
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            borderColor = if (autoAcceptAi) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
         ) {
             Row(
                 modifier = Modifier
@@ -637,7 +637,7 @@ fun ReviewQueueTabContent(
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
-                        tint = NeonPurple,
+                        tint = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.size(20.dp)
                     )
                     Column {
@@ -645,12 +645,12 @@ fun ReviewQueueTabContent(
                             text = "Auto-accept AI Predictions",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = if (autoAcceptAi) "AI predictions skip review queue automatically" else "Predictions queue here for 1-tap review",
                             fontSize = 10.sp,
-                            color = TextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -659,10 +659,10 @@ fun ReviewQueueTabContent(
                     checked = autoAcceptAi,
                     onCheckedChange = onToggleAutoAccept,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = OledBlack,
-                        checkedTrackColor = NeonPurple,
-                        uncheckedThumbColor = TextMuted,
-                        uncheckedTrackColor = InputBg
+                        checkedThumbColor = MaterialTheme.colorScheme.onTertiary,
+                        checkedTrackColor = MaterialTheme.colorScheme.tertiary,
+                        uncheckedThumbColor = CampusFoldColors.textMuted,
+                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
                     modifier = Modifier.size(36.dp, 20.dp)
                 )
@@ -679,10 +679,10 @@ fun ReviewQueueTabContent(
                     Button(
                         onClick = onAcceptAllHighConfidence,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NeonEmerald.copy(alpha = 0.2f),
-                            contentColor = NeonEmerald
+                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                            contentColor = MaterialTheme.colorScheme.primary
                         ),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, NeonEmerald.copy(alpha = 0.6f)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f).height(34.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp)
@@ -697,9 +697,9 @@ fun ReviewQueueTabContent(
                     OutlinedButton(
                         onClick = onDiscardAll,
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = NeonCrimson
+                            contentColor = MaterialTheme.colorScheme.error
                         ),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, NeonCrimson.copy(alpha = 0.5f)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f).height(34.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp)
@@ -728,7 +728,7 @@ fun ReviewQueueTabContent(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = NeonEmerald,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -736,13 +736,13 @@ fun ReviewQueueTabContent(
                         text = "Review Queue Clear",
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "All transactions have been categorized with high confidence.",
                         fontSize = 12.sp,
-                        color = TextMuted,
+                        color = CampusFoldColors.textMuted,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
@@ -777,9 +777,9 @@ fun ReviewItemCard(
     val formattedDate = remember(item.createdAt) { dateFormat.format(Date(item.createdAt)) }
 
     val originColor = when (item.origin) {
-        ReviewOrigin.AI -> NeonPurple
-        ReviewOrigin.RULES -> NeonCyan
-        ReviewOrigin.MANUAL -> NeonAmber
+        ReviewOrigin.AI -> MaterialTheme.colorScheme.tertiary
+        ReviewOrigin.RULES -> MaterialTheme.colorScheme.secondary
+        ReviewOrigin.MANUAL -> CampusFoldColors.warn
     }
 
     val payloadJson = remember(item.payloadJson) {
@@ -788,8 +788,8 @@ fun ReviewItemCard(
 
     FoldCard(
         modifier = Modifier.fillMaxWidth(),
-        containerColor = CardElevated,
-        borderColor = BorderCharcoal
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        borderColor = MaterialTheme.colorScheme.outlineVariant
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             // Header Row: Origin, Confidence, Date
@@ -810,8 +810,8 @@ fun ReviewItemCard(
                     )
                     StatusPill(
                         text = "${(item.confidence * 100).toInt()}% Confidence",
-                        bgColor = InputBg,
-                        textColor = TextSecondary,
+                        bgColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 9.sp
                     )
                 }
@@ -820,7 +820,7 @@ fun ReviewItemCard(
                     text = formattedDate,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
-                    color = TextMuted
+                    color = CampusFoldColors.textMuted
                 )
             }
 
@@ -831,7 +831,7 @@ fun ReviewItemCard(
                 text = item.reason,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             // Payload Summary Block
@@ -841,8 +841,8 @@ fun ReviewItemCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(InputBg)
-                        .border(1.dp, BorderCharcoal, RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                         .padding(8.dp)
                 ) {
                     val vendor = payloadJson.optString("vendor", payloadJson.optString("merchant", ""))
@@ -852,20 +852,20 @@ fun ReviewItemCard(
 
                     if (vendor.isNotBlank()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Vendor:", fontSize = 11.sp, color = TextMuted)
-                            Text(vendor, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("Vendor:", fontSize = 11.sp, color = CampusFoldColors.textMuted)
+                            Text(vendor, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                     if (category.isNotBlank()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Suggested Category:", fontSize = 11.sp, color = TextMuted)
-                            Text(category, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = NeonEmerald)
+                            Text("Suggested Category:", fontSize = 11.sp, color = CampusFoldColors.textMuted)
+                            Text(category, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     if (bank.isNotBlank() || last4.isNotBlank()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Account:", fontSize = 11.sp, color = TextMuted)
-                            Text("$bank ••$last4", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("Account:", fontSize = 11.sp, color = CampusFoldColors.textMuted)
+                            Text("$bank ••$last4", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -883,9 +883,9 @@ fun ReviewItemCard(
                     OutlinedButton(
                         onClick = onEdit,
                         shape = RoundedCornerShape(8.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = NeonCyan,
+                            contentColor = MaterialTheme.colorScheme.secondary,
                             containerColor = Color.Transparent
                         ),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -901,9 +901,9 @@ fun ReviewItemCard(
                 OutlinedButton(
                     onClick = onDiscard,
                     shape = RoundedCornerShape(8.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = TextMuted,
+                        contentColor = CampusFoldColors.textMuted,
                         containerColor = Color.Transparent
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -918,8 +918,8 @@ fun ReviewItemCard(
                     onClick = onAccept,
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonEmerald,
-                        contentColor = OledBlack
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier.height(32.dp)
@@ -964,8 +964,8 @@ fun AddRuleDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            containerColor = CardElevated,
-            borderColor = BorderCharcoal
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            borderColor = MaterialTheme.colorScheme.outlineVariant
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text(
@@ -973,12 +973,12 @@ fun AddRuleDialog(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NeonEmerald
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Condition Section
-                Text("Condition (IF)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text("Condition (IF)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Row(
@@ -991,8 +991,8 @@ fun AddRuleDialog(
                             onClick = { fieldMenuExpanded = true },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = InputBg, contentColor = TextPrimary),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                         ) {
                             Text(field.name, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1000,7 +1000,7 @@ fun AddRuleDialog(
                         DropdownMenu(
                             expanded = fieldMenuExpanded,
                             onDismissRequest = { fieldMenuExpanded = false },
-                            modifier = Modifier.background(CardElevated)
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         ) {
                             listOf(
                                 TransactionField.MERCHANT,
@@ -1012,7 +1012,7 @@ fun AddRuleDialog(
                                 TransactionField.NARRATION
                             ).forEach { f ->
                                 DropdownMenuItem(
-                                    text = { Text(f.name, fontSize = 11.sp, color = TextPrimary) },
+                                    text = { Text(f.name, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface) },
                                     onClick = {
                                         field = f
                                         fieldMenuExpanded = false
@@ -1028,8 +1028,8 @@ fun AddRuleDialog(
                             onClick = { operatorMenuExpanded = true },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = InputBg, contentColor = TextPrimary),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                         ) {
                             Text(operator.name, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1037,7 +1037,7 @@ fun AddRuleDialog(
                         DropdownMenu(
                             expanded = operatorMenuExpanded,
                             onDismissRequest = { operatorMenuExpanded = false },
-                            modifier = Modifier.background(CardElevated)
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         ) {
                             listOf(
                                 ConditionOperator.CONTAINS,
@@ -1048,7 +1048,7 @@ fun AddRuleDialog(
                                 ConditionOperator.LESS_THAN
                             ).forEach { op ->
                                 DropdownMenuItem(
-                                    text = { Text(op.name, fontSize = 11.sp, color = TextPrimary) },
+                                    text = { Text(op.name, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface) },
                                     onClick = {
                                         operator = op
                                         operatorMenuExpanded = false
@@ -1068,19 +1068,19 @@ fun AddRuleDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                     )
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Action Section
-                Text("Action (THEN)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text("Action (THEN)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Row(
@@ -1093,8 +1093,8 @@ fun AddRuleDialog(
                             onClick = { actionTypeMenuExpanded = true },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = InputBg, contentColor = TextPrimary),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                         ) {
                             Text(actionType.name, fontSize = 10.sp)
@@ -1102,11 +1102,11 @@ fun AddRuleDialog(
                         DropdownMenu(
                             expanded = actionTypeMenuExpanded,
                             onDismissRequest = { actionTypeMenuExpanded = false },
-                            modifier = Modifier.background(CardElevated)
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         ) {
                             listOf(ActionType.SET, ActionType.APPEND, ActionType.CLEAR, ActionType.BLOCK).forEach { at ->
                                 DropdownMenuItem(
-                                    text = { Text(at.name, fontSize = 11.sp, color = TextPrimary) },
+                                    text = { Text(at.name, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface) },
                                     onClick = {
                                         actionType = at
                                         if (at == ActionType.BLOCK || at == ActionType.CLEAR) {
@@ -1126,8 +1126,8 @@ fun AddRuleDialog(
                                 onClick = { actionFieldMenuExpanded = true },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = InputBg, contentColor = TextPrimary),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                             ) {
                                 Text(actionField.name, fontSize = 10.sp)
@@ -1135,11 +1135,11 @@ fun AddRuleDialog(
                             DropdownMenu(
                                 expanded = actionFieldMenuExpanded,
                                 onDismissRequest = { actionFieldMenuExpanded = false },
-                                modifier = Modifier.background(CardElevated)
+                                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             ) {
                                 listOf(TransactionField.CATEGORY, TransactionField.MERCHANT, TransactionField.ACCOUNT).forEach { af ->
                                     DropdownMenuItem(
-                                        text = { Text(af.name, fontSize = 11.sp, color = TextPrimary) },
+                                        text = { Text(af.name, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface) },
                                         onClick = {
                                             actionField = af
                                             actionValue = if (af == TransactionField.CATEGORY) {
@@ -1164,19 +1164,19 @@ fun AddRuleDialog(
                                 onClick = { categoryMenuExpanded = true },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = InputBg, contentColor = TextPrimary)
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface)
                             ) {
-                                Text(actionValue.ifBlank { "Select Category" }, fontSize = 12.sp, color = NeonEmerald)
+                                Text(actionValue.ifBlank { "Select Category" }, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                             }
                             DropdownMenu(
                                 expanded = categoryMenuExpanded,
                                 onDismissRequest = { categoryMenuExpanded = false },
-                                modifier = Modifier.background(CardElevated)
+                                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             ) {
                                 categories.forEach { cat ->
                                     DropdownMenuItem(
-                                        text = { Text(cat.name, fontSize = 11.sp, color = TextPrimary) },
+                                        text = { Text(cat.name, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface) },
                                         onClick = {
                                             actionValue = cat.name
                                             categoryMenuExpanded = false
@@ -1193,12 +1193,12 @@ fun AddRuleDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = InputBg,
-                                unfocusedContainerColor = InputBg,
-                                focusedBorderColor = NeonEmerald,
-                                unfocusedBorderColor = BorderCharcoal,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                             )
                         )
                     }
@@ -1214,12 +1214,12 @@ fun AddRuleDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                     )
                 )
 
@@ -1230,7 +1230,7 @@ fun AddRuleDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = TextSecondary)
+                        Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -1263,8 +1263,8 @@ fun AddRuleDialog(
                         enabled = conditionValue.isNotBlank() &&
                                 (actionType == ActionType.BLOCK || actionType == ActionType.CLEAR || actionValue.isNotBlank()),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NeonEmerald,
-                            contentColor = OledBlack
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.background
                         ),
                         shape = RoundedCornerShape(8.dp)
                     ) {

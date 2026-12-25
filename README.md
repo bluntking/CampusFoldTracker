@@ -13,7 +13,7 @@
 
 ---
 
-**CampusFoldTracker** (launcher display: **CampusFold**) is a privacy-first, on-device Android expense tracker, multi-account financial ledger, bill-splitting manager, and on-device AI financial coach built natively with Kotlin and Jetpack Compose. Styled in an OLED dark aesthetic (`#0A0A0C` background, `#16161A` matte charcoal cards, and neon cyan, emerald, and purple highlights), it is purpose-engineered for clean, lag-free financial tracking.
+**CampusFoldTracker** (launcher display: **CampusFold**) is a privacy-first, on-device Android expense tracker, multi-account financial ledger, bill-splitting manager, and on-device AI financial coach built natively with Kotlin and Jetpack Compose. It uses Material You (Material 3) tonal theming with borderless tonal cards, **System / Dark / Light** theme modes (defaulting to **System**), wallpaper dynamic colors enabled by default on Android 12+, and 8 preset seed swatches (Emerald `#10B981` default, Teal, Ocean, Amber, Coral, Olive, Rose, and Slate) when dynamic colors are off or on Android 8–11.
 
 ---
 
@@ -64,9 +64,9 @@
 - **Smart Repayment Suggestions:** Outgoing bank payments matching a friend's SMS/UPI alias trigger 1-tap settlement suggestions directly on the Splits screen.
 
 ### 9. 🧭 Bottom Navigation & Pushed Screens
-- **5-Slot Floating Bar:** Pill-shaped bottom navigation featuring Home, Analytics, Center Add (+), Splits, and Settings.
+- **5-Slot Floating Bar:** `FloatingPillBottomBar` keeps its pill-shaped 5-slot layout (Home, Analytics, Center Add (+), Splits, and Settings) with expanding labels, spring press animations, and scroll auto-hide, tinted dynamically to match the active Material You palette.
 - **Pushed Screens:** Dedicated `TransactionsScreen` (with search, category/vendor drill-down, date grouping, bulk actions) and full `AccountsScreen` with system-back handling. Pushed screens keep the floating pill bar visible with Home highlighted.
-- **True Edge-to-Edge:** Replaced deprecated window color assignments with native `enableEdgeToEdge()` responsive to app theme (Dark, Light, AMOLED) and dark window background, eliminating the white status bar glitch.
+- **True Edge-to-Edge & Cold-Start Matching:** Native `enableEdgeToEdge()` and separate light/night `themes.xml` window backgrounds match the active **System / Dark / Light** mode with no cold-start flash.
 
 ### 10. ⚙️ Dedicated Settings Hub & Enhanced Sync
 - **Sub-Screen Navigation:** Modular settings hub with pushed screens for Sync & Data, Backup & Restore, Organize (Categories & Vendors, Review Queue, Rules), Accounts, AI Diagnostics, Appearance & Profile, and a guarded Danger Zone.
@@ -95,7 +95,7 @@
 ## 📲 Setup Guide
 
 ### Step 1: Install the APK
-1. Download the latest `CampusFold-2.2.1.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
+1. Download the latest `CampusFold-2.3.0.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
 2. Open the downloaded APK on your Android device to install or update in-place.
 
 ### Step 2: Permissions

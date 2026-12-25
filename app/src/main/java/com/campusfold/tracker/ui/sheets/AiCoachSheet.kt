@@ -25,21 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.campusfold.tracker.ai.AiDiagnostics
 import com.campusfold.tracker.ai.AiModelCatalog
-import com.campusfold.tracker.ai.AiModelInfo
 import com.campusfold.tracker.ai.AiModelStatus
-import com.campusfold.tracker.ai.ChatMessage
 import com.campusfold.tracker.ai.LocalAiManager
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.components.FoldCard
-import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.screens.DiagnosticsScreen
 import com.campusfold.tracker.ui.theme.*
 import kotlinx.coroutines.launch
@@ -110,9 +105,9 @@ fun AiCoachSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MatteCharcoal,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         dragHandle = {
-            BottomSheetDefaults.DragHandle(color = BorderCharcoal)
+            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
         },
         modifier = Modifier.fillMaxHeight(0.92f)
     ) {
@@ -130,32 +125,31 @@ fun AiCoachSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(NeonPurple.copy(alpha = 0.2f)),
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.tertiaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = "AI Coach",
-                            tint = NeonPurple,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "CAMPUSFOLD ON-DEVICE AI",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NeonPurple
+                            text = "On-device AI",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                         Text(
-                            text = "AI Financial Coach",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = TextPrimary
+                            text = "AI financial coach",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -163,18 +157,22 @@ fun AiCoachSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = { showDiagnosticsScreen = true },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.BugReport,
                             contentDescription = "Diagnostics",
-                            tint = NeonCyan,
-                            modifier = Modifier.size(18.dp)
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -183,13 +181,14 @@ fun AiCoachSheet(
 
             // Model Status & Selector Banner
             FoldCard(
-                containerColor = CardElevated,
+                cornerRadius = 20.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 borderColor = when (modelStatus) {
-                    is AiModelStatus.Ready -> NeonEmerald.copy(alpha = 0.6f)
-                    is AiModelStatus.Loading -> NeonAmber.copy(alpha = 0.6f)
-                    is AiModelStatus.Stopped -> NeonCrimson.copy(alpha = 0.6f)
-                    is AiModelStatus.Error -> NeonCrimson.copy(alpha = 0.6f)
-                    else -> BorderCharcoal
+                    is AiModelStatus.Ready -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    is AiModelStatus.Loading -> CampusFoldColors.warn.copy(alpha = 0.45f)
+                    is AiModelStatus.Stopped -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                    is AiModelStatus.Error -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                    else -> Color.Transparent
                 }
             ) {
                 Column(
@@ -203,38 +202,48 @@ fun AiCoachSheet(
                         when (val status = modelStatus) {
                             is AiModelStatus.Ready -> {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(NeonEmerald))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(CampusFoldColors.income)
+                                    )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Model Ready: ${status.modelName}",
+                                        text = "Model ready: ${status.modelName}",
                                         fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = NeonEmerald
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = CampusFoldColors.income
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Offline LiteRT-LM neural inference active (isolated :ai process)",
+                                    text = "Offline LiteRT-LM inference active (isolated :ai process)",
                                     fontSize = 11.sp,
-                                    color = TextMuted
+                                    color = CampusFoldColors.textMuted
                                 )
                             }
                             is AiModelStatus.Stopped -> {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Warning, contentDescription = null, tint = NeonCrimson, modifier = Modifier.size(16.dp))
+                                    Icon(
+                                        Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "AI engine stopped",
                                         fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = NeonCrimson
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "The AI process exited (${status.reason}). The app kept running safely.",
                                     fontSize = 11.sp,
-                                    color = TextSecondary
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Button(
@@ -243,13 +252,16 @@ fun AiCoachSheet(
                                             LocalAiManager.retry(context)
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = OledBlack),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.height(34.dp)
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.height(36.dp)
                                 ) {
                                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Retry", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("Retry", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                             is AiModelStatus.Loading -> {
@@ -257,13 +269,13 @@ fun AiCoachSheet(
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(14.dp),
                                         strokeWidth = 2.dp,
-                                        color = NeonAmber
+                                        color = CampusFoldColors.warn
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = status.message,
                                         fontSize = 12.sp,
-                                        color = NeonAmber,
+                                        color = CampusFoldColors.warn,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -275,36 +287,41 @@ fun AiCoachSheet(
                                             .fillMaxWidth()
                                             .height(6.dp)
                                             .clip(RoundedCornerShape(3.dp)),
-                                        color = NeonAmber,
-                                        trackColor = BorderCharcoal
+                                        color = CampusFoldColors.warn,
+                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                                     )
                                 }
                             }
                             is AiModelStatus.Error -> {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = NeonCrimson, modifier = Modifier.size(16.dp))
+                                    Icon(
+                                        Icons.Default.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Model Error: ${status.message}",
+                                        text = "Model error: ${status.message}",
                                         fontSize = 12.sp,
-                                        color = NeonCrimson,
+                                        color = MaterialTheme.colorScheme.error,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
                             else -> {
                                 Text(
-                                    text = "No local model weights loaded",
+                                    text = "No local model loaded",
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NeonAmber
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CampusFoldColors.warn
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
-                                val recText = recommendedModel?.displayName ?: "None (Insufficient RAM)"
+                                val recText = recommendedModel?.displayName ?: "None (insufficient RAM)"
                                 Text(
-                                    text = "App uses live DB rule analysis. Recommended for your device: $recText",
+                                    text = "Uses rule-based analysis until a model is loaded. Recommended: $recText",
                                     fontSize = 11.sp,
-                                    color = TextMuted
+                                    color = CampusFoldColors.textMuted
                                 )
                             }
                         }
@@ -326,21 +343,21 @@ fun AiCoachSheet(
                                     },
                                     enabled = modelStatus !is AiModelStatus.Loading,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = NeonEmerald,
-                                        contentColor = OledBlack
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(38.dp),
+                                        .height(40.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp)
                                 ) {
                                     Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Download Qwen 2.5 (1.5B - Recommended)",
+                                        text = "Download Qwen 2.5 (1.5B, recommended)",
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1
                                     )
                                 }
@@ -355,21 +372,21 @@ fun AiCoachSheet(
                                     },
                                     enabled = modelStatus !is AiModelStatus.Loading,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = NeonCyan,
-                                        contentColor = OledBlack
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                     ),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(38.dp),
+                                        .height(40.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp)
                                 ) {
                                     Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Import Gemma 3 (1B - Gated on HF)",
+                                        text = "Import Gemma 3 (1B, gated on HF)",
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1
                                     )
                                 }
@@ -382,13 +399,21 @@ fun AiCoachSheet(
                             },
                             enabled = modelStatus !is AiModelStatus.Loading,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (modelStatus is AiModelStatus.Ready) BorderCharcoal else NeonPurple,
-                                contentColor = if (modelStatus is AiModelStatus.Ready) TextPrimary else OledBlack
+                                containerColor = if (modelStatus is AiModelStatus.Ready) {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                } else {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                },
+                                contentColor = if (modelStatus is AiModelStatus.Ready) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                }
                             ),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(38.dp),
+                                .height(40.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp)
                         ) {
                             Icon(
@@ -398,9 +423,9 @@ fun AiCoachSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (modelStatus is AiModelStatus.Ready) "Change Model (Select .litertlm File)" else "Select Local .litertlm File",
+                                text = if (modelStatus is AiModelStatus.Ready) "Change model (.litertlm)" else "Select local .litertlm file",
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
                             )
                         }
@@ -413,19 +438,19 @@ fun AiCoachSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "AI Unstructured SMS/Email Fallback",
-                            fontSize = 11.sp,
-                            color = TextSecondary
+                            text = "Unstructured SMS/email AI fallback",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Switch(
                             checked = isFallbackEnabled,
                             onCheckedChange = { LocalAiManager.setAiFallbackEnabled(context, it) },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = NeonPurple,
-                                checkedTrackColor = NeonPurple.copy(alpha = 0.3f),
-                                uncheckedTrackColor = BorderCharcoal
-                            ),
-                            modifier = Modifier.height(20.dp)
+                                checkedThumbColor = MaterialTheme.colorScheme.onTertiary,
+                                checkedTrackColor = MaterialTheme.colorScheme.tertiary,
+                                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            )
                         )
                     }
                 }
@@ -449,8 +474,8 @@ fun AiCoachSheet(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .background(InputBg)
-                            .border(1.dp, BorderCharcoal, RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
                             .clickable {
                                 executePrompt(
                                     promptText,
@@ -469,9 +494,13 @@ fun AiCoachSheet(
                                     coroutineScope
                                 )
                             }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Text(text = promptText, fontSize = 11.sp, color = TextPrimary)
+                        Text(
+                            text = promptText,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }
@@ -488,6 +517,12 @@ fun AiCoachSheet(
             ) {
                 items(chatMessages) { msg ->
                     val isAi = msg.sender == "AI"
+                    val bubbleShape = RoundedCornerShape(
+                        topStart = 16.dp,
+                        topEnd = 16.dp,
+                        bottomStart = if (isAi) 4.dp else 16.dp,
+                        bottomEnd = if (isAi) 16.dp else 4.dp
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = if (isAi) Arrangement.Start else Arrangement.End
@@ -495,32 +530,18 @@ fun AiCoachSheet(
                         Box(
                             modifier = Modifier
                                 .widthIn(max = 300.dp)
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = 14.dp,
-                                        topEnd = 14.dp,
-                                        bottomStart = if (isAi) 2.dp else 14.dp,
-                                        bottomEnd = if (isAi) 14.dp else 2.dp
-                                    )
-                                )
-                                .background(if (isAi) CardElevated else NeonPurple.copy(alpha = 0.2f))
-                                .border(
-                                    1.dp,
-                                    if (isAi) BorderCharcoal else NeonPurple.copy(alpha = 0.4f),
-                                    RoundedCornerShape(
-                                        topStart = 14.dp,
-                                        topEnd = 14.dp,
-                                        bottomStart = if (isAi) 2.dp else 14.dp,
-                                        bottomEnd = if (isAi) 14.dp else 2.dp
-                                    )
+                                .clip(bubbleShape)
+                                .background(
+                                    if (isAi) MaterialTheme.colorScheme.surfaceContainerHigh
+                                    else MaterialTheme.colorScheme.tertiaryContainer
                                 )
                                 .padding(12.dp)
                         ) {
                             Text(
                                 text = msg.content,
                                 fontSize = 13.sp,
-                                color = TextPrimary,
-                                lineHeight = 18.sp
+                                color = if (isAi) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onTertiaryContainer,
+                                lineHeight = 19.sp
                             )
                         }
                     }
@@ -532,10 +553,14 @@ fun AiCoachSheet(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(14.dp),
                                 strokeWidth = 2.dp,
-                                color = NeonPurple
+                                color = MaterialTheme.colorScheme.tertiary
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = "CampusFold AI is analyzing...", fontSize = 11.sp, color = TextMuted)
+                            Text(
+                                text = "Analyzing...",
+                                fontSize = 12.sp,
+                                color = CampusFoldColors.textMuted
+                            )
                         }
                     }
                 }
@@ -547,24 +572,31 @@ fun AiCoachSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
                     value = inputPrompt,
                     onValueChange = { inputPrompt = it },
-                    placeholder = { Text("Ask your campus AI coach...", fontSize = 13.sp, color = TextMuted) },
+                    placeholder = {
+                        Text(
+                            "Ask your AI coach...",
+                            fontSize = 13.sp,
+                            color = CampusFoldColors.textMuted
+                        )
+                    },
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp),
+                        .heightIn(min = 52.dp),
                     shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = InputBg,
-                        unfocusedContainerColor = InputBg,
-                        focusedBorderColor = NeonPurple,
-                        unfocusedBorderColor = BorderCharcoal,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.tertiary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(
@@ -622,13 +654,16 @@ fun AiCoachSheet(
                     enabled = inputPrompt.isNotBlank() && !isGenerating,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (inputPrompt.isNotBlank() && !isGenerating) NeonPurple else BorderCharcoal)
-                        .size(46.dp)
+                        .background(
+                            if (inputPrompt.isNotBlank() && !isGenerating) MaterialTheme.colorScheme.tertiary
+                            else MaterialTheme.colorScheme.surfaceContainerHighest
+                        )
+                        .size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Send,
                         contentDescription = "Send",
-                        tint = if (inputPrompt.isNotBlank() && !isGenerating) OledBlack else TextMuted,
+                        tint = if (inputPrompt.isNotBlank() && !isGenerating) MaterialTheme.colorScheme.onTertiary else CampusFoldColors.textMuted,
                         modifier = Modifier.size(18.dp)
                     )
                 }

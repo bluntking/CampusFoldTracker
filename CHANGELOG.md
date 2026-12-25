@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.0] - 2026-12-25
+
+### Added
+- **Pure-Kotlin Material You Tonal Palette (`MaterialYouPalette.kt`)**: Added an HSL tonal palette generator (`buildTonalColorScheme`, `buildSemanticColors`, `parseHexColor`, `contrastRatio`) and `LocalCampusFoldColors` / `CampusFoldColors` semantic tokens for light and dark surfaces, text, outlines, income, expense, warning, transfer, and credit card bill roles. Safe hex parsing falls back to Emerald `#10B981` on malformed input.
+- **Preset Seed Swatches & Appearance Controls**: Added 8 preset seed swatches in **Settings > Appearance** (Emerald `#10B981`, Teal `#06B6D4`, Ocean `#2563EB`, Amber `#D97706`, Coral `#E05A47`, Olive `#658354`, Rose `#C84B6B`, Slate `#4E6B8A`) backed by `SEED_COLOR_HEX` in `AppPreferences` and `TransactionRepository`, with `>= 48.dp` touch targets and Android <12 helper copy.
+- **Cold-Start Light & Night Themes**: Added `res/values-night/themes.xml` (`#0E1311`) alongside light `res/values/themes.xml` (`#F7FAF8`) so cold start matches System Light/Dark with no black flash.
+- **WCAG Contrast Tests (`MaterialYouPaletteTest.kt`)**: Added JVM unit tests checking `>= 4.5:1` WCAG contrast ratios across all 8 presets in both Dark and Light modes, malformed hex fallback, distinct hues, and Dark vs Light divergence.
+
+### Changed
+- **Material You (M3) Tonal Theming Across All 31 UI Files**: Migrated screens, components, sheets, and dialogs from hardcoded OLED dark colors to `MaterialTheme.colorScheme` and `CampusFoldColors`, using borderless tonal cards (`24–28.dp` hero/main tiles, `18–20.dp` rows and account cards, updated M3 `Shape.kt` radii). Kept existing charts, `SpendingGauge`, `AnimatedCurrencyText`, `HomeActivityHeatmap`, bank avatar brand colors, and motion primitives intact.
+- **Dynamic Colors Default ON**: Enabled `DYNAMIC_COLOR` by default on Android 12+ (`dynamicDarkColorScheme` / `dynamicLightColorScheme`), removed the `Theme.kt` dark-surface override that clobbered wallpaper dynamic colors, and fell back to the active seed palette when dynamic colors are turned off or on Android 8–11.
+- **`FloatingPillBottomBar` Palette Adaptation**: Preserved the existing 5-slot pill layout, geometry, expanding label, center `+` button, spring press, and scroll auto-hide, adapting only its colors to `surfaceContainerHigh`, `outlineVariant`, `primary`/`onPrimary`, `secondaryContainer`/`onSecondaryContainer`, and `onSurfaceVariant`.
+
+### Fixed
+- **Theme Mode Selector & Casing Mismatch**: Normalized `THEME_MODE` to uppercase (`"SYSTEM"`, `"DARK"`, `"LIGHT"`) across `AppPreferences`, `TransactionRepository`, `TransactionViewModel`, and `SettingsScreen`, replacing the broken lowercase `"dark"`/`"light"` checks and separate AMOLED chip with **System / Dark / Light** chips defaulting to **System**.
+
 ## [2.2.1] - 2026-12-25
 
 ### Added

@@ -61,11 +61,11 @@ fun FloatingPillBottomBar(
                 .shadow(elevation = 12.dp, shape = RoundedCornerShape(32.dp))
                 .border(
                     1.dp,
-                    BorderCharcoal,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                     RoundedCornerShape(32.dp)
                 ),
             shape = RoundedCornerShape(32.dp),
-            color = MatteCharcoal.copy(alpha = 0.96f),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
             tonalElevation = 6.dp
         ) {
             Row(
@@ -102,7 +102,7 @@ fun FloatingPillBottomBar(
                         .size(46.dp)
                         .springPress(addInteraction, pressedScale = 0.90f)
                         .clip(CircleShape)
-                        .background(NeonEmerald)
+                        .background(MaterialTheme.colorScheme.primary)
                         .clickable(
                             interactionSource = addInteraction,
                             indication = androidx.compose.foundation.LocalIndication.current,
@@ -113,7 +113,7 @@ fun FloatingPillBottomBar(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Add Transaction",
-                        tint = OledBlack,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -152,11 +152,11 @@ private fun PillNavItem(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
-        targetValue = if (isSelected) NeonEmerald.copy(alpha = 0.16f) else Color.Transparent,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
         label = "pillNavBg"
     )
     val contentColor by animateColorAsState(
-        targetValue = if (isSelected) NeonEmerald else TextSecondary,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "pillNavContent"
     )
     val iconScale by animateFloatAsState(

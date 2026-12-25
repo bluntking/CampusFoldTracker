@@ -2,18 +2,17 @@ package com.campusfold.tracker.ui.sheets
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,13 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.campusfold.tracker.data.entity.*
+import com.campusfold.tracker.data.entity.AccountType
+import com.campusfold.tracker.data.entity.TransactionType
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.theme.*
 import com.campusfold.tracker.util.CurrencyUtils
@@ -114,11 +113,36 @@ fun AddTransactionSheet(
         }, yr, mo, dy).show()
     }
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+        focusedLabelColor = MaterialTheme.colorScheme.primary,
+        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    val primaryChipColors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+    )
+
+    val secondaryChipColors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+    )
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = OledBlack,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = BorderCharcoal) }
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) }
     ) {
         Column(
             modifier = Modifier
@@ -130,15 +154,15 @@ fun AddTransactionSheet(
         ) {
             // Sheet Title
             Text(
-                text = "Add Transaction",
+                text = "Add transaction",
                 fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Transaction Type Selector (4 Types)
+            // Transaction Type Selector
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -149,15 +173,17 @@ fun AddTransactionSheet(
                     ManualTxType.EXPENSE to "Expense",
                     ManualTxType.INCOME to "Income",
                     ManualTxType.INVESTMENT to "Investment",
-                    ManualTxType.CC_BILL to "Card Bill",
+                    ManualTxType.CC_BILL to "Card bill",
                     ManualTxType.TRANSFER to "Transfer"
                 ).forEach { (type, label) ->
                     val isSelected = selectedType == type
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) NeonEmerald else MatteCharcoal)
-                            .border(1.dp, if (isSelected) NeonEmerald else BorderCharcoal, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
                             .clickable {
                                 selectedType = type
                                 if (type == ManualTxType.CC_BILL) {
@@ -168,14 +194,14 @@ fun AddTransactionSheet(
                                     if (selectedToAccountId == null) selectedToAccountId = activeAccounts.getOrNull(1)?.id
                                 }
                             }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = label,
                             fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) OledBlack else TextSecondary
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -188,43 +214,48 @@ fun AddTransactionSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(InputBg)
-                        .border(1.dp, BorderCharcoal, RoundedCornerShape(12.dp))
-                        .padding(3.dp),
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (expensePayer == ExpensePayer.I_PAID) NeonEmerald else Color.Transparent)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (expensePayer == ExpensePayer.I_PAID) MaterialTheme.colorScheme.secondaryContainer
+                                else Color.Transparent
+                            )
                             .clickable { expensePayer = ExpensePayer.I_PAID }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 9.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "I paid",
                             fontSize = 13.sp,
-                            fontWeight = if (expensePayer == ExpensePayer.I_PAID) FontWeight.Bold else FontWeight.Normal,
-                            color = if (expensePayer == ExpensePayer.I_PAID) OledBlack else TextSecondary
+                            fontWeight = if (expensePayer == ExpensePayer.I_PAID) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (expensePayer == ExpensePayer.I_PAID) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (expensePayer == ExpensePayer.FRIEND_PAID) NeonEmerald else Color.Transparent)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (expensePayer == ExpensePayer.FRIEND_PAID) MaterialTheme.colorScheme.secondaryContainer
+                                else Color.Transparent
+                            )
                             .clickable { expensePayer = ExpensePayer.FRIEND_PAID }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 9.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "A friend paid",
                             fontSize = 13.sp,
-                            fontWeight = if (expensePayer == ExpensePayer.FRIEND_PAID) FontWeight.Bold else FontWeight.Normal,
-                            color = if (expensePayer == ExpensePayer.FRIEND_PAID) OledBlack else TextSecondary
+                            fontWeight = if (expensePayer == ExpensePayer.FRIEND_PAID) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (expensePayer == ExpensePayer.FRIEND_PAID) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -235,11 +266,10 @@ fun AddTransactionSheet(
             // Friend Selector if "A friend paid"
             if (selectedType == ManualTxType.EXPENSE && expensePayer == ExpensePayer.FRIEND_PAID) {
                 Text(
-                    text = "WHO PAID?",
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    text = "Who paid",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.textMuted
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -256,18 +286,17 @@ fun AddTransactionSheet(
                             selected = isSelected,
                             onClick = { selectedPersonId = person.id },
                             label = { Text(person.name, fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NeonEmerald,
-                                selectedLabelColor = OledBlack
-                            )
+                            colors = primaryChipColors,
+                            border = null,
+                            shape = RoundedCornerShape(10.dp)
                         )
                     }
 
-                    // "+ Add friend" inline chip
                     AssistChip(
                         onClick = { showAddFriendDialog = true },
-                        label = { Text("+ Add friend", fontSize = 12.sp, color = NeonEmerald) },
-                        border = androidx.compose.foundation.BorderStroke(1.dp, NeonEmerald.copy(alpha = 0.5f))
+                        label = { Text("+ Add friend", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary) },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                        shape = RoundedCornerShape(10.dp)
                     )
                 }
 
@@ -276,11 +305,11 @@ fun AddTransactionSheet(
 
             // Amount Input Field
             val amountLabel = when {
-                selectedType == ManualTxType.EXPENSE && expensePayer == ExpensePayer.FRIEND_PAID -> "My Share (₹) *"
-                selectedType == ManualTxType.INCOME -> "Amount Received (₹) *"
-                selectedType == ManualTxType.CC_BILL -> "Bill Amount (₹) *"
-                selectedType == ManualTxType.TRANSFER -> "Transfer Amount (₹) *"
-                else -> "Amount (₹) *"
+                selectedType == ManualTxType.EXPENSE && expensePayer == ExpensePayer.FRIEND_PAID -> "My share (₹)"
+                selectedType == ManualTxType.INCOME -> "Amount received (₹)"
+                selectedType == ManualTxType.CC_BILL -> "Bill amount (₹)"
+                selectedType == ManualTxType.TRANSFER -> "Transfer amount (₹)"
+                else -> "Amount (₹)"
             }
 
             OutlinedTextField(
@@ -296,13 +325,10 @@ fun AddTransactionSheet(
                 },
                 label = { Text(amountLabel) },
                 singleLine = true,
+                textStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NeonEmerald,
-                    unfocusedBorderColor = BorderCharcoal,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
-                ),
+                colors = fieldColors,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -320,15 +346,12 @@ fun AddTransactionSheet(
                             filtered
                         }
                     },
-                    label = { Text("Total Bill (₹) (Optional note)") },
+                    label = { Text("Total bill (₹, optional)") },
                     singleLine = true,
+                    textStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
+                    colors = fieldColors,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -340,14 +363,10 @@ fun AddTransactionSheet(
                 OutlinedTextField(
                     value = vendorText,
                     onValueChange = { vendorText = it },
-                    label = { Text(if (selectedType == ManualTxType.INCOME) "Received From / Source" else "Vendor / Merchant") },
+                    label = { Text(if (selectedType == ManualTxType.INCOME) "Received from or source" else "Vendor or merchant") },
                     singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeonEmerald,
-                        unfocusedBorderColor = BorderCharcoal,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
+                    colors = fieldColors,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -356,11 +375,10 @@ fun AddTransactionSheet(
             // Category Selector (Expense or Income)
             if (selectedType == ManualTxType.EXPENSE || selectedType == ManualTxType.INCOME) {
                 Text(
-                    text = "CATEGORY",
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = TextMuted
+                    text = "Category",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CampusFoldColors.textMuted
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -376,10 +394,9 @@ fun AddTransactionSheet(
                             selected = isSelected,
                             onClick = { selectedCategoryId = if (isSelected) null else cat.id },
                             label = { Text(cat.name, fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NeonEmerald,
-                                selectedLabelColor = OledBlack
-                            )
+                            colors = primaryChipColors,
+                            border = null,
+                            shape = RoundedCornerShape(10.dp)
                         )
                     }
                 }
@@ -391,11 +408,10 @@ fun AddTransactionSheet(
                 ManualTxType.EXPENSE, ManualTxType.INVESTMENT -> {
                     if (expensePayer == ExpensePayer.I_PAID) {
                         Text(
-                            text = "PAID FROM ACCOUNT",
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = TextMuted
+                            text = "Paid from account",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = CampusFoldColors.textMuted
                         )
                         Spacer(modifier = Modifier.height(6.dp))
 
@@ -405,15 +421,13 @@ fun AddTransactionSheet(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            // "Cash / No account" chip
                             FilterChip(
                                 selected = selectedAccountId == null,
                                 onClick = { selectedAccountId = null },
-                                label = { Text("Cash / No account", fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NeonEmerald,
-                                    selectedLabelColor = OledBlack
-                                )
+                                label = { Text("Cash / no account", fontSize = 12.sp) },
+                                colors = primaryChipColors,
+                                border = null,
+                                shape = RoundedCornerShape(10.dp)
                             )
 
                             activeAccounts.forEach { acc ->
@@ -422,29 +436,26 @@ fun AddTransactionSheet(
                                     selected = isSelected,
                                     onClick = { selectedAccountId = acc.id },
                                     label = { Text("${acc.displayName} (••${acc.last4})", fontSize = 12.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = NeonEmerald,
-                                        selectedLabelColor = OledBlack
-                                    )
+                                    colors = primaryChipColors,
+                                    border = null,
+                                    shape = RoundedCornerShape(10.dp)
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.height(14.dp))
                     } else {
-                        // Friend paid hint
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(NeonAmber.copy(alpha = 0.08f))
-                                .border(1.dp, NeonAmber.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(CampusFoldColors.warnContainer)
                                 .padding(12.dp)
                         ) {
                             Text(
-                                text = "💡 Nothing will be debited from your accounts. This records your share as spend and adds a debt you owe to the friend in Splits.",
-                                fontSize = 11.sp,
-                                color = TextSecondary,
-                                lineHeight = 16.sp
+                                text = "Nothing will be debited from your accounts. This records your share as spend and adds what you owe to Splits.",
+                                fontSize = 12.sp,
+                                color = CampusFoldColors.onWarnContainer,
+                                lineHeight = 17.sp
                             )
                         }
                         Spacer(modifier = Modifier.height(14.dp))
@@ -452,11 +463,10 @@ fun AddTransactionSheet(
                 }
                 ManualTxType.INCOME -> {
                     Text(
-                        text = "RECEIVED IN ACCOUNT",
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = TextMuted
+                        text = "Received in account",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted
                     )
                     Spacer(modifier = Modifier.height(6.dp))
 
@@ -469,11 +479,10 @@ fun AddTransactionSheet(
                         FilterChip(
                             selected = selectedAccountId == null,
                             onClick = { selectedAccountId = null },
-                            label = { Text("Cash / Manual", fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NeonEmerald,
-                                selectedLabelColor = OledBlack
-                            )
+                            label = { Text("Cash / manual", fontSize = 12.sp) },
+                            colors = primaryChipColors,
+                            border = null,
+                            shape = RoundedCornerShape(10.dp)
                         )
 
                         bankAccounts.forEach { acc ->
@@ -482,10 +491,9 @@ fun AddTransactionSheet(
                                 selected = isSelected,
                                 onClick = { selectedAccountId = acc.id },
                                 label = { Text("${acc.displayName} (••${acc.last4})", fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NeonEmerald,
-                                    selectedLabelColor = OledBlack
-                                )
+                                colors = primaryChipColors,
+                                border = null,
+                                shape = RoundedCornerShape(10.dp)
                             )
                         }
                     }
@@ -493,11 +501,10 @@ fun AddTransactionSheet(
                 }
                 ManualTxType.CC_BILL -> {
                     Text(
-                        text = "PAID FROM (SAVINGS)",
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = TextMuted
+                        text = "Paid from (savings)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
@@ -512,21 +519,19 @@ fun AddTransactionSheet(
                                 selected = isSelected,
                                 onClick = { selectedAccountId = acc.id },
                                 label = { Text(acc.displayName, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NeonEmerald,
-                                    selectedLabelColor = OledBlack
-                                )
+                                colors = primaryChipColors,
+                                border = null,
+                                shape = RoundedCornerShape(10.dp)
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "CARD PAID (CREDIT CARD)",
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = TextMuted
+                        text = "Card paid (credit card)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
@@ -541,10 +546,9 @@ fun AddTransactionSheet(
                                 selected = isSelected,
                                 onClick = { selectedToAccountId = card.id },
                                 label = { Text(card.displayName, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NeonCyan,
-                                    selectedLabelColor = OledBlack
-                                )
+                                colors = secondaryChipColors,
+                                border = null,
+                                shape = RoundedCornerShape(10.dp)
                             )
                         }
                     }
@@ -552,11 +556,10 @@ fun AddTransactionSheet(
                 }
                 ManualTxType.TRANSFER -> {
                     Text(
-                        text = "FROM ACCOUNT",
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = TextMuted
+                        text = "From account",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
@@ -571,21 +574,19 @@ fun AddTransactionSheet(
                                 selected = isSelected,
                                 onClick = { selectedAccountId = acc.id },
                                 label = { Text(acc.displayName, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NeonEmerald,
-                                    selectedLabelColor = OledBlack
-                                )
+                                colors = primaryChipColors,
+                                border = null,
+                                shape = RoundedCornerShape(10.dp)
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "TO ACCOUNT",
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = TextMuted
+                        text = "To account",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
@@ -600,10 +601,9 @@ fun AddTransactionSheet(
                                 selected = isSelected,
                                 onClick = { selectedToAccountId = acc.id },
                                 label = { Text(acc.displayName, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NeonCyan,
-                                    selectedLabelColor = OledBlack
-                                )
+                                colors = secondaryChipColors,
+                                border = null,
+                                shape = RoundedCornerShape(10.dp)
                             )
                         }
                     }
@@ -615,23 +615,27 @@ fun AddTransactionSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(InputBg)
-                    .border(1.dp, BorderCharcoal, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .clickable { openDateTimePicker() }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.DateRange, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.DateRange,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Text(
                         text = dateTimeFormatter.format(Date(selectedDateMillis)),
                         fontSize = 13.sp,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Text("Change", fontSize = 12.sp, color = NeonEmerald, fontWeight = FontWeight.SemiBold)
+                Text("Change", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -640,25 +644,21 @@ fun AddTransactionSheet(
             OutlinedTextField(
                 value = noteText,
                 onValueChange = { noteText = it },
-                label = { Text("Note / Description (Optional)") },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NeonEmerald,
-                    unfocusedBorderColor = BorderCharcoal,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
-                ),
+                label = { Text("Note (optional)") },
+                colors = fieldColors,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(20.dp))
 
-    // Save Button
+            // Save Button
             var isSubmitting by remember { mutableStateOf(false) }
             val parsedAmountPaise = CurrencyUtils.rupeesToPaise(amountText.toDoubleOrNull() ?: 0.0)
             val hasValidPayer = selectedType != ManualTxType.EXPENSE ||
-                    expensePayer != ExpensePayer.FRIEND_PAID ||
-                    selectedPersonId != null ||
-                    persons.isNotEmpty()
+                expensePayer != ExpensePayer.FRIEND_PAID ||
+                selectedPersonId != null ||
+                persons.isNotEmpty()
             val hasValidAccounts = when (selectedType) {
                 ManualTxType.CC_BILL, ManualTxType.TRANSFER ->
                     selectedAccountId != null && selectedToAccountId != null && selectedAccountId != selectedToAccountId
@@ -711,16 +711,16 @@ fun AddTransactionSheet(
                 enabled = !isSubmitting && parsedAmountPaise > 0L && hasValidPayer && hasValidAccounts,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
+                    .height(52.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NeonEmerald,
-                    contentColor = OledBlack,
-                    disabledContainerColor = CardElevated,
-                    disabledContentColor = TextSecondary
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContentColor = CampusFoldColors.textMuted
                 ),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(16.dp)
             ) {
-                Text("Save Transaction", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Save transaction", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -731,20 +731,33 @@ fun AddTransactionSheet(
     if (showAddFriendDialog) {
         AlertDialog(
             onDismissRequest = { showAddFriendDialog = false },
-            title = { Text("Add Friend", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    "Add friend",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = newFriendName,
                         onValueChange = { newFriendName = it },
-                        label = { Text("Friend's Name *") },
+                        label = { Text("Friend's name") },
                         singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = newFriendAliases,
                         onValueChange = { newFriendAliases = it },
-                        label = { Text("SMS/UPI Aliases (Optional, comma-separated)") },
+                        label = { Text("SMS/UPI aliases (comma-separated)") },
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -763,14 +776,19 @@ fun AddTransactionSheet(
                             }
                         }
                     },
-                    enabled = newFriendName.isNotBlank()
+                    enabled = newFriendName.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Add")
+                    Text("Add", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAddFriendDialog = false }) {
-                    Text("Cancel")
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )

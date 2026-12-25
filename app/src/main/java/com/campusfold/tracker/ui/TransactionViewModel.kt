@@ -142,6 +142,7 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     val hideBalances: StateFlow<Boolean>
     val themeMode: StateFlow<String>
     val dynamicColor: StateFlow<Boolean>
+    val seedColorHex: StateFlow<String>
     val amoledMode: StateFlow<Boolean>
 
     private val _dismissedAutoMergeLogId = MutableStateFlow<Long?>(null)
@@ -608,6 +609,12 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
             true
+        )
+
+        seedColorHex = repository.seedColorHex.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            com.campusfold.tracker.ui.theme.DEFAULT_SEED_COLOR_HEX
         )
 
         amoledMode = repository.amoledMode.stateIn(
@@ -1122,14 +1129,25 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun setThemeMode(mode: String) {
+        val normalized = when (mode.trim().uppercase(java.util.Locale.ROOT)) {
+            "DARK" -> "DARK"
+            "LIGHT" -> "LIGHT"
+            else -> "SYSTEM"
+        }
         viewModelScope.launch {
-            repository.setThemeMode(mode)
+            repository.setThemeMode(normalized)
         }
     }
 
     fun setDynamicColor(enabled: Boolean) {
         viewModelScope.launch {
             repository.setDynamicColor(enabled)
+        }
+    }
+
+    fun setSeedColorHex(hex: String) {
+        viewModelScope.launch {
+            repository.setSeedColorHex(hex)
         }
     }
 

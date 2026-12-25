@@ -2,7 +2,8 @@ package com.campusfold.tracker.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Refined Fold Money Dark Aesthetic Palette
+// Legacy Dark Palette Constants (retained for transitional compatibility & bank/category avatars).
+// Prefer MaterialTheme.colorScheme.* and CampusFoldColors.* for all UI surfaces, text, and semantic roles.
 val OledBlack = Color(0xFF07080A)
 val MatteCharcoal = Color(0xFF121419)
 val BorderCharcoal = Color(0xFF222630)

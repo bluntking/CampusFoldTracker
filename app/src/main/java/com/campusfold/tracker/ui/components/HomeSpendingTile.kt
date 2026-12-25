@@ -130,9 +130,8 @@ fun HomeSpendingTile(
     }
 
     Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MatteCharcoal),
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -150,23 +149,22 @@ fun HomeSpendingTile(
                 // Segmented Pill for Month / Week
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(InputBg)
-                        .border(1.dp, BorderCharcoal, RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val monthBg by animateColorAsState(
-                        targetValue = if (dateViewMode == DateViewMode.MONTH) NeonEmerald else Color.Transparent,
+                        targetValue = if (dateViewMode == DateViewMode.MONTH) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                         label = "monthBg"
                     )
                     val weekBg by animateColorAsState(
-                        targetValue = if (dateViewMode == DateViewMode.WEEK) NeonEmerald else Color.Transparent,
+                        targetValue = if (dateViewMode == DateViewMode.WEEK) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                         label = "weekBg"
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(monthBg)
                             .clickable {
                                 dateViewMode = DateViewMode.MONTH
@@ -178,14 +176,14 @@ fun HomeSpendingTile(
                         Text(
                             text = "Month",
                             fontSize = 12.sp,
-                            fontWeight = if (dateViewMode == DateViewMode.MONTH) FontWeight.Bold else FontWeight.Normal,
-                            color = if (dateViewMode == DateViewMode.MONTH) OledBlack else TextSecondary
+                            fontWeight = if (dateViewMode == DateViewMode.MONTH) FontWeight.Bold else FontWeight.Medium,
+                            color = if (dateViewMode == DateViewMode.MONTH) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(weekBg)
                             .clickable {
                                 dateViewMode = DateViewMode.WEEK
@@ -197,8 +195,8 @@ fun HomeSpendingTile(
                         Text(
                             text = "Week",
                             fontSize = 12.sp,
-                            fontWeight = if (dateViewMode == DateViewMode.WEEK) FontWeight.Bold else FontWeight.Normal,
-                            color = if (dateViewMode == DateViewMode.WEEK) OledBlack else TextSecondary
+                            fontWeight = if (dateViewMode == DateViewMode.WEEK) FontWeight.Bold else FontWeight.Medium,
+                            color = if (dateViewMode == DateViewMode.WEEK) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -206,31 +204,31 @@ fun HomeSpendingTile(
                 // Period Navigation: < Label v >
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     IconButton(
                         onClick = {
                             if (dateViewMode == DateViewMode.MONTH) monthOffset-- else weekOffset--
                         },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
-                        Icon(Icons.Default.ChevronLeft, contentDescription = "Previous", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.ChevronLeft, contentDescription = "Previous", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { showPeriodPicker = true }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = if (dateViewMode == DateViewMode.MONTH && monthOffset == 0) "This Month" else if (dateViewMode == DateViewMode.WEEK && weekOffset == 0) "This Week" else periodLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CampusFoldColors.textMuted, modifier = Modifier.size(16.dp))
                     }
 
                     val canGoNext = if (dateViewMode == DateViewMode.MONTH) monthOffset < 0 else weekOffset < 0
@@ -241,12 +239,12 @@ fun HomeSpendingTile(
                             }
                         },
                         enabled = canGoNext,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             Icons.Default.ChevronRight,
                             contentDescription = "Next",
-                            tint = if (canGoNext) TextSecondary else TextMuted.copy(alpha = 0.3f),
+                            tint = if (canGoNext) MaterialTheme.colorScheme.onSurfaceVariant else CampusFoldColors.textMuted.copy(alpha = 0.35f),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -261,7 +259,7 @@ fun HomeSpendingTile(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextMuted,
+                color = CampusFoldColors.textMuted,
                 letterSpacing = 0.8.sp
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -269,7 +267,7 @@ fun HomeSpendingTile(
                 targetAmount = trueSpendPaise / 100.0,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
-                color = NeonEmerald,
+                color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-0.5).sp)
             )
 
@@ -284,7 +282,7 @@ fun HomeSpendingTile(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Divider(color = BorderCharcoal.copy(alpha = 0.6f), thickness = 1.dp)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), thickness = 1.dp)
             Spacer(modifier = Modifier.height(12.dp))
 
             // 4-Column Breakdown Row: Gross Spend | Split Owed | You Owe | Total Income
@@ -295,49 +293,53 @@ fun HomeSpendingTile(
             ) {
                 // Gross Spend
                 Column {
-                    Text("Gross Spend", fontSize = 10.sp, color = TextMuted, fontFamily = FontFamily.Monospace)
+                    Text("Gross Spend", fontSize = 10.sp, color = CampusFoldColors.textMuted, fontFamily = FontFamily.Monospace)
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         currencyFormatter.format(grossSpendPaise / 100.0),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                     )
                 }
 
                 // Split Owed (Friends owe me - all-time)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Split Owed (All)", fontSize = 10.sp, color = TextMuted, fontFamily = FontFamily.Monospace)
+                    Text("Split Owed (All)", fontSize = 10.sp, color = CampusFoldColors.textMuted, fontFamily = FontFamily.Monospace)
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         currencyFormatter.format(periodSplitOwedPaise / 100.0),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NeonAmber
+                        color = CampusFoldColors.warn,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                     )
                 }
 
                 // You Owe (I owe friends - all-time)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("You Owe (All)", fontSize = 10.sp, color = TextMuted, fontFamily = FontFamily.Monospace)
+                    Text("You Owe (All)", fontSize = 10.sp, color = CampusFoldColors.textMuted, fontFamily = FontFamily.Monospace)
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         currencyFormatter.format(netOverview.totalOwedToFriends),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (netOverview.totalOwedToFriendsPaise > 0) NeonAmber else TextSecondary
+                        color = if (netOverview.totalOwedToFriendsPaise > 0) CampusFoldColors.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                     )
                 }
 
                 // Total Income
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Total Income", fontSize = 10.sp, color = TextMuted, fontFamily = FontFamily.Monospace)
+                    Text("Total Income", fontSize = 10.sp, color = CampusFoldColors.textMuted, fontFamily = FontFamily.Monospace)
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         currencyFormatter.format(totalPeriodIncomePaise / 100.0),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NeonCyan
+                        color = MaterialTheme.colorScheme.tertiary,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                     )
                 }
             }
