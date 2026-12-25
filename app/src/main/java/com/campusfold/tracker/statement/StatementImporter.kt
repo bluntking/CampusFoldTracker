@@ -59,7 +59,8 @@ class StatementImporter(
         updateClosingBalance: Boolean = false
     ): StatementImportSummary {
         val pendingLogs = mutableListOf<IngestionLogEntry>()
-        val summary = runInTransaction {
+        val summary = try {
+            runInTransaction {
             val targetAccount = resolveOrCreateTargetAccount(statement, targetAccountId, createAccountHint)
 
             val batchContext = IngestBatchContext(
@@ -302,6 +303,23 @@ class StatementImporter(
                 )
             }
             importSummary
+        }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            DetailedIngestionLog.recordError(
+                context = context,
+                source = DetailedIngestionLog.SOURCE_STATEMENT_IMPORT,
+                step = "IMPORT",
+                throwable = t,
+                summary = "Statement import failed for ${statement.bankName} ${statement.statementType.name}",
+                metadata = mapOf(
+                    "bankName" to statement.bankName,
+                    "statementType" to statement.statementType.name,
+                    "selectedRowCount" to selectedRows.count { it.isSelected }.toString()
+                )
+            )
+            throw t
         }
 
         // Flush debug logs outside the Room write transaction to avoid blocking DB locks.

@@ -16,7 +16,9 @@ import com.campusfold.tracker.data.resolver.DefaultEntityResolver
 import com.campusfold.tracker.parser.model.MessageSource
 import com.campusfold.tracker.parser.model.RawMessage
 import com.campusfold.tracker.worker.SmsScanWorker
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -64,6 +66,24 @@ object InboxSmsScanner {
             ExistingWorkPolicy.REPLACE,
             workRequest
         )
+        val appContext = context.applicationContext ?: context
+        val workId = workRequest.id.toString()
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                DetailedIngestionLog.recordLifecycle(
+                    context = appContext,
+                    source = DetailedIngestionLog.SOURCE_WORKER,
+                    stage = "SMS_SCAN_ENQUEUED",
+                    summary = "Enqueued SMS scan (forceRescan=$forceRescan)",
+                    metadata = mapOf(
+                        "workId" to workId,
+                        "startDate" to startDateMillis.toString(),
+                        "endDate" to endDateMillis.toString(),
+                        "forceRescan" to forceRescan.toString()
+                    )
+                )
+            }
+        }
         return workRequest.id
     }
 

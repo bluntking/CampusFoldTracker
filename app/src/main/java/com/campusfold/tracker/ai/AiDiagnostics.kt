@@ -132,6 +132,13 @@ object AiDiagnostics {
                         message = "Fatal uncaught exception on thread ${thread.name}: ${scrubPii(throwable.localizedMessage ?: "")}",
                         details = stackTrace
                     )
+                    com.campusfold.tracker.util.DetailedIngestionLog.recordErrorBlocking(
+                        context = ctx,
+                        source = com.campusfold.tracker.util.DetailedIngestionLog.SOURCE_APP_ERROR,
+                        step = "UNCAUGHT_EXCEPTION",
+                        throwable = throwable,
+                        summary = "Uncaught on thread ${thread.name}"
+                    )
                 }
             } catch (e: Throwable) {
                 Log.e(TAG, "Error in uncaught exception handler", e)

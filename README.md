@@ -71,7 +71,7 @@
 ### 10. ⚙️ Dedicated Settings Hub & Enhanced Sync
 - **Sub-Screen Navigation:** Modular settings hub with pushed screens for Sync & Data, Backup & Restore, Organize (Categories & Vendors, Review Queue, Rules), Accounts, AI Diagnostics, Appearance & Profile, and a guarded Danger Zone.
 - **Sync & Data Engine:** Keyset cursor pagination for SMS avoids Android SQLite limit rejection, with a **Sync SMS from date** dialog defaulting to Last 30 Days (`1st of Month`, `Last 7 Days`, `Last 30 Days`, `Last 90 Days`), future-date capping, a safe **Re-check previously scanned SMS** toggle that enriches rather than duplicates edited or unparsed rows, live WorkManager progress/status updates, and `READ_SMS` permission checks. Gmail sync runs on open with 60s debounce, 100-msg batch ingestion with post-commit UID checkpointing, FetchProfile prefetching, RBI domain filtering (`.bank.in`, `.fin.in`), and editable custom bank senders.
-- **Detailed Ingestion Debug Log:** Saves rolling parser, entity-resolution, dedup, and raw notification/SMS/email traces locally in `filesDir/debug_logs/ingestion_log.jsonl` (ON by default, capped at 500 entries / 5 MB, excluded from Android backups). Both **Settings > Sync & Data** and **Diagnostics** provide a pause toggle, live entry/size stats, an expandable JSON preview, and one-tap **Export (.jsonl)**, **Share**, and **Clear** controls.
+- **Detailed Ingestion Debug Log:** Saves rolling parser, entity-resolution, dedup, worker lifecycle, error, full stack-trace (capped at 16 KB), and raw notification/SMS/email traces locally in `filesDir/debug_logs/ingestion_log.jsonl` (ON by default, capped at 500 entries / 5 MB, excluded from Android backups). Exported `.jsonl` reports include a runtime permission and listener state header snapshot. Both **Settings > Sync & Data** and **Diagnostics** provide a pause toggle, live entry/size stats, an expandable JSON preview, and one-tap **Export (.jsonl)**, **Share**, and **Clear** controls (plus an inline **Export debug log** action when an SMS scan fails).
 - **Guarded Danger Zone:** Clear separation between "Clear Transactions Only" (reverts accounts to opening anchors, preserves metadata) and "Reset Everything" (factory defaults), both requiring typed "DELETE" confirmation.
 
 ### 11. 📊 Budgets & Intelligent Insights
@@ -95,7 +95,7 @@
 ## 📲 Setup Guide
 
 ### Step 1: Install the APK
-1. Download the latest `CampusFold-2.3.0.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
+1. Download the latest `CampusFold-2.3.1.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
 2. Open the downloaded APK on your Android device to install or update in-place.
 
 ### Step 2: Permissions

@@ -151,18 +151,30 @@ class SmsReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 Log.e(TAG, "Error handling incoming SMS", e)
                 runCatching {
+                    val errorType = e.javaClass.simpleName.ifBlank { "Exception" }
                     val errTrace = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_SMS_REALTIME).apply {
                         rawMessage = com.campusfold.tracker.util.RawMessageLog(
                             sender = sender,
                             body = fullBody,
                             timestamp = timestamp
                         )
-                        error = "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+                        error = "$errorType: ${e.message.orEmpty()}"
+                        stackTrace = e.stackTraceToString().take(DetailedIngestionLog.MAX_STACK_TRACE_CHARS)
+                        metadata["errorType"] = errorType
+                        metadata["step"] = "SMS_RECEIVER_INGEST"
                         result = "ERROR"
                     }
                     DetailedIngestionLog.record(
                         appContext,
-                        errTrace.build(stage = "ERROR", summary = e.javaClass.simpleName)
+                        errTrace.build(stage = "ERROR", summary = errorType)
+                    )
+                    DetailedIngestionLog.recordError(
+                        context = appContext,
+                        source = DetailedIngestionLog.SOURCE_SMS_REALTIME,
+                        step = "SMS_RECEIVER_INGEST",
+                        throwable = e,
+                        summary = "Realtime SMS ingest error: $errorType",
+                        metadata = mapOf("sender" to sender, "timestamp" to timestamp.toString())
                     )
                 }
                 if (!completed) {

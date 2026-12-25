@@ -194,4 +194,74 @@ class DetailedIngestionLogTest {
         assertEquals("2026-12-25T14:50:00+05:30", json.getString("exportedAt"))
         assertEquals("jsonl", json.getString("format"))
     }
+
+    @Test
+    fun roundTripsStackTraceAndMetadata() {
+        val trace = "java.lang.IllegalStateException: Boom\n\tat com.campusfold.tracker.Test.run(Test.kt:12)"
+        val entry = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_WORKER).apply {
+            error = "IllegalStateException: Boom"
+            stackTrace = trace
+            metadata["step"] = "SMS_QUERY"
+            metadata["errorType"] = "IllegalStateException"
+            metadata["cursorRowCount"] = "0"
+            result = "ERROR"
+        }.build(stage = "ERROR", summary = "[SMS_QUERY] IllegalStateException: Boom")
+
+        val parsed = IngestionLogEntry.fromJsonLine(entry.toJsonLine())
+        assertNotNull(parsed)
+        parsed!!
+        assertEquals(trace, parsed.stackTrace)
+        assertEquals("SMS_QUERY", parsed.metadata?.get("step"))
+        assertEquals("IllegalStateException", parsed.metadata?.get("errorType"))
+        assertEquals("0", parsed.metadata?.get("cursorRowCount"))
+    }
+
+    @Test
+    fun parsesLegacyJsonLineWithoutStackTraceOrMetadata() {
+        val legacyLine = """{"id":"old-1","timestamp":1766650000000,"isoTime":"2026-12-25T14:50:00+05:30","source":"SMS_SCAN","stage":"IMPORTED","summary":"Old entry","transactionId":99,"result":"IMPORTED"}"""
+        val parsed = IngestionLogEntry.fromJsonLine(legacyLine)
+        assertNotNull(parsed)
+        parsed!!
+        assertEquals("old-1", parsed.id)
+        assertEquals(99L, parsed.transactionId)
+        assertNull(parsed.stackTrace)
+        assertNull(parsed.metadata)
+    }
+
+    @Test
+    fun truncateStackTraceCapsAtMaxCharsAndAppendsMarker() {
+        val huge = "x".repeat(DetailedIngestionLog.MAX_STACK_TRACE_CHARS + 500)
+        val truncated = DetailedIngestionLog.truncateStackTrace(huge)
+        assertTrue(truncated.length <= DetailedIngestionLog.MAX_STACK_TRACE_CHARS)
+        assertTrue(truncated.contains("truncated"))
+
+        val short = "small trace"
+        assertEquals(short, DetailedIngestionLog.truncateStackTrace(short))
+    }
+
+    @Test
+    fun enrichedExportHeaderIncludesPermissionAndListenerSnapshot() {
+        val header = DetailedIngestionLog.formatExportHeader(
+            appVersion = "2.3.1",
+            device = "Google Pixel 9",
+            androidRelease = "15",
+            sdkInt = 35,
+            entryCount = 12,
+            exportedAtIso = "2026-12-25T15:45:00+05:30",
+            readSmsGranted = true,
+            receiveSmsGranted = true,
+            postNotificationsGranted = false,
+            notifListenerEnabled = true,
+            notifListenerConnected = false,
+            detailedLoggingEnabled = true
+        )
+        val json = JSONObject(header.removePrefix("# HEADER ").trim())
+        assertEquals("2.3.1", json.getString("appVersion"))
+        assertEquals(true, json.getBoolean("readSmsGranted"))
+        assertEquals(true, json.getBoolean("receiveSmsGranted"))
+        assertEquals(false, json.getBoolean("postNotificationsGranted"))
+        assertEquals(true, json.getBoolean("notifListenerEnabled"))
+        assertEquals(false, json.getBoolean("notifListenerConnected"))
+        assertEquals(true, json.getBoolean("detailedLoggingEnabled"))
+    }
 }

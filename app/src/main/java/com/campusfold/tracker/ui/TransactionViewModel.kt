@@ -444,6 +444,9 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
                 val dupes = data.getInt(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_DUPLICATES, 0)
                 val unparsed = data.getInt(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_UNPARSED, 0)
                 val status = data.getString(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_STATUS)
+                val errorType = data.getString(com.campusfold.tracker.worker.SmsScanWorker.KEY_ERROR_TYPE)
+                val errorStep = data.getString(com.campusfold.tracker.worker.SmsScanWorker.KEY_ERROR_STEP)
+                val errorMsg = data.getString(com.campusfold.tracker.worker.SmsScanWorker.KEY_ERROR_MESSAGE)
 
                 when (info.state) {
                     androidx.work.WorkInfo.State.ENQUEUED -> {
@@ -476,18 +479,35 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
                         }
                     }
                     androidx.work.WorkInfo.State.FAILED -> {
+                        val msg = com.campusfold.tracker.worker.SmsScanWorker.formatScanFailureMessage(
+                            status = status,
+                            errorType = errorType,
+                            errorStep = errorStep,
+                            errorMessage = errorMsg
+                        )
                         if (isFirstEmission) {
                             lastReportedSmsWorkId = info.id
                         } else {
-                            val msg = when (status) {
-                                "PERMISSION_DENIED" -> "READ_SMS permission denied. Grant SMS access in App Settings."
-                                "CURSOR_NULL" -> "Unable to read SMS inbox on this device."
-                                else -> "SMS scan failed: ${status ?: "Unknown error"}"
-                            }
                             _smsScanStatus.value = msg
                             if (lastReportedSmsWorkId != info.id) {
                                 lastReportedSmsWorkId = info.id
                                 _statusMessage.value = msg
+                                if (status == null && errorMsg == null && errorType == null) {
+                                    viewModelScope.launch(Dispatchers.IO) {
+                                        DetailedIngestionLog.recordLifecycle(
+                                            context = getApplication(),
+                                            source = DetailedIngestionLog.SOURCE_WORKER,
+                                            stage = "WORK_MANAGER_FAILED",
+                                            summary = "WorkManager reported FAILED without outputData",
+                                            metadata = mapOf(
+                                                "workId" to info.id.toString(),
+                                                "runAttemptCount" to info.runAttemptCount.toString(),
+                                                "tags" to info.tags.joinToString(",")
+                                            ),
+                                            error = msg
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -770,6 +790,15 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             result.onSuccess { stats ->
                 _statusMessage.value = "Backup saved! (${stats.transactionCount} txns, ${stats.splitCount} splits, ${stats.accountCount} accounts)"
             }.onFailure { e ->
+                viewModelScope.launch(Dispatchers.IO) {
+                    DetailedIngestionLog.recordError(
+                        context = getApplication(),
+                        source = DetailedIngestionLog.SOURCE_APP_ERROR,
+                        step = "EXPORT_BACKUP",
+                        throwable = e,
+                        summary = "Backup export failed"
+                    )
+                }
                 reportError("Export failed. Please try again.", e)
             }
         }
@@ -782,6 +811,15 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             result.onSuccess { stats ->
                 _statusMessage.value = "Backup restored! (${stats.transactionCount} txns, ${stats.splitCount} splits, ${stats.accountCount} accounts)"
             }.onFailure { e ->
+                viewModelScope.launch(Dispatchers.IO) {
+                    DetailedIngestionLog.recordError(
+                        context = getApplication(),
+                        source = DetailedIngestionLog.SOURCE_APP_ERROR,
+                        step = "IMPORT_BACKUP",
+                        throwable = e,
+                        summary = "Backup restore failed"
+                    )
+                }
                 reportError("Import failed. Please check the backup file.", e)
             }
         }
@@ -1270,6 +1308,15 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    DetailedIngestionLog.recordError(
+                        context = getApplication(),
+                        source = DetailedIngestionLog.SOURCE_APP_ERROR,
+                        step = "EXPORT_DETAILED_LOG",
+                        throwable = e,
+                        summary = "Failed to export detailed ingestion log"
+                    )
+                }
                 reportError("Failed to export ingestion log.", e)
             }
         }
@@ -1374,6 +1421,15 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                withContext(Dispatchers.IO) {
+                    DetailedIngestionLog.recordError(
+                        context = ctx,
+                        source = DetailedIngestionLog.SOURCE_STATEMENT_IMPORT,
+                        step = "LOAD_STATEMENT",
+                        throwable = e,
+                        summary = "Failed to read bank statement"
+                    )
+                }
                 if (pendingStatementUri == uri) {
                     _statementImportState.value = StatementImportUiState.Error(
                         e.message ?: "Failed to read bank statement."
@@ -1446,6 +1502,15 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                withContext(Dispatchers.IO) {
+                    DetailedIngestionLog.recordError(
+                        context = getApplication(),
+                        source = DetailedIngestionLog.SOURCE_STATEMENT_IMPORT,
+                        step = "IMPORT_STATEMENT_ROWS",
+                        throwable = e,
+                        summary = "Failed to import statement transactions"
+                    )
+                }
                 _statementImportState.value = StatementImportUiState.Error(
                     e.message ?: "Failed to import statement transactions."
                 )

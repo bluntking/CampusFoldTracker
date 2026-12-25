@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.1] - 2026-12-25
+
+### Fixed
+- **Masked `"SMS scan failed: Unknown error"` Bug (`SmsScanWorker` & `TransactionViewModel`)**: `SmsScanWorker` previously wrote exception details under `"error"` without `PROGRESS_STATUS`, so `TransactionViewModel` discarded them and showed `"Unknown error"`. Added `KEY_ERROR_TYPE`, `KEY_ERROR_STEP`, and `KEY_ERROR_MESSAGE` alongside `PROGRESS_STATUS = "ERROR"`, and surfaced formatted errors via `SmsScanWorker.formatScanFailureMessage(...)` (`SMS scan failed [step]: ExceptionType — message`).
+- **`SmsScanWorker` Resilience**: Wrapped the entire `doWork()` body (from DB/prefs/resolver setup and `insertScanHistory` onward) in a step-tracked `try/catch` covering `Throwable` (rethrowing `CancellationException`). Added `sortOrder = null` as a final query fallback after `date ASC, _id ASC` and `date ASC` for strict OEM SMS providers, isolated per-row cursor read errors so one malformed SMS is skipped instead of aborting the scan, and made `setProgress`, `updateScanHistory`, and `runAutoMergePass` non-fatal.
+
+### Added
+- **Holistic Lifecycle, Error & Stack-Trace Logging (`DetailedIngestionLog`)**: Extended `IngestionLogEntry` backwards-compatibly with `metadata` and bounded `stackTrace` (`MAX_STACK_TRACE_CHARS = 16_000`), added `SOURCE_WORKER`, `SOURCE_APP_ERROR`, `recordLifecycle`, `recordError`, and `recordErrorBlocking`, and included live runtime permission and notification listener states in the exported `.jsonl` header. Mirrored uncaught crashes from `AiDiagnostics`, logged WorkManager/statement/backup/export failures, added stack-trace capture in `GmailNotificationListenerService`, `SmsReceiver`, and `StatementImporter`, logged `SMS_SCAN_ENQUEUED` in `InboxSmsScanner`, and added an inline **Export debug log** button when an SMS scan fails in **Settings > Sync & Data**.
+- **Unit Tests**: Added `SmsScanErrorFormatterTest` and extended `DetailedIngestionLogTest` for `stackTrace`/`metadata` round-tripping, backwards-compatible parsing of older JSONL lines, stack-trace truncation, and enriched export headers.
+
 ## [2.3.0] - 2026-12-25
 
 ### Added

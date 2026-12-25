@@ -1570,10 +1570,11 @@ fun SyncAndDataSubScreen(
 
                     if (!smsScanStatus.isNullOrBlank()) {
                         val statusText = smsScanStatus!!
+                        val isSmsError = statusText.contains("denied", ignoreCase = true) ||
+                            statusText.contains("Unable to read", ignoreCase = true) ||
+                            statusText.contains("failed", ignoreCase = true)
                         val statusColor = when {
-                            statusText.contains("denied", ignoreCase = true) ||
-                                statusText.contains("Unable", ignoreCase = true) ||
-                                statusText.contains("failed", ignoreCase = true) -> MaterialTheme.colorScheme.error
+                            isSmsError -> MaterialTheme.colorScheme.error
                             isScanningSms -> MaterialTheme.colorScheme.secondary
                             statusText.contains("done", ignoreCase = true) -> CampusFoldColors.income
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -1584,6 +1585,27 @@ fun SyncAndDataSubScreen(
                             color = statusColor,
                             lineHeight = 15.sp
                         )
+                        if (isSmsError) {
+                            TextButton(
+                                onClick = { detailedLogExportLauncher.launch(suggestedIngestionLogFilename()) },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.FileDownload,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Export debug log",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
 
                     Row(

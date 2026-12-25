@@ -562,24 +562,36 @@ class GmailNotificationListenerService : NotificationListenerService() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error processing Gmail notification", e)
-            trace.error = "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+            val errorType = e.javaClass.simpleName.ifBlank { "Exception" }
+            trace.error = "$errorType: ${e.message.orEmpty()}"
+            trace.stackTrace = e.stackTraceToString().take(DetailedIngestionLog.MAX_STACK_TRACE_CHARS)
+            trace.metadata["errorType"] = errorType
+            trace.metadata["step"] = "GMAIL_NOTIFICATION_PROCESS"
             trace.result = OUTCOME_ERROR
             DetailedIngestionLog.record(
                 appContext,
-                trace.build(stage = OUTCOME_ERROR, summary = e.javaClass.simpleName.ifBlank { "Exception" })
+                trace.build(stage = OUTCOME_ERROR, summary = errorType)
+            )
+            DetailedIngestionLog.recordError(
+                context = appContext,
+                source = DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION,
+                step = "GMAIL_NOTIFICATION_PROCESS",
+                throwable = e,
+                summary = "Gmail notification processing error: $errorType",
+                metadata = mapOf("sender" to candidate.sender, "styleTag" to candidate.styleTag)
             )
             recordDiagnosticSafely(
                 prefs,
                 ListenerDiagnosticEvent(
                     timestamp = now,
                     outcome = OUTCOME_ERROR,
-                    detail = e.javaClass.simpleName.ifBlank { "Exception" }
+                    detail = errorType
                 )
             )
             updateSyncStats(
                 prefs = prefs,
                 now = now,
-                lastError = "Listener error: ${e.javaClass.simpleName}",
+                lastError = "Listener error: $errorType",
                 isSuccess = false
             )
         }
