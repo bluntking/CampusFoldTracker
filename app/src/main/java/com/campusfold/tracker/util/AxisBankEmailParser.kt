@@ -42,8 +42,26 @@ object AxisBankEmailParser {
 
     // Transaction Info fallback pattern: e.g. Transaction Info: UPI/P2M/666113532290/DD STORE or Transaction Info: DD STORE
     private val TX_INFO_LINE_PATTERN = Pattern.compile("Transaction\\s+Info:?\\s*([^\\r\\n<]+)", Pattern.CASE_INSENSITIVE)
-    private val PAID_TO_PATTERN = Pattern.compile("(?:Paid\\s+to|Sent\\s+to|Merchant:?|To:?)\\s+([^\\r\\n<,]+)", Pattern.CASE_INSENSITIVE)
-    private val RECEIVED_FROM_PATTERN = Pattern.compile("(?:Received\\s+from|From:?|Sender:?)\\s+([^\\r\\n<,]+)", Pattern.CASE_INSENSITIVE)
+    private val PAID_TO_PATTERN = Pattern.compile("(?:Paid\\s+to|Sent\\s+to|Merchant\\s*:|To\\s*:)\\s+([^\\r\\n<,]+)", Pattern.CASE_INSENSITIVE)
+    private val RECEIVED_FROM_PATTERN = Pattern.compile("(?:Received\\s+from|Sender(?:\\s+Name)?\\s*:|From\\s*:)\\s+([^\\r\\n<,]+)", Pattern.CASE_INSENSITIVE)
+
+    private val GARBAGE_MERCHANT_PHRASES = listOf(
+        "liability",
+        "omissions",
+        "confidential",
+        "security standards",
+        "unauthorised",
+        "unauthorized",
+        "privileged",
+        "addressee",
+        "know more",
+        "virus-free",
+        "click on links",
+        "rbi never",
+        "do not share",
+        "terms & conditions",
+        "copyright"
+    )
 
     /**
      * Parses an Axis Bank email (plain text or HTML) for either debit or credit transactions.
@@ -203,16 +221,16 @@ object AxisBankEmailParser {
             ?: if (accountTail != null) "$detectedBank XX$accountTail" else "$detectedBank Account"
         val categoryId: Long? = null
 
-        // 3. Extract UPI Info (Ref & Merchant / Sender)
+        // 3. Extract UPI Info (Ref & Merchant / Sender) strictly from primaryBody (never footer)
         var upiRef: String? = null
         var rawMerchant: String? = null
 
-        val upiM = UPI_INFO_PATTERN.matcher(cleanBody)
+        val upiM = UPI_INFO_PATTERN.matcher(primaryBody)
         if (upiM.find()) {
             upiRef = upiM.group(1)?.trim()
             rawMerchant = upiM.group(2)?.trim()
         } else {
-            val refM = UPI_REF_ONLY_PATTERN.matcher(cleanBody)
+            val refM = UPI_REF_ONLY_PATTERN.matcher(primaryBody)
             if (refM.find()) {
                 upiRef = refM.group(1)?.trim()
             }
@@ -220,7 +238,7 @@ object AxisBankEmailParser {
 
         // If no merchant extracted from UPI pattern, try fallback patterns
         if (rawMerchant.isNullOrBlank()) {
-            val txLineM = TX_INFO_LINE_PATTERN.matcher(cleanBody)
+            val txLineM = TX_INFO_LINE_PATTERN.matcher(primaryBody)
             if (txLineM.find()) {
                 val fullInfo = txLineM.group(1)?.trim() ?: ""
                 // Might look like "UPI/P2M/666113532290/DD STORE" or "UPI/P2A/218606473101/KAVYA KOH/KKBK/Sent"
@@ -239,23 +257,27 @@ object AxisBankEmailParser {
             }
         }
 
-        if (rawMerchant.isNullOrBlank()) {
+        if (rawMerchant.isNullOrBlank() || isGarbageMerchant(rawMerchant)) {
+            rawMerchant = null
             val pattern = if (isDebit) PAID_TO_PATTERN else RECEIVED_FROM_PATTERN
-            val m = pattern.matcher(cleanBody)
+            val m = pattern.matcher(primaryBody)
             if (m.find()) {
-                rawMerchant = m.group(1)?.trim()
+                val candidate = m.group(1)?.trim()
+                if (!candidate.isNullOrBlank() && !isGarbageMerchant(candidate)) {
+                    rawMerchant = candidate
+                }
             }
         }
 
         rawMerchant = rawMerchant?.trim()?.removeSuffix("/Sent")?.removeSuffix("/sent")?.trim()
 
-        if (rawMerchant.isNullOrBlank()) {
+        if (rawMerchant.isNullOrBlank() || isGarbageMerchant(rawMerchant)) {
             rawMerchant = if (isDebit) "$detectedBank Debit" else "$detectedBank Credit"
         }
 
-        // 4. Parse Date & Time
+        // 4. Parse Date & Time strictly from primaryBody
         var timestamp = emailTimestamp
-        val dateM = DATE_TIME_PATTERN.matcher(cleanBody)
+        val dateM = DATE_TIME_PATTERN.matcher(primaryBody)
         if (dateM.find()) {
             val rawDateStr = dateM.group(1)?.trim()
             val parsedTs = parseDateTimeString(rawDateStr)
@@ -290,9 +312,22 @@ object AxisBankEmailParser {
     }
 
     fun removeBoilerplateAndFooter(body: String): String {
-        val cutoffRegex = Regex("""(?i)\b(Call us at:|To block UPI:|Feel free to connect|Footerimg|\*\*\*\*This is a system generated|Reach us at:|Please do not share your Internet Banking|RBI never deals|This email is confidential|If this transaction was not initiated by you|In case you did not initiate|Make UPI spends rewarding|Terms & Conditions apply|Copyright Axis Bank)""")
+        val cutoffRegex = Regex(
+            """(?i)(?:\bCall us at:|\bTo block UPI:|\bFeel free to connect|\bFooterimg|\*\*\*\*This is a system generated|\bReach us at:|\bCHAT\s+WEB\s+Support|\bPlease do not share your Internet Banking|\bRBI never deals|\bDo\s+not\s+click\s+on\s+Links\s+from\s+unknown|\bThis\s+email\s+is\s+confidential|\bInternet\s+communications\s+cannot\s+be\s+guaranteed|\bThe\s+sender\s+does\s+not\s+accept\s+liability|\bWe\s+maintain\s+strict\s+security\s+standards|\bIf this transaction was not initiated by you|\bIn case you did not initiate|\bMake UPI spends rewarding|\bTerms & Conditions apply|\bCopyright\s+Axis\s+Bank)"""
+        )
         val match = cutoffRegex.find(body)
         return if (match != null) body.substring(0, match.range.first) else body
+    }
+
+    internal fun isGarbageMerchant(value: String): Boolean {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return true
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if (GARBAGE_MERCHANT_PHRASES.any { lower.contains(it) }) return true
+        if (trimmed.length > 80 && (trimmed.contains('.') || trimmed.contains('!') || trimmed.contains('?'))) {
+            return true
+        }
+        return false
     }
 
     private fun parseDateTimeString(raw: String?): Long? {

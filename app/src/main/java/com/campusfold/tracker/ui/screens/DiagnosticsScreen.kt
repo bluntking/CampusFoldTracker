@@ -1,7 +1,15 @@
 package com.campusfold.tracker.ui.screens
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,7 +38,16 @@ import com.campusfold.tracker.ai.DiagnosticEvent
 import com.campusfold.tracker.ai.LocalAiManager
 import com.campusfold.tracker.ai.AiModelStatus
 import com.campusfold.tracker.ui.components.FoldCard
+import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.theme.*
+import com.campusfold.tracker.util.DetailedIngestionLog
+import com.campusfold.tracker.util.IngestionLogEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,10 +55,40 @@ fun DiagnosticsScreen(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val events by AiDiagnostics.eventsFlow.collectAsStateWithLifecycle()
     val crashTrace by AiDiagnostics.lastCrashTrace.collectAsStateWithLifecycle()
     val modelStatus by LocalAiManager.modelStatus.collectAsStateWithLifecycle()
     val reversedEvents = remember(events) { events.reversed() }
+
+    val ingestionEntries by DetailedIngestionLog.recentEntriesFlow.collectAsStateWithLifecycle()
+    val ingestionStats by DetailedIngestionLog.statsFlow.collectAsStateWithLifecycle()
+    var showIngestionPreview by remember { mutableStateOf(false) }
+    var ingestionActionNote by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val ingestionTimeFmt = remember { SimpleDateFormat("dd MMM, HH:mm:ss", Locale.ROOT) }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            DetailedIngestionLog.ensureLoaded(context)
+        }
+    }
+
+    val exportIngestionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val count = withContext(Dispatchers.IO) {
+                        DetailedIngestionLog.exportToUri(context, uri)
+                    }
+                    ingestionActionNote = "Exported $count log entr${if (count == 1) "y" else "ies"}." to false
+                } catch (e: Exception) {
+                    ingestionActionNote = "Export failed: ${e.message ?: "unknown error"}" to true
+                }
+            }
+        }
+    }
 
     val memInfo = remember { AiModelCatalog.getMemoryInfo(context) }
     val totalRamMb = memInfo.totalMem / (1024 * 1024)
@@ -206,6 +254,148 @@ fun DiagnosticsScreen(
                 }
             }
 
+            // 2.5 Ingestion & Notification Debug Log Card
+            item {
+                FoldCard(
+                    containerColor = CardElevated,
+                    borderColor = BorderCharcoal
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "INGESTION & NOTIFICATION LOG",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NeonCyan
+                            )
+                            Text(
+                                text = "${ingestionStats.entryCount} entr${if (ingestionStats.entryCount == 1) "y" else "ies"} · ${formatLogBytes(ingestionStats.sizeBytes)}",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = TextMuted
+                            )
+                        }
+
+                        Text(
+                            text = "Full local trace of raw notifications, SMS, emails, parser choices, and dedup decisions (max 500 / 5 MB, excluded from backups).",
+                            fontSize = 11.sp,
+                            color = TextSecondary,
+                            lineHeight = 15.sp
+                        )
+
+                        IngestionLogActionRow(
+                            hasEntries = ingestionStats.entryCount > 0 || ingestionEntries.isNotEmpty(),
+                            onExport = {
+                                exportIngestionLauncher.launch(suggestedIngestionLogFilename())
+                            },
+                            onShare = {
+                                scope.launch {
+                                    try {
+                                        val report = withContext(Dispatchers.IO) {
+                                            DetailedIngestionLog.buildShareableReport(context)
+                                        }
+                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, "CampusFold Ingestion Debug Log")
+                                            putExtra(Intent.EXTRA_TEXT, report)
+                                        }
+                                        val chooser = Intent.createChooser(sendIntent, "Share Ingestion Log")
+                                        if (context !is Activity) {
+                                            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        context.startActivity(chooser)
+                                    } catch (e: Exception) {
+                                        ingestionActionNote = "Share failed: ${e.message ?: "unknown error"}" to true
+                                    }
+                                }
+                            },
+                            onClear = {
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            DetailedIngestionLog.clear(context)
+                                        }
+                                        ingestionActionNote = "Ingestion log cleared." to false
+                                    } catch (e: Exception) {
+                                        ingestionActionNote = "Clear failed: ${e.message ?: "unknown error"}" to true
+                                    }
+                                }
+                            }
+                        )
+
+                        ingestionActionNote?.let { (note, isError) ->
+                            Text(
+                                text = note,
+                                fontSize = 11.sp,
+                                color = if (isError) NeonCrimson else NeonEmerald
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { showIngestionPreview = !showIngestionPreview }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                if (showIngestionPreview) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Preview Latest Entries (${ingestionEntries.size})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextSecondary
+                            )
+                        }
+
+                        if (showIngestionPreview) {
+                            Surface(
+                                color = InputBg,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, BorderCharcoal),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (ingestionEntries.isEmpty()) {
+                                    Text(
+                                        text = "No ingestion log entries recorded yet.",
+                                        fontSize = 11.sp,
+                                        color = TextMuted,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                } else {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        val preview = ingestionEntries.take(20)
+                                        preview.forEachIndexed { idx, entry ->
+                                            DetailedLogPreviewRow(entry = entry, timeFormatter = ingestionTimeFmt)
+                                            if (idx < preview.lastIndex) {
+                                                HorizontalDivider(color = BorderCharcoal.copy(alpha = 0.6f), thickness = 0.5.dp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // 3. Action Buttons (Share Log / Clear Log)
             item {
                 Row(
@@ -332,6 +522,185 @@ fun DiagnosticEventItem(event: DiagnosticEvent) {
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     color = TextMuted
+                )
+            }
+        }
+    }
+}
+
+internal fun formatLogBytes(bytes: Long): String {
+    return when {
+        bytes < 1024L -> "$bytes B"
+        bytes < 1024L * 1024L -> String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0)
+        else -> String.format(Locale.ROOT, "%.2f MB", bytes / (1024.0 * 1024.0))
+    }
+}
+
+internal fun suggestedIngestionLogFilename(): String {
+    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(Date())
+    return "campusfold_ingestion_log_$stamp.jsonl"
+}
+
+internal fun ingestionStageColors(stage: String): Pair<Color, Color> {
+    return when (stage.uppercase(Locale.ROOT)) {
+        "IMPORTED" -> PillBgIncome to PillTextIncome
+        "ENRICHED", "PARSED", "DEDUP" -> PillBgTransfer to PillTextTransfer
+        "DUPLICATE", "SKIPPED_GROUP_SUMMARY" -> PillBgCcBill to PillTextCcBill
+        "UNPARSED", "IGNORED", "FILTERED" -> PillBgUnmapped to PillTextUnmapped
+        "ERROR" -> PillBgExpense to PillTextExpense
+        else -> CardElevated to TextSecondary
+    }
+}
+
+@Composable
+internal fun IngestionLogActionRow(
+    hasEntries: Boolean,
+    onExport: () -> Unit,
+    onShare: () -> Unit,
+    onClear: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Button(
+            onClick = onExport,
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = NeonCyan,
+                contentColor = OledBlack
+            ),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            modifier = Modifier
+                .weight(1.4f)
+                .height(38.dp)
+        ) {
+            Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Export .jsonl", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+
+        OutlinedButton(
+            onClick = onShare,
+            enabled = hasEntries,
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, if (hasEntries) BorderCharcoal else BorderCharcoal.copy(alpha = 0.5f)),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            modifier = Modifier
+                .weight(0.95f)
+                .height(38.dp)
+        ) {
+            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = if (hasEntries) TextPrimary else TextMuted)
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Share", fontSize = 11.sp, color = if (hasEntries) TextPrimary else TextMuted, maxLines = 1)
+        }
+
+        OutlinedButton(
+            onClick = onClear,
+            enabled = hasEntries,
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, if (hasEntries) NeonCrimson.copy(alpha = 0.4f) else BorderCharcoal.copy(alpha = 0.5f)),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            modifier = Modifier
+                .weight(0.8f)
+                .height(38.dp)
+        ) {
+            Text("Clear", fontSize = 11.sp, color = if (hasEntries) NeonCrimson else TextMuted, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+internal fun DetailedLogPreviewRow(
+    entry: IngestionLogEntry,
+    timeFormatter: SimpleDateFormat
+) {
+    var expanded by remember(entry.id) { mutableStateOf(false) }
+    val (stageBg, stageText) = ingestionStageColors(entry.stage)
+    val shortSource = when (entry.source) {
+        DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION -> "GMAIL"
+        DetailedIngestionLog.SOURCE_SMS_REALTIME -> "SMS"
+        DetailedIngestionLog.SOURCE_SMS_SCAN -> "SMS SCAN"
+        DetailedIngestionLog.SOURCE_STATEMENT_IMPORT -> "STATEMENT"
+        else -> entry.source.take(10)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { expanded = !expanded }
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            StatusPill(
+                text = shortSource,
+                bgColor = CardElevated,
+                textColor = TextSecondary,
+                fontSize = 8.sp
+            )
+            StatusPill(
+                text = entry.stage.replace("SKIPPED_GROUP_SUMMARY", "SKIP GRP"),
+                bgColor = stageBg,
+                textColor = stageText,
+                fontSize = 8.sp
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = timeFormatter.format(Date(entry.timestamp)),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                color = TextMuted
+            )
+            Icon(
+                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null,
+                tint = TextMuted,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+
+        val lineSummary = buildString {
+            append(entry.summary.ifBlank { entry.error ?: "No summary" })
+            entry.transactionId?.let { append(" · tx#$it") }
+        }
+        Text(
+            text = lineSummary,
+            fontSize = 11.sp,
+            color = if (!entry.error.isNullOrBlank()) NeonCrimson else TextPrimary,
+            maxLines = if (expanded) 4 else 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        if (expanded) {
+            val formattedJson = remember(entry.id) {
+                try {
+                    entry.toJsonObject().toString(2)
+                } catch (_: Exception) {
+                    entry.toJsonLine()
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(OledBlack)
+                    .border(1.dp, BorderCharcoal, RoundedCornerShape(6.dp))
+                    .verticalScroll(rememberScrollState())
+                    .horizontalScroll(rememberScrollState())
+                    .padding(8.dp)
+            ) {
+                Text(
+                    text = formattedJson,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = TextSecondary,
+                    lineHeight = 14.sp
                 )
             }
         }

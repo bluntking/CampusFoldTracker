@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.2.1] - 2026-12-25
+
+### Added
+- **Detailed Ingestion & Notification Debug Log (`DetailedIngestionLog`)**: Added a rolling local JSONL log (`filesDir/debug_logs/ingestion_log.jsonl`, capped at 500 entries / 5 MB, ON by default, excluded from `backup_rules.xml` and `data_extraction_rules.xml`). Captures verbatim raw notification extras (`title`, `titleBig`, `subText`, `text`, `bigText`, `summaryText`, `textLines`, `messages`, and metadata), parser outputs, entity resolution, dedup candidate checks, and final outcomes across Gmail notifications, realtime SMS, SMS scans (up to 50 ignored/skipped per run), and bank statement imports. Added a pause toggle (`DETAILED_DEBUG_LOGGING_ENABLED` in `AppPreferences`), live entry/size stats, one-tap **Export (.jsonl)**, **Share**, **Clear**, and expandable JSON preview in **Settings > Sync & Data** and **Diagnostics**.
+- **Regression Tests**: Added unit tests covering Axis Bank disclaimer/counterparty parsing, cross-`Unassigned` bidirectional dedup, `forceRescan` SMS ingestion, and `DetailedIngestionLog` JSONL round-tripping, rolling trims, and export headers.
+
+### Fixed
+- **Duplicate Gmail Notifications & Spurious `"Unassigned Account"` Creation**: Skipped `FLAG_GROUP_SUMMARY` notifications in `GmailNotificationListenerService` when non-summary child notifications exist in the same `groupKey` (still logging raw extras as `SKIPPED_GROUP_SUMMARY`). Added `TransactionDao.findTransactionsByAmountInRange` and a widened ±15 minute cross-`Unassigned` check in `MessageIngestor` before entity resolution, handling both arrival orders (keeping the complete record when it arrives first, or upgrading the truncated row when it arrives first) while preserving distinct RRNs and distinct known accounts.
+- **Axis Bank Legal Disclaimer Extracted as Vendor Name (`AxisBankEmailParser`)**: Scoped `UPI_INFO_PATTERN`, `UPI_REF_ONLY_PATTERN`, `TX_INFO_LINE_PATTERN`, `PAID_TO_PATTERN`, `RECEIVED_FROM_PATTERN`, and `DATE_TIME_PATTERN` strictly to `primaryBody` (excluding email footers). Tightened `PAID_TO_PATTERN`/`RECEIVED_FROM_PATTERN` to require colons on `Merchant:`, `To:`, `Sender(?: Name)?:`, and `From:`, expanded `removeBoilerplateAndFooter` cutoffs (including `CHAT WEB Support`, `Internet communications cannot be guaranteed`, `The sender does not accept liability`, `We maintain strict security standards`, `Do not click on Links from unknown`, `Copyright Axis Bank`, and `This email is confidential`), and added `isGarbageMerchant` to fall back to `"$detectedBank Debit"` / `"$detectedBank Credit"`.
+- **Sync SMS from Date (`SyncFromDateDialog`, `SmsScanWorker`, `MessageIngestor`, `TransactionViewModel`)**: Removed the hardcoded `20 Oct 2026` default/chip, defaulted to Last 30 Days with a `Last 90 Days` shortcut chip, capped `DatePickerDialog` at today, and added a safe **"Re-check previously scanned SMS"** toggle (`forceRescan`, default ON) that bypasses `processed_messages` while deduplicating/enriching existing rows via `rawMessageHash` and avoiding duplicate `unparsed_messages`/`review_items`. Wired live WorkManager scan progress/status (without replaying stale completed scans on reopen), added `READ_SMS` permission checks in Settings, and hardened `ContentResolver.query` sort fallback and `CURSOR_NULL` handling without advancing `lastSmsSyncTimestamp`.
+
 ## [2.2.0] - 2026-12-23
 
 ### Added

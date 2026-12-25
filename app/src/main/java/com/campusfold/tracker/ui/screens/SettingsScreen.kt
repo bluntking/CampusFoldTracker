@@ -1,9 +1,12 @@
 package com.campusfold.tracker.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -773,6 +776,9 @@ fun SyncAndDataSubScreen(
     val isGmailNotifEnabled by viewModel.isGmailNotificationEnabled.collectAsStateWithLifecycle()
     val isGmailListenerConnected by viewModel.isGmailListenerConnected.collectAsStateWithLifecycle()
     val listenerDiagnostics by viewModel.listenerDiagnostics.collectAsStateWithLifecycle()
+    val detailedDebugLoggingEnabled by viewModel.detailedDebugLoggingEnabled.collectAsStateWithLifecycle()
+    val detailedLogEntries by viewModel.detailedLogEntries.collectAsStateWithLifecycle()
+    val detailedLogStats by viewModel.detailedLogStats.collectAsStateWithLifecycle()
     val statementImportState by viewModel.statementImportState.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val syncGmailOnOpen by viewModel.syncGmailOnOpen.collectAsStateWithLifecycle()
@@ -780,7 +786,8 @@ fun SyncAndDataSubScreen(
     val customBankSenders by viewModel.customBankSenders.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val isGmailSyncing by viewModel.isGmailSyncing.collectAsStateWithLifecycle()
-    val isScanningSms by viewModel.isScanning.collectAsStateWithLifecycle()
+    val isScanningSms by viewModel.isSyncing.collectAsStateWithLifecycle()
+    val smsScanStatus by viewModel.smsScanStatus.collectAsStateWithLifecycle()
     val gmailLastSync by viewModel.gmailLastSyncTimestamp.collectAsStateWithLifecycle()
     val smsLastSync by viewModel.lastSmsSyncTimestamp.collectAsStateWithLifecycle()
     val syncStats by viewModel.gmailSyncStats.collectAsStateWithLifecycle()
@@ -788,8 +795,53 @@ fun SyncAndDataSubScreen(
     val context = LocalContext.current
     var newSenderInput by remember { mutableStateOf("") }
     var showSmsDateDialog by remember { mutableStateOf(false) }
+    var pendingSmsAction by remember { mutableStateOf<String?>(null) }
     var showDiagnosticsExpanded by remember { mutableStateOf(false) }
+    var showDetailedLogPreview by remember { mutableStateOf(false) }
     var lastImportSummary by remember { mutableStateOf<StatementImportSummary?>(null) }
+
+    LaunchedEffect(Unit) {
+        viewModel.ensureDetailedLogsLoaded()
+    }
+
+    val detailedLogExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.exportDetailedLogs(uri)
+        }
+    }
+
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingSmsAction
+        pendingSmsAction = null
+        if (granted) {
+            when (action) {
+                "DIALOG" -> showSmsDateDialog = true
+                "SYNC_NOW" -> viewModel.rescanSms()
+            }
+        } else {
+            viewModel.reportStatusMessage("READ_SMS permission denied. Grant SMS access in App Settings to sync SMS.")
+        }
+    }
+
+    fun requestSmsPermissionThen(action: String) {
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_SMS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasPermission) {
+            when (action) {
+                "DIALOG" -> showSmsDateDialog = true
+                "SYNC_NOW" -> viewModel.rescanSms()
+            }
+        } else {
+            pendingSmsAction = action
+            smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+        }
+    }
 
     LaunchedEffect(statementImportState) {
         val state = statementImportState
@@ -1429,12 +1481,31 @@ fun SyncAndDataSubScreen(
                     } else "Never scanned"
                     Text(smsStatusText, fontSize = 12.sp, color = TextSecondary)
 
+                    if (!smsScanStatus.isNullOrBlank()) {
+                        val statusText = smsScanStatus!!
+                        val statusColor = when {
+                            statusText.contains("denied", ignoreCase = true) ||
+                                statusText.contains("Unable", ignoreCase = true) ||
+                                statusText.contains("failed", ignoreCase = true) -> NeonCrimson
+                            isScanningSms -> NeonCyan
+                            statusText.contains("done", ignoreCase = true) -> NeonEmerald
+                            else -> TextSecondary
+                        }
+                        Text(
+                            text = statusText,
+                            fontSize = 11.sp,
+                            color = statusColor,
+                            lineHeight = 15.sp
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { showSmsDateDialog = true },
+                            onClick = { requestSmsPermissionThen("DIALOG") },
+                            enabled = !isScanningSms,
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -1442,7 +1513,7 @@ fun SyncAndDataSubScreen(
                         }
 
                         Button(
-                            onClick = { viewModel.rescanSms() },
+                            onClick = { requestSmsPermissionThen("SYNC_NOW") },
                             enabled = !isScanningSms,
                             shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -1453,7 +1524,135 @@ fun SyncAndDataSubScreen(
                             ),
                             modifier = Modifier.weight(1f)
                         ) {
+                            if (isScanningSms) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(13.dp),
+                                    color = NeonCyan,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
                             Text(if (isScanningSms) "Scanning..." else "Sync Now", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 6: Detailed Ingestion Debug Log
+        item {
+            FoldCard {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "DETAILED INGESTION LOG",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextMuted
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
+                            Text("Detailed Debug Logging", fontSize = 14.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Captures full raw notification, SMS, email, parser, and dedup traces locally for bug reports. Excluded from backups.",
+                                fontSize = 11.sp,
+                                color = TextMuted,
+                                lineHeight = 15.sp
+                            )
+                        }
+                        Switch(
+                            checked = detailedDebugLoggingEnabled,
+                            onCheckedChange = { viewModel.setDetailedDebugLoggingEnabled(it) },
+                            colors = SwitchDefaults.colors(checkedThumbColor = OledBlack, checkedTrackColor = NeonCyan)
+                        )
+                    }
+
+                    Text(
+                        text = "${detailedLogStats.entryCount} entr${if (detailedLogStats.entryCount == 1) "y" else "ies"} · ${formatLogBytes(detailedLogStats.sizeBytes)} (max 500 / 5 MB)",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = TextSecondary
+                    )
+
+                    IngestionLogActionRow(
+                        hasEntries = detailedLogStats.entryCount > 0 || detailedLogEntries.isNotEmpty(),
+                        onExport = {
+                            detailedLogExportLauncher.launch(suggestedIngestionLogFilename())
+                        },
+                        onShare = { viewModel.shareDetailedLogs(context) },
+                        onClear = { viewModel.clearDetailedLogs() }
+                    )
+
+                    HorizontalDivider(color = BorderCharcoal, thickness = 1.dp)
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { showDetailedLogPreview = !showDetailedLogPreview }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                if (showDetailedLogPreview) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Preview Latest Entries (${detailedLogEntries.size})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+
+                    if (showDetailedLogPreview) {
+                        Surface(
+                            color = InputBg,
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, BorderCharcoal),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (detailedLogEntries.isEmpty()) {
+                                Text(
+                                    text = "No ingestion log entries recorded yet.",
+                                    fontSize = 11.sp,
+                                    color = TextMuted,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    val preview = detailedLogEntries.take(25)
+                                    preview.forEachIndexed { idx, entry ->
+                                        DetailedLogPreviewRow(entry = entry, timeFormatter = diagTimeFormatter)
+                                        if (idx < preview.lastIndex) {
+                                            HorizontalDivider(color = BorderCharcoal.copy(alpha = 0.6f), thickness = 0.5.dp)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1465,8 +1664,8 @@ fun SyncAndDataSubScreen(
         SyncFromDateDialog(
             isScanning = isScanningSms,
             onDismiss = { showSmsDateDialog = false },
-            onConfirmSync = { startDateMillis ->
-                viewModel.scanInboxFromDate(startDateMillis)
+            onConfirmSync = { startDateMillis, forceRescan ->
+                viewModel.scanInboxFromDate(startDateMillis, forceRescan = forceRescan)
                 showSmsDateDialog = false
             }
         )

@@ -45,13 +45,15 @@ object InboxSmsScanner {
     fun enqueueSmsScanWorker(
         context: Context,
         startDateMillis: Long,
-        endDateMillis: Long = System.currentTimeMillis()
+        endDateMillis: Long = System.currentTimeMillis(),
+        forceRescan: Boolean = false
     ): UUID {
         val workRequest = OneTimeWorkRequestBuilder<SmsScanWorker>()
             .setInputData(
                 workDataOf(
                     SmsScanWorker.KEY_START_DATE to startDateMillis,
-                    SmsScanWorker.KEY_END_DATE to endDateMillis
+                    SmsScanWorker.KEY_END_DATE to endDateMillis,
+                    SmsScanWorker.KEY_FORCE_RESCAN to forceRescan
                 )
             )
             .addTag(SmsScanWorker.TAG)

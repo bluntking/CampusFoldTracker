@@ -1041,8 +1041,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
         SyncFromDateDialog(
             isScanning = isScanning,
             onDismiss = { showSyncDateDialog = false },
-            onConfirmSync = { startDateMillis ->
-                viewModel.scanInboxFromDate(startDateMillis)
+            onConfirmSync = { startDateMillis, forceRescan ->
+                viewModel.scanInboxFromDate(startDateMillis, forceRescan = forceRescan)
             }
         )
     }

@@ -32,30 +32,38 @@ import java.util.*
 fun SyncFromDateDialog(
     isScanning: Boolean,
     onDismiss: () -> Unit,
-    onConfirmSync: (startDateMillis: Long) -> Unit
+    onConfirmSync: (startDateMillis: Long, forceRescan: Boolean) -> Unit
 ) {
     val context = LocalContext.current
 
-    // Default start date: 20 Oct 2026 or 7 days ago if current date is earlier
-    val defaultCalendar = remember {
-        val cal = Calendar.getInstance()
-        // If current year is 2026 and month is >= Oct, default to 20 Oct 2026
-        if (cal.get(Calendar.YEAR) == 2026 && cal.get(Calendar.MONTH) >= Calendar.OCTOBER) {
-            cal.set(2026, Calendar.OCTOBER, 20, 0, 0, 0)
-        } else {
-            cal.add(Calendar.DAY_OF_MONTH, -7)
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-        }
-        cal.set(Calendar.MILLISECOND, 0)
-        cal
+    fun startOfLocalDay(calendar: Calendar): Calendar = calendar.apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
     }
 
-    var selectedCalendar by remember { mutableStateOf(defaultCalendar) }
+    fun isSameLocalDay(a: Calendar, b: Calendar): Boolean =
+        a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
+            a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+
+    val firstOfMonth = remember {
+        startOfLocalDay(Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) })
+    }
+    val last7Days = remember {
+        startOfLocalDay(Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -7) })
+    }
+    val last30Days = remember {
+        startOfLocalDay(Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -30) })
+    }
+    val last90Days = remember {
+        startOfLocalDay(Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -90) })
+    }
+
+    var selectedCalendar by remember { mutableStateOf(last30Days.clone() as Calendar) }
+    var forceRescan by remember { mutableStateOf(true) }
 
     val dateDisplayFmt = remember { SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()) }
-    val shortDateFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
 
     fun openDatePicker() {
         val year = selectedCalendar.get(Calendar.YEAR)
@@ -68,7 +76,9 @@ fun SyncFromDateDialog(
                 set(Calendar.MILLISECOND, 0)
             }
             selectedCalendar = newCal
-        }, year, month, day).show()
+        }, year, month, day).apply {
+            datePicker.maxDate = System.currentTimeMillis()
+        }.show()
     }
 
     Dialog(onDismissRequest = { if (!isScanning) onDismiss() }) {
@@ -198,58 +208,72 @@ fun SyncFromDateDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Preset 1: 20 Oct 2026
-                    SuggestionChip(
-                        onClick = {
-                            selectedCalendar = Calendar.getInstance().apply {
-                                set(2026, Calendar.OCTOBER, 20, 0, 0, 0)
-                                set(Calendar.MILLISECOND, 0)
-                            }
-                        },
-                        label = { Text("20 Oct 2026", fontSize = 11.sp) }
+                    val chipColors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = NeonCyan.copy(alpha = 0.18f),
+                        selectedLabelColor = NeonCyan,
+                        containerColor = InputBg,
+                        labelColor = TextSecondary
                     )
+                    val presets = listOf(
+                        "1st of Month" to firstOfMonth,
+                        "Last 7 Days" to last7Days,
+                        "Last 30 Days" to last30Days,
+                        "Last 90 Days" to last90Days
+                    )
+                    presets.forEach { (label, cal) ->
+                        val isSelected = isSameLocalDay(selectedCalendar, cal)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedCalendar = cal.clone() as Calendar },
+                            label = { Text(label, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = BorderCharcoal,
+                                selectedBorderColor = NeonCyan.copy(alpha = 0.55f)
+                            )
+                        )
+                    }
+                }
 
-                    // Preset 2: 1st of This Month
-                    SuggestionChip(
-                        onClick = {
-                            selectedCalendar = Calendar.getInstance().apply {
-                                set(Calendar.DAY_OF_MONTH, 1)
-                                set(Calendar.HOUR_OF_DAY, 0)
-                                set(Calendar.MINUTE, 0)
-                                set(Calendar.SECOND, 0)
-                                set(Calendar.MILLISECOND, 0)
-                            }
-                        },
-                        label = { Text("1st of Month", fontSize = 11.sp) }
-                    )
+                Spacer(modifier = Modifier.height(10.dp))
 
-                    // Preset 3: Last 7 Days
-                    SuggestionChip(
-                        onClick = {
-                            selectedCalendar = Calendar.getInstance().apply {
-                                add(Calendar.DAY_OF_MONTH, -7)
-                                set(Calendar.HOUR_OF_DAY, 0)
-                                set(Calendar.MINUTE, 0)
-                                set(Calendar.SECOND, 0)
-                                set(Calendar.MILLISECOND, 0)
-                            }
-                        },
-                        label = { Text("Last 7 Days", fontSize = 11.sp) }
+                // Re-check previously scanned SMS toggle (default ON)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(InputBg)
+                        .border(1.dp, BorderCharcoal, RoundedCornerShape(10.dp))
+                        .clickable { forceRescan = !forceRescan }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = forceRescan,
+                        onCheckedChange = { forceRescan = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = NeonEmerald,
+                            checkmarkColor = OledBlack,
+                            uncheckedColor = TextMuted
+                        ),
+                        modifier = Modifier.size(22.dp)
                     )
-
-                    // Preset 4: Last 30 Days
-                    SuggestionChip(
-                        onClick = {
-                            selectedCalendar = Calendar.getInstance().apply {
-                                add(Calendar.DAY_OF_MONTH, -30)
-                                set(Calendar.HOUR_OF_DAY, 0)
-                                set(Calendar.MINUTE, 0)
-                                set(Calendar.SECOND, 0)
-                                set(Calendar.MILLISECOND, 0)
-                            }
-                        },
-                        label = { Text("Last 30 Days", fontSize = 11.sp) }
-                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "Re-check previously scanned SMS",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Safe — skips duplicates already in Transactions.",
+                            fontSize = 10.sp,
+                            color = TextMuted
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -273,7 +297,7 @@ fun SyncFromDateDialog(
 
                     Button(
                         onClick = {
-                            onConfirmSync(selectedCalendar.timeInMillis)
+                            onConfirmSync(selectedCalendar.timeInMillis, forceRescan)
                             onDismiss()
                         },
                         enabled = !isScanning,

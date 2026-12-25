@@ -1,11 +1,14 @@
 package com.campusfold.tracker.service
 
 import android.Manifest
+import android.app.Notification
+import android.app.Person
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -22,7 +25,12 @@ import com.campusfold.tracker.data.pref.AppPreferences
 import com.campusfold.tracker.data.resolver.DefaultEntityResolver
 import com.campusfold.tracker.parser.model.MessageSource
 import com.campusfold.tracker.parser.model.RawMessage
+import com.campusfold.tracker.util.ClassificationLog
+import com.campusfold.tracker.util.DetailedIngestionLog
+import com.campusfold.tracker.util.IngestionTraceBuilder
 import com.campusfold.tracker.util.NotificationHelper
+import com.campusfold.tracker.util.NotificationMetaLog
+import com.campusfold.tracker.util.RawMessageLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -116,8 +124,58 @@ class GmailNotificationListenerService : NotificationListenerService() {
     private fun processStatusBarNotification(sbn: StatusBarNotification, forceRescan: Boolean) {
         val notification = sbn.notification ?: return
         val postTime = if (sbn.postTime > 0L) sbn.postTime else System.currentTimeMillis()
+        val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+        val rawExtras = extractRawExtrasMap(notification)
+
+        val hasChildren = if (isGroupSummary) hasChildNotificationsInGroup(sbn) else false
+        val notifMeta = NotificationMetaLog(
+            packageName = sbn.packageName.orEmpty(),
+            key = sbn.key.orEmpty(),
+            id = sbn.id,
+            tag = sbn.tag,
+            groupKey = sbn.groupKey,
+            flags = notification.flags,
+            isGroupSummary = isGroupSummary,
+            postTime = postTime,
+            hasChildNotificationsInGroup = hasChildren
+        )
+
+        if (isGroupSummary && hasChildren) {
+            serviceScope.launch {
+                val trace = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION).apply {
+                    notificationMeta = notifMeta
+                    this.rawExtras = rawExtras
+                    result = "SKIPPED_GROUP_SUMMARY"
+                }
+                DetailedIngestionLog.record(
+                    applicationContext,
+                    trace.build(
+                        stage = "SKIPPED_GROUP_SUMMARY",
+                        summary = "Skipped summary notification; child notification(s) exist in group"
+                    )
+                )
+            }
+            return
+        }
+
         val candidates = GmailNotificationExtractor.extractFromNotification(notification, postTime)
-        if (candidates.isEmpty()) return
+        if (candidates.isEmpty()) {
+            serviceScope.launch {
+                val trace = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION).apply {
+                    notificationMeta = notifMeta
+                    this.rawExtras = rawExtras
+                    result = "FILTERED"
+                }
+                DetailedIngestionLog.record(
+                    applicationContext,
+                    trace.build(
+                        stage = "FILTERED",
+                        summary = "No extractable candidates"
+                    )
+                )
+            }
+            return
+        }
 
         serviceScope.launch {
             processingMutex.withLock {
@@ -136,7 +194,31 @@ class GmailNotificationListenerService : NotificationListenerService() {
                                 false
                             }
                         }
-                        if (alreadySeen) continue
+                        if (alreadySeen) {
+                            val skipTrace = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION).apply {
+                                notificationMeta = notifMeta
+                                this.rawExtras = rawExtras
+                                rawMessage = RawMessageLog(
+                                    sender = candidate.sender,
+                                    subject = candidate.subject,
+                                    body = candidate.body,
+                                    timestamp = candidate.timestamp,
+                                    sourceId = candidate.sourceId
+                                )
+                                dedupBodyHash = candidate.dedupKey
+                                dedupMatchedBy = "MEMORY_RECENT_KEYS"
+                                dedupAction = "SKIP"
+                                result = "DUPLICATE"
+                            }
+                            DetailedIngestionLog.record(
+                                appContext,
+                                skipTrace.build(
+                                    stage = "DUPLICATE",
+                                    summary = "Skipped repeated notification update (recentKeys)"
+                                )
+                            )
+                            continue
+                        }
                     } else {
                         synchronized(recentKeys) { recentKeys[candidate.dedupKey] = true }
                     }
@@ -145,6 +227,8 @@ class GmailNotificationListenerService : NotificationListenerService() {
                         appContext = appContext,
                         prefs = prefs,
                         candidate = candidate,
+                        notifMeta = notifMeta,
+                        rawExtras = rawExtras,
                         customSenders = customSenders,
                         scanAllSenders = scanAllSenders
                     )
@@ -153,23 +237,104 @@ class GmailNotificationListenerService : NotificationListenerService() {
         }
     }
 
+    private fun hasChildNotificationsInGroup(summarySbn: StatusBarNotification): Boolean {
+        val groupKey = summarySbn.groupKey
+        if (groupKey.isNullOrBlank()) return false
+        return try {
+            val active = activeNotifications ?: return false
+            active.any { other ->
+                other != null &&
+                    other.packageName == GMAIL_PACKAGE &&
+                    other.key != summarySbn.key &&
+                    other.groupKey == groupKey &&
+                    ((other.notification?.flags ?: 0) and Notification.FLAG_GROUP_SUMMARY) == 0
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractRawExtrasMap(notification: Notification): Map<String, String> {
+        val extras = notification.extras ?: return emptyMap()
+        val map = LinkedHashMap<String, String>()
+        fun putIfPresent(key: String, value: CharSequence?) {
+            if (value != null) map[key] = value.toString()
+        }
+        putIfPresent("title", extras.getCharSequence(Notification.EXTRA_TITLE))
+        putIfPresent("titleBig", extras.getCharSequence(Notification.EXTRA_TITLE_BIG))
+        putIfPresent("subText", extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
+        putIfPresent("text", extras.getCharSequence(Notification.EXTRA_TEXT))
+        putIfPresent("bigText", extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+        putIfPresent("summaryText", extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT))
+        extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.let { lines ->
+            map["textLines"] = lines.joinToString("\n") { it?.toString().orEmpty() }
+        }
+        runCatching {
+            val parcelables = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            if (parcelables != null && parcelables.isNotEmpty()) {
+                val formatted = parcelables.mapNotNull { item ->
+                    val b = item as? Bundle ?: return@mapNotNull null
+                    val sender = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        b.getParcelable<Person>("sender_person")?.name?.toString()
+                            ?: b.getCharSequence("sender")?.toString()
+                    } else {
+                        b.getCharSequence("sender")?.toString()
+                    }.orEmpty()
+                    val text = b.getCharSequence("text")?.toString().orEmpty()
+                    val time = b.getLong("time", 0L)
+                    "[$time] $sender: $text"
+                }
+                if (formatted.isNotEmpty()) {
+                    map["messages"] = formatted.joinToString("\n")
+                }
+            }
+        }
+        return map
+    }
+
     private suspend fun processCandidate(
         appContext: Context,
         prefs: AppPreferences,
         candidate: ExtractedNotificationCandidate,
+        notifMeta: NotificationMetaLog,
+        rawExtras: Map<String, String>,
         customSenders: Set<String>,
         scanAllSenders: Boolean
     ) {
         val now = System.currentTimeMillis()
+        val trace = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION).apply {
+            notificationMeta = notifMeta
+            this.rawExtras = rawExtras
+            rawMessage = RawMessageLog(
+                sender = candidate.sender,
+                subject = candidate.subject,
+                body = candidate.body,
+                timestamp = candidate.timestamp,
+                sourceId = candidate.sourceId
+            )
+        }
         try {
             val classification = GmailNotificationExtractor.classify(
                 candidate = candidate,
                 customSenders = customSenders,
                 scanAllSenders = scanAllSenders
             )
+            trace.classification = ClassificationLog(
+                outcome = classification.outcome.name,
+                detectedBank = classification.detectedBank,
+                detail = classification.detail,
+                scanAllSenders = scanAllSenders,
+                customSendersCount = customSenders.size
+            )
 
             when (classification.outcome) {
                 CandidateFilterOutcome.REDACTED -> {
+                    trace.result = OUTCOME_REDACTED
+                    DetailedIngestionLog.record(
+                        appContext,
+                        trace.build(stage = "FILTERED", summary = classification.detail)
+                    )
                     recordDiagnosticSafely(
                         prefs,
                         ListenerDiagnosticEvent(
@@ -187,6 +352,11 @@ class GmailNotificationListenerService : NotificationListenerService() {
                 }
 
                 CandidateFilterOutcome.FILTERED_SENDER -> {
+                    trace.result = OUTCOME_FILTERED_SENDER
+                    DetailedIngestionLog.record(
+                        appContext,
+                        trace.build(stage = "FILTERED", summary = classification.detail)
+                    )
                     recordDiagnosticSafely(
                         prefs,
                         ListenerDiagnosticEvent(
@@ -204,6 +374,11 @@ class GmailNotificationListenerService : NotificationListenerService() {
                 }
 
                 CandidateFilterOutcome.FILTERED_SUBJECT -> {
+                    trace.result = OUTCOME_FILTERED_SUBJECT
+                    DetailedIngestionLog.record(
+                        appContext,
+                        trace.build(stage = "FILTERED", summary = classification.detail)
+                    )
                     recordDiagnosticSafely(
                         prefs,
                         ListenerDiagnosticEvent(
@@ -248,12 +423,16 @@ class GmailNotificationListenerService : NotificationListenerService() {
                 subject = candidate.subject
             )
 
-            val result = ingestor.ingest(rawMessage)
+            val result = ingestor.ingest(rawMessage, trace = trace)
             val bankTag = classification.detectedBank ?: "Bank"
 
             when (result) {
                 is IngestResult.Imported -> {
                     maybeShowTransactionNotification(appContext, db, result.transactionId)
+                    DetailedIngestionLog.record(
+                        appContext,
+                        trace.build(stage = OUTCOME_IMPORTED, summary = "$bankTag imported tx #${result.transactionId}")
+                    )
                     recordDiagnosticSafely(
                         prefs,
                         ListenerDiagnosticEvent(
@@ -272,6 +451,10 @@ class GmailNotificationListenerService : NotificationListenerService() {
                 }
 
                 is IngestResult.Enriched -> {
+                    DetailedIngestionLog.record(
+                        appContext,
+                        trace.build(stage = OUTCOME_ENRICHED, summary = "$bankTag enriched tx #${result.transactionId}")
+                    )
                     recordDiagnosticSafely(
                         prefs,
                         ListenerDiagnosticEvent(
@@ -289,6 +472,10 @@ class GmailNotificationListenerService : NotificationListenerService() {
                 }
 
                 is IngestResult.BalanceUpdated -> {
+                    DetailedIngestionLog.record(
+                        appContext,
+                        trace.build(stage = "PARSED", summary = "$bankTag balance updated")
+                    )
                     recordDiagnosticSafely(
                         prefs,
                         ListenerDiagnosticEvent(
@@ -306,6 +493,10 @@ class GmailNotificationListenerService : NotificationListenerService() {
                 }
 
                 is IngestResult.SkippedAlreadyProcessed -> {
+                    DetailedIngestionLog.record(
+                        appContext,
+                        trace.build(stage = OUTCOME_DUPLICATE, summary = "$bankTag already processed")
+                    )
                     recordDiagnosticSafely(
                         prefs,
                         ListenerDiagnosticEvent(
@@ -324,6 +515,13 @@ class GmailNotificationListenerService : NotificationListenerService() {
 
                 is IngestResult.Ignored -> {
                     val isDup = result.reason.contains("Duplicate", ignoreCase = true)
+                    DetailedIngestionLog.record(
+                        appContext,
+                        trace.build(
+                            stage = if (isDup) OUTCOME_DUPLICATE else "IGNORED",
+                            summary = "$bankTag: ${result.reason}"
+                        )
+                    )
                     recordDiagnosticSafely(
                         prefs,
                         ListenerDiagnosticEvent(
@@ -342,6 +540,10 @@ class GmailNotificationListenerService : NotificationListenerService() {
                 }
 
                 is IngestResult.Unparsed -> {
+                    DetailedIngestionLog.record(
+                        appContext,
+                        trace.build(stage = OUTCOME_UNPARSED, summary = "$bankTag unparsed #${result.unparsedId}")
+                    )
                     recordDiagnosticSafely(
                         prefs,
                         ListenerDiagnosticEvent(
@@ -360,6 +562,12 @@ class GmailNotificationListenerService : NotificationListenerService() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error processing Gmail notification", e)
+            trace.error = "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+            trace.result = OUTCOME_ERROR
+            DetailedIngestionLog.record(
+                appContext,
+                trace.build(stage = OUTCOME_ERROR, summary = e.javaClass.simpleName.ifBlank { "Exception" })
+            )
             recordDiagnosticSafely(
                 prefs,
                 ListenerDiagnosticEvent(

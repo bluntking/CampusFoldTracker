@@ -1,5 +1,6 @@
 package com.campusfold.tracker.statement
 
+import android.content.Context
 import androidx.room.withTransaction
 import com.campusfold.tracker.data.AppDatabase
 import com.campusfold.tracker.data.TransactionRepository
@@ -16,6 +17,12 @@ import com.campusfold.tracker.data.resolver.EntityResolver
 import com.campusfold.tracker.parser.model.Direction
 import com.campusfold.tracker.parser.model.MessageSource
 import com.campusfold.tracker.parser.model.RawMessage
+import com.campusfold.tracker.util.DetailedIngestionLog
+import com.campusfold.tracker.util.ExtractionLog
+import com.campusfold.tracker.util.IngestionLogEntry
+import com.campusfold.tracker.util.IngestionTraceBuilder
+import com.campusfold.tracker.util.RawMessageLog
+import com.campusfold.tracker.util.ResolutionLog
 
 /**
  * Persists selected [StatementPreviewRow] items inside a single Room database transaction.
@@ -36,8 +43,13 @@ class StatementImporter(
         categoryDao = db.categoryDao(),
         ruleDao = db.ruleDao(),
         reviewItemDao = db.reviewItemDao()
-    )
+    ),
+    private val context: Context? = null
 ) {
+
+    private companion object {
+        const val MAX_ROW_LOGS_PER_IMPORT = 100
+    }
 
     suspend fun import(
         statement: ParsedStatement,
@@ -46,7 +58,8 @@ class StatementImporter(
         createAccountHint: String? = null,
         updateClosingBalance: Boolean = false
     ): StatementImportSummary {
-        return runInTransaction {
+        val pendingLogs = mutableListOf<IngestionLogEntry>()
+        val summary = runInTransaction {
             val targetAccount = resolveOrCreateTargetAccount(statement, targetAccountId, createAccountHint)
 
             val batchContext = IngestBatchContext(
@@ -61,6 +74,7 @@ class StatementImporter(
             var importedCount = 0
             var enrichedCount = 0
             var skippedCount = 0
+            var loggedRows = 0
 
             for (previewRow in selectedRows) {
                 if (!previewRow.isSelected) {
@@ -83,6 +97,23 @@ class StatementImporter(
                         db.transactionDao().updateTransaction(enriched)
                     }
                     recordProcessed(row, outcome = "DUPLICATE_ENRICHED")
+                    if (context != null && loggedRows < MAX_ROW_LOGS_PER_IMPORT) {
+                        pendingLogs.add(
+                            buildRowLog(
+                                statement = statement,
+                                row = row,
+                                targetAccount = targetAccount,
+                                vendor = existing.friendlyVendorName,
+                                categoryId = existing.categoryId,
+                                stage = "ENRICHED",
+                                result = "DUPLICATE_ENRICHED",
+                                matchedBy = previewRow.duplicateMatchReason ?: "STATEMENT_DUP",
+                                dedupAction = "ENRICH_EXISTING",
+                                txId = existing.id.takeIf { it > 0L }
+                            )
+                        )
+                        loggedRows++
+                    }
                     enrichedCount++
                     continue
                 }
@@ -111,6 +142,25 @@ class StatementImporter(
 
                 if (resolved.isBlocked) {
                     recordProcessed(row, outcome = "BLOCKED_BY_RULE")
+                    if (context != null && loggedRows < MAX_ROW_LOGS_PER_IMPORT) {
+                        pendingLogs.add(
+                            buildRowLog(
+                                statement = statement,
+                                row = row,
+                                targetAccount = targetAccount ?: resolved.account,
+                                vendor = resolved.vendorDisplayName,
+                                categoryId = resolved.categoryId,
+                                stage = "IGNORED",
+                                result = "BLOCKED_BY_RULE",
+                                matchedBy = "NONE",
+                                dedupAction = "SKIP",
+                                txId = null,
+                                isBlocked = true,
+                                blockingRuleId = resolved.blockingRuleId
+                            )
+                        )
+                        loggedRows++
+                    }
                     skippedCount++
                     continue
                 }
@@ -144,9 +194,43 @@ class StatementImporter(
                 val insertedId = db.transactionDao().insertTransaction(newTx)
                 if (insertedId <= 0L) {
                     recordProcessed(row, outcome = "DUPLICATE_IGNORED")
+                    if (context != null && loggedRows < MAX_ROW_LOGS_PER_IMPORT) {
+                        pendingLogs.add(
+                            buildRowLog(
+                                statement = statement,
+                                row = row,
+                                targetAccount = effectiveAccount,
+                                vendor = effectiveVendor,
+                                categoryId = effectiveCategoryId,
+                                stage = "DUPLICATE",
+                                result = "DUPLICATE_IGNORED",
+                                matchedBy = "UNIQUE_REF_INDEX",
+                                dedupAction = "SKIP",
+                                txId = null
+                            )
+                        )
+                        loggedRows++
+                    }
                     skippedCount++
                 } else {
                     recordProcessed(row, outcome = "IMPORTED")
+                    if (context != null && loggedRows < MAX_ROW_LOGS_PER_IMPORT) {
+                        pendingLogs.add(
+                            buildRowLog(
+                                statement = statement,
+                                row = row,
+                                targetAccount = effectiveAccount,
+                                vendor = effectiveVendor,
+                                categoryId = effectiveCategoryId,
+                                stage = "IMPORTED",
+                                result = "IMPORTED",
+                                matchedBy = "NONE",
+                                dedupAction = "NEW",
+                                txId = insertedId
+                            )
+                        )
+                        loggedRows++
+                    }
                     batchContext.recentTransactions = listOf(newTx.copy(id = insertedId)) + batchContext.recentTransactions.take(19)
                     importedCount++
                 }
@@ -192,13 +276,99 @@ class StatementImporter(
                 balanceUpdated = true
             }
 
-            StatementImportSummary(
+            val importSummary = StatementImportSummary(
                 importedCount = importedCount,
                 enrichedCount = enrichedCount,
                 skippedCount = skippedCount,
                 balanceUpdated = balanceUpdated
             )
+            if (context != null) {
+                pendingLogs.add(
+                    IngestionTraceBuilder(DetailedIngestionLog.SOURCE_STATEMENT_IMPORT).apply {
+                        result = "SUMMARY"
+                        resolution = targetAccount?.let {
+                            ResolutionLog(
+                                accountId = it.id,
+                                accountDisplayName = it.displayName,
+                                accountBankKey = it.bankKey,
+                                accountLast4 = it.last4
+                            )
+                        }
+                    }.build(
+                        stage = "IMPORTED",
+                        summary = "${statement.bankName} ${statement.statementType.name}: " +
+                            "imported=$importedCount enriched=$enrichedCount skipped=$skippedCount balanceUpdated=$balanceUpdated"
+                    )
+                )
+            }
+            importSummary
         }
+
+        // Flush debug logs outside the Room write transaction to avoid blocking DB locks.
+        if (context != null && pendingLogs.isNotEmpty()) {
+            for (entry in pendingLogs) {
+                DetailedIngestionLog.record(context, entry)
+            }
+        }
+        return summary
+    }
+
+    private fun buildRowLog(
+        statement: ParsedStatement,
+        row: ParsedStatementRow,
+        targetAccount: AccountEntity?,
+        vendor: String,
+        categoryId: Long?,
+        stage: String,
+        result: String,
+        matchedBy: String,
+        dedupAction: String,
+        txId: Long?,
+        isBlocked: Boolean = false,
+        blockingRuleId: Long? = null
+    ): IngestionLogEntry {
+        return IngestionTraceBuilder(DetailedIngestionLog.SOURCE_STATEMENT_IMPORT).apply {
+            rawMessage = RawMessageLog(
+                sender = statement.bankName,
+                subject = "${statement.statementType.name} ••${statement.accountLast4 ?: "----"}",
+                body = row.description,
+                timestamp = row.dateMillis,
+                sourceId = row.rowFingerprint
+            )
+            extraction = ExtractionLog(
+                resultType = "Transaction",
+                parserId = "${statement.bankName}_${statement.statementType.name}",
+                amountPaise = row.amountPaise,
+                direction = row.direction.name,
+                type = row.suggestedType.name,
+                bankName = statement.bankName,
+                accountLast4 = targetAccount?.last4 ?: statement.accountLast4,
+                instrumentType = statement.statementType.name,
+                merchantRaw = row.merchantRaw,
+                reference = row.reference,
+                timestamp = row.dateMillis,
+                confidence = 1.0f
+            )
+            resolution = ResolutionLog(
+                accountId = targetAccount?.id,
+                accountDisplayName = targetAccount?.displayName,
+                accountBankKey = targetAccount?.bankKey,
+                accountLast4 = targetAccount?.last4,
+                isUnassignedFallback = targetAccount?.type == AccountType.UNASSIGNED,
+                vendorDisplayName = vendor,
+                categoryId = categoryId,
+                isBlocked = isBlocked,
+                blockingRuleId = blockingRuleId
+            )
+            dedupBodyHash = row.rowFingerprint
+            dedupMatchedBy = matchedBy
+            this.dedupAction = dedupAction
+            transactionId = txId
+            this.result = result
+        }.build(
+            stage = stage,
+            summary = "${row.merchantRaw} (${row.amountPaise}p ${row.direction.name}) -> $result"
+        )
     }
 
     private suspend fun resolveOrCreateTargetAccount(

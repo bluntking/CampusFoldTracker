@@ -19,6 +19,9 @@ import com.campusfold.tracker.statement.StatementImporter
 import com.campusfold.tracker.statement.StatementParseResult
 import com.campusfold.tracker.statement.StatementPreviewRow
 import com.campusfold.tracker.statement.StatementType
+import com.campusfold.tracker.util.DetailedIngestionLog
+import com.campusfold.tracker.util.IngestionLogEntry
+import com.campusfold.tracker.util.LogFileStats
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -98,6 +101,11 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     val isGmailListenerConnected: StateFlow<Boolean> = GmailNotificationListenerService.isConnected
     val listenerDiagnostics: StateFlow<List<ListenerDiagnosticEvent>>
 
+    // Detailed Ingestion Debug Log
+    val detailedDebugLoggingEnabled: StateFlow<Boolean>
+    val detailedLogEntries: StateFlow<List<IngestionLogEntry>> = DetailedIngestionLog.recentEntriesFlow
+    val detailedLogStats: StateFlow<LogFileStats> = DetailedIngestionLog.statsFlow
+
     // Bank Statement Importer State (URI kept strictly in memory; password never stored here)
     private var pendingStatementUri: Uri? = null
     private val _statementImportState = MutableStateFlow<StatementImportUiState>(StatementImportUiState.Idle)
@@ -166,8 +174,13 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     private val _selectedFilter = MutableStateFlow("ALL")
     val selectedFilter = _selectedFilter.asStateFlow()
 
-    private val _isScanning = MutableStateFlow(false)
-    val isScanning = _isScanning.asStateFlow()
+    val isScanning: StateFlow<Boolean>
+
+    private val _smsScanStatus = MutableStateFlow<String?>(null)
+    val smsScanStatus = _smsScanStatus.asStateFlow()
+    private var lastReportedSmsWorkId: java.util.UUID? = null
+    private var smsObserverInitialized = false
+    private var lastSmsScanStartDateMillis: Long? = null
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage = _statusMessage.asStateFlow()
@@ -184,6 +197,12 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
             emptyList()
+        )
+
+        detailedDebugLoggingEnabled = prefs.detailedDebugLoggingEnabled.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            true
         )
 
         // Ensure default pre-seeded categories & mappings exist
@@ -390,17 +409,103 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         val workManager = androidx.work.WorkManager.getInstance(application)
         smsWorkFlow = workManager.getWorkInfosForUniqueWorkFlow("sms_inbox_scan")
 
-        isSyncing = combine(
-            smsWorkFlow,
-            _isScanning
-        ) { smsInfos, scanning ->
-            val smsRunning = smsInfos.any { it.state == androidx.work.WorkInfo.State.RUNNING || it.state == androidx.work.WorkInfo.State.ENQUEUED }
-            smsRunning || scanning
+        isScanning = smsWorkFlow.map { smsInfos ->
+            smsInfos.any {
+                it.state == androidx.work.WorkInfo.State.RUNNING ||
+                    it.state == androidx.work.WorkInfo.State.ENQUEUED
+            }
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
             false
         )
+
+        isSyncing = isScanning
+
+        viewModelScope.launch {
+            smsWorkFlow.collect { infos ->
+                val info = infos.firstOrNull {
+                    it.state == androidx.work.WorkInfo.State.RUNNING ||
+                        it.state == androidx.work.WorkInfo.State.ENQUEUED
+                } ?: infos.firstOrNull()
+
+                if (info == null) {
+                    smsObserverInitialized = true
+                    return@collect
+                }
+
+                val isFirstEmission = !smsObserverInitialized
+                smsObserverInitialized = true
+
+                val data = if (info.state == androidx.work.WorkInfo.State.RUNNING) info.progress else info.outputData
+                val read = data.getInt(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_READ, 0)
+                val added = data.getInt(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_ADDED, 0)
+                val dupes = data.getInt(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_DUPLICATES, 0)
+                val unparsed = data.getInt(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_UNPARSED, 0)
+                val status = data.getString(com.campusfold.tracker.worker.SmsScanWorker.PROGRESS_STATUS)
+
+                when (info.state) {
+                    androidx.work.WorkInfo.State.ENQUEUED -> {
+                        _smsScanStatus.value = "SMS scan queued..."
+                    }
+                    androidx.work.WorkInfo.State.RUNNING -> {
+                        _smsScanStatus.value = "Scanning SMS... $read read, $added imported"
+                    }
+                    androidx.work.WorkInfo.State.SUCCEEDED -> {
+                        if (isFirstEmission) {
+                            lastReportedSmsWorkId = info.id
+                        } else {
+                            val summary = buildString {
+                                append("SMS scan done: $read read · $added imported · $dupes dupes · $unparsed unparsed")
+                                if (read == 0) {
+                                    val startMs = lastSmsScanStartDateMillis
+                                    if (startMs != null) {
+                                        val dateFmt = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
+                                        append(". No SMS found after ${dateFmt.format(java.util.Date(startMs))}.")
+                                    } else {
+                                        append(". No SMS found after selected date.")
+                                    }
+                                }
+                            }
+                            _smsScanStatus.value = summary
+                            if (lastReportedSmsWorkId != info.id) {
+                                lastReportedSmsWorkId = info.id
+                                _statusMessage.value = summary
+                            }
+                        }
+                    }
+                    androidx.work.WorkInfo.State.FAILED -> {
+                        if (isFirstEmission) {
+                            lastReportedSmsWorkId = info.id
+                        } else {
+                            val msg = when (status) {
+                                "PERMISSION_DENIED" -> "READ_SMS permission denied. Grant SMS access in App Settings."
+                                "CURSOR_NULL" -> "Unable to read SMS inbox on this device."
+                                else -> "SMS scan failed: ${status ?: "Unknown error"}"
+                            }
+                            _smsScanStatus.value = msg
+                            if (lastReportedSmsWorkId != info.id) {
+                                lastReportedSmsWorkId = info.id
+                                _statusMessage.value = msg
+                            }
+                        }
+                    }
+                    androidx.work.WorkInfo.State.CANCELLED -> {
+                        if (isFirstEmission) {
+                            lastReportedSmsWorkId = info.id
+                        } else {
+                            val msg = "SMS scan cancelled."
+                            _smsScanStatus.value = msg
+                            if (lastReportedSmsWorkId != info.id) {
+                                lastReportedSmsWorkId = info.id
+                                _statusMessage.value = msg
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
 
         latestAutoMergeLog = repository.latestAutoMergeLog.stateIn(
             viewModelScope,
@@ -1042,15 +1147,23 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
 
     // ─── Inbox Scanning ───────────────────────────────────────────────────────
 
-    fun scanInboxFromDate(startDateMillis: Long, endDateMillis: Long = System.currentTimeMillis()) {
+    fun scanInboxFromDate(
+        startDateMillis: Long,
+        endDateMillis: Long = System.currentTimeMillis(),
+        forceRescan: Boolean = false
+    ) {
+        lastSmsScanStartDateMillis = startDateMillis
         val dateFmt = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
         val dateStr = dateFmt.format(java.util.Date(startDateMillis))
-        _statusMessage.value = "Started background SMS scan from $dateStr..."
+        val msg = "Started background SMS scan from $dateStr..."
+        _smsScanStatus.value = msg
+        _statusMessage.value = msg
 
         com.campusfold.tracker.util.InboxSmsScanner.enqueueSmsScanWorker(
             context = getApplication(),
             startDateMillis = startDateMillis,
-            endDateMillis = endDateMillis
+            endDateMillis = endDateMillis,
+            forceRescan = forceRescan
         )
     }
 
@@ -1059,8 +1172,8 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         scanInboxFromDate(startTime)
     }
 
-    fun scanSmsFromDate(startDateMillis: Long) {
-        scanInboxFromDate(startDateMillis)
+    fun scanSmsFromDate(startDateMillis: Long, forceRescan: Boolean = true) {
+        scanInboxFromDate(startDateMillis, forceRescan = forceRescan)
     }
 
     fun scanSmsMessages(monthsBack: Int) {
@@ -1069,6 +1182,10 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
 
     fun rescanSms() {
         scanInbox(90)
+    }
+
+    fun reportStatusMessage(message: String) {
+        _statusMessage.value = message
     }
 
     // ─── Gmail Notification Listener ──────────────────────────────────────────
@@ -1103,6 +1220,79 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             prefs.clearListenerDiagnostics()
             _statusMessage.value = "Listener activity log cleared."
+        }
+    }
+
+    // ─── Detailed Ingestion Debug Log ─────────────────────────────────────────
+
+    fun ensureDetailedLogsLoaded() {
+        viewModelScope.launch(Dispatchers.IO) {
+            DetailedIngestionLog.ensureLoaded(getApplication())
+        }
+    }
+
+    fun setDetailedDebugLoggingEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.setDetailedDebugLoggingEnabled(enabled)
+            _statusMessage.value = if (enabled) {
+                "Detailed debug logging enabled."
+            } else {
+                "Detailed debug logging paused."
+            }
+        }
+    }
+
+    fun exportDetailedLogs(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    DetailedIngestionLog.exportToUri(getApplication(), uri)
+                }
+                _statusMessage.value = "Exported $count ingestion log entr${if (count == 1) "y" else "ies"}."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reportError("Failed to export ingestion log.", e)
+            }
+        }
+    }
+
+    fun shareDetailedLogs(context: android.content.Context) {
+        viewModelScope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    DetailedIngestionLog.buildShareableReport(context)
+                }
+                val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "CampusFold Ingestion Debug Log")
+                    putExtra(android.content.Intent.EXTRA_TEXT, report)
+                }
+                val chooser = android.content.Intent.createChooser(sendIntent, "Share Ingestion Log")
+                if (context !is android.app.Activity) {
+                    chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reportError("Unable to share ingestion log.", e)
+            }
+        }
+    }
+
+    fun clearDetailedLogs() {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    DetailedIngestionLog.clear(getApplication())
+                }
+                _statusMessage.value = "Detailed ingestion log cleared."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reportError("Failed to clear ingestion log.", e)
+            }
         }
     }
 

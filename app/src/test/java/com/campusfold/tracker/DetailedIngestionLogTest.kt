@@ -1,0 +1,197 @@
+package com.campusfold.tracker
+
+import com.campusfold.tracker.util.ClassificationLog
+import com.campusfold.tracker.util.DedupCandidateLog
+import com.campusfold.tracker.util.DetailedIngestionLog
+import com.campusfold.tracker.util.ExtractionLog
+import com.campusfold.tracker.util.IngestionLogEntry
+import com.campusfold.tracker.util.IngestionTraceBuilder
+import com.campusfold.tracker.util.NotificationMetaLog
+import com.campusfold.tracker.util.RawMessageLog
+import com.campusfold.tracker.util.ResolutionLog
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.charset.StandardCharsets
+
+class DetailedIngestionLogTest {
+
+    @Test
+    fun roundTripsFullNestedEntryViaJsonLine() {
+        val builder = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION).apply {
+            notificationMeta = NotificationMetaLog(
+                packageName = "com.google.android.gm",
+                key = "0|com.google.android.gm|123|tag|101",
+                id = 123,
+                tag = "alert_tag",
+                groupKey = "g_axis",
+                flags = 512,
+                isGroupSummary = false,
+                postTime = 1766650000000L,
+                hasChildNotificationsInGroup = true
+            )
+            rawExtras = linkedMapOf(
+                "title" to "Burgundy Alerts - Axis Bank",
+                "bigText" to "INR 4,994.85 was credited to your A/c no. XX2003."
+            )
+            rawMessage = RawMessageLog(
+                sender = "Burgundy Alerts - Axis Bank",
+                subject = "INR 4,994.85 credited",
+                body = "Full body with newline\nand footer",
+                timestamp = 1766650000000L,
+                sourceId = "gmail_notif_abcdef1234567890"
+            )
+            classification = ClassificationLog(
+                outcome = "MATCHED",
+                detectedBank = "Axis Bank",
+                detail = "axis_display_name",
+                scanAllSenders = false,
+                customSendersCount = 2
+            )
+            extraction = ExtractionLog(
+                resultType = "Transaction",
+                parserId = "AxisBankEmailParser",
+                amountPaise = 499485L,
+                direction = "CREDIT",
+                type = "INCOME",
+                bankName = "Axis Bank",
+                accountLast4 = "2003",
+                instrumentType = "SAVINGS",
+                merchantRaw = "Axis Bank Credit",
+                reference = null,
+                timestamp = 1766650000000L,
+                confidence = 0.92f,
+                ignoreOrUnparsedReason = null
+            )
+            resolution = ResolutionLog(
+                accountId = 1L,
+                accountDisplayName = "Axis Bank ••2003",
+                accountBankKey = "axis",
+                accountLast4 = "2003",
+                accountWasCreated = false,
+                isUnassignedFallback = false,
+                vendorDisplayName = "Axis Bank Credit",
+                categoryId = null,
+                isBlocked = false,
+                blockingRuleId = null
+            )
+            dedupBodyHash = "sha256_body_hash"
+            dedupMatchedBy = "CROSS_UNASSIGNED_AMOUNT_TIME"
+            dedupAction = "ENRICH_EXISTING"
+            dedupCandidates.add(
+                DedupCandidateLog(
+                    txId = 42L,
+                    accountId = 1L,
+                    amountPaise = 499485L,
+                    timestamp = 1766649820000L,
+                    diffSeconds = 180L,
+                    type = "INCOME",
+                    merchant = "Pratosh R",
+                    ref = "666113532290",
+                    matchDecision = "MATCHED_CROSS_UNASSIGNED"
+                )
+            )
+            transactionId = 42L
+            result = "ENRICHED"
+        }
+
+        val entry = builder.build(stage = "ENRICHED", summary = "Matched existing #42")
+        val jsonLine = entry.toJsonLine()
+        assertTrue(!jsonLine.contains("\n"))
+
+        val parsed = IngestionLogEntry.fromJsonLine(jsonLine)
+        assertNotNull(parsed)
+        parsed!!
+
+        assertEquals(entry.id, parsed.id)
+        assertEquals(DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION, parsed.source)
+        assertEquals("ENRICHED", parsed.stage)
+        assertEquals("Matched existing #42", parsed.summary)
+        assertEquals(42L, parsed.transactionId)
+        assertEquals("ENRICHED", parsed.result)
+        assertNull(parsed.error)
+
+        assertEquals("com.google.android.gm", parsed.notificationMeta?.packageName)
+        assertEquals("alert_tag", parsed.notificationMeta?.tag)
+        assertEquals(true, parsed.notificationMeta?.hasChildNotificationsInGroup)
+        assertEquals("Burgundy Alerts - Axis Bank", parsed.rawExtras?.get("title"))
+        assertEquals("Full body with newline\nand footer", parsed.rawMessage?.body)
+        assertEquals("Axis Bank", parsed.classification?.detectedBank)
+        assertEquals(2, parsed.classification?.customSendersCount)
+        assertEquals(499485L, parsed.extraction?.amountPaise)
+        assertNull(parsed.extraction?.reference)
+        assertEquals(0.92f, parsed.extraction?.confidence ?: 0f, 0.0001f)
+        assertEquals("Axis Bank ••2003", parsed.resolution?.accountDisplayName)
+        assertEquals("CROSS_UNASSIGNED_AMOUNT_TIME", parsed.dedup?.matchedBy)
+        assertEquals(1, parsed.dedup?.candidatesChecked?.size)
+        assertEquals(42L, parsed.dedup?.candidatesChecked?.get(0)?.txId)
+        assertEquals("666113532290", parsed.dedup?.candidatesChecked?.get(0)?.ref)
+        assertEquals(180L, parsed.dedup?.candidatesChecked?.get(0)?.diffSeconds)
+    }
+
+    @Test
+    fun fromJsonLineReturnsNullForHeaderBlankOrMalformedLines() {
+        assertNull(IngestionLogEntry.fromJsonLine(""))
+        assertNull(IngestionLogEntry.fromJsonLine("   "))
+        assertNull(IngestionLogEntry.fromJsonLine("# HEADER {\"app\":\"CampusFold\"}"))
+        assertNull(IngestionLogEntry.fromJsonLine("{not valid json"))
+    }
+
+    @Test
+    fun trimLinesEnforcesMaxEntriesKeepingNewest() {
+        val lines = (1..10).map { """{"id":"$it","msg":"entry-$it"}""" }
+        val trimmed = DetailedIngestionLog.trimLines(lines, maxEntries = 4, maxBytes = 100_000L)
+        assertEquals(4, trimmed.size)
+        assertEquals(lines.takeLast(4), trimmed)
+    }
+
+    @Test
+    fun trimLinesEnforcesMaxBytesCountingUtf8AndNewlines() {
+        // Each line uses multibyte rupee symbols to ensure UTF-8 byte counting (not char length)
+        val lineA = """{"msg":"₹₹₹₹₹-A"}"""
+        val lineB = """{"msg":"₹₹₹₹₹-B"}"""
+        val lineC = """{"msg":"₹₹₹₹₹-C"}"""
+        val bytesPerLine = (lineA.toByteArray(StandardCharsets.UTF_8).size + 1).toLong()
+
+        val trimmed = DetailedIngestionLog.trimLines(
+            lines = listOf(lineA, lineB, lineC),
+            maxEntries = 10,
+            maxBytes = bytesPerLine * 2L
+        )
+        assertEquals(listOf(lineB, lineC), trimmed)
+        val actualBytes = trimmed.sumOf { (it.toByteArray(StandardCharsets.UTF_8).size + 1).toLong() }
+        assertTrue(actualBytes <= bytesPerLine * 2L)
+    }
+
+    @Test
+    fun trimLinesReturnsEmptyWhenSingleLineExceedsMaxBytes() {
+        val bigLine = """{"body":"${"x".repeat(200)}"}"""
+        val trimmed = DetailedIngestionLog.trimLines(listOf(bigLine), maxEntries = 5, maxBytes = 50L)
+        assertTrue(trimmed.isEmpty())
+    }
+
+    @Test
+    fun formatExportHeaderProducesValidMetadataLine() {
+        val header = DetailedIngestionLog.formatExportHeader(
+            appVersion = "2.2.1",
+            device = "Google Pixel 9",
+            androidRelease = "15",
+            sdkInt = 35,
+            entryCount = 27,
+            exportedAtIso = "2026-12-25T14:50:00+05:30"
+        )
+        assertTrue(header.startsWith("# HEADER "))
+        val json = JSONObject(header.removePrefix("# HEADER ").trim())
+        assertEquals("CampusFold", json.getString("app"))
+        assertEquals("2.2.1", json.getString("appVersion"))
+        assertEquals("Google Pixel 9", json.getString("device"))
+        assertEquals("15", json.getString("androidRelease"))
+        assertEquals(35, json.getInt("sdkInt"))
+        assertEquals(27, json.getInt("entryCount"))
+        assertEquals("2026-12-25T14:50:00+05:30", json.getString("exportedAt"))
+        assertEquals("jsonl", json.getString("format"))
+    }
+}

@@ -21,7 +21,7 @@
 
 ### 1. 📭 Automatic Discovery from SMS, Gmail IMAP & Notifications
 - **Automatic Account & Transaction Detection:** Discovers accounts, debit/credit transactions, merchant vendors, and categories from incoming financial SMS alerts, Gmail IMAP synchronizations, and real-time Gmail notifications.
-- **Reliable Gmail Notification Listener (Android 13–15):** Parses single and grouped notifications (`EXTRA_BIG_TEXT`, `EXTRA_TEXT_LINES` / `InboxStyle`, `MessagingStyle`, and group summaries) without dropping subjects, recognizes bank display names, detects Android 15 sensitive-content redaction, rebinds stale connections automatically, and posts confirmation notifications for imported alerts. Settings > Sync & Data shows live binding status, a **Scan Active** catch-up button, and a redacted 15-entry recent activity log.
+- **Reliable Gmail Notification Listener (Android 13–15):** Parses single and grouped notifications (`EXTRA_BIG_TEXT`, `EXTRA_TEXT_LINES` / `InboxStyle`, `MessagingStyle`, and group summaries) without dropping subjects, skips group summaries when individual child notifications exist in the same group, deduplicates truncated alerts arriving within ±15 min of a full alert (preventing spurious `"Unassigned Account"` rows in either arrival order), strips Axis Bank legal disclaimer footers before extracting vendor names, recognizes bank display names, detects Android 15 sensitive-content redaction, rebinds stale connections automatically, and posts confirmation notifications for imported alerts. Settings > Sync & Data shows live binding status, a **Scan Active** catch-up button, and a redacted 15-entry recent activity log.
 - **Exact Paise Integer Arithmetic:** All monetary amounts, balances, and shared splits are calculated and stored internally as exact 64-bit integer paise (`amountPaise`, `balancePaise`, `myActualSharePaise`), eliminating floating-point rounding errors and balance drift.
 - **Credit Card Bill Transfer Recognition:** Payments towards credit card accounts are classified as internal transfers (`CC_BILL_TRANSFER`), avoiding artificial inflation of income or expense totals.
 
@@ -70,7 +70,8 @@
 
 ### 10. ⚙️ Dedicated Settings Hub & Enhanced Sync
 - **Sub-Screen Navigation:** Modular settings hub with pushed screens for Sync & Data, Backup & Restore, Organize (Categories & Vendors, Review Queue, Rules), Accounts, AI Diagnostics, Appearance & Profile, and a guarded Danger Zone.
-- **Sync & Data Engine:** Keyset cursor pagination for SMS avoids Android SQLite limit rejection; Gmail sync on open with 60s debounce, 100-msg batch ingestion with post-commit UID checkpointing, FetchProfile prefetching, RBI domain filtering (`.bank.in`, `.fin.in`), and editable custom bank senders.
+- **Sync & Data Engine:** Keyset cursor pagination for SMS avoids Android SQLite limit rejection, with a **Sync SMS from date** dialog defaulting to Last 30 Days (`1st of Month`, `Last 7 Days`, `Last 30 Days`, `Last 90 Days`), future-date capping, a safe **Re-check previously scanned SMS** toggle that enriches rather than duplicates edited or unparsed rows, live WorkManager progress/status updates, and `READ_SMS` permission checks. Gmail sync runs on open with 60s debounce, 100-msg batch ingestion with post-commit UID checkpointing, FetchProfile prefetching, RBI domain filtering (`.bank.in`, `.fin.in`), and editable custom bank senders.
+- **Detailed Ingestion Debug Log:** Saves rolling parser, entity-resolution, dedup, and raw notification/SMS/email traces locally in `filesDir/debug_logs/ingestion_log.jsonl` (ON by default, capped at 500 entries / 5 MB, excluded from Android backups). Both **Settings > Sync & Data** and **Diagnostics** provide a pause toggle, live entry/size stats, an expandable JSON preview, and one-tap **Export (.jsonl)**, **Share**, and **Clear** controls.
 - **Guarded Danger Zone:** Clear separation between "Clear Transactions Only" (reverts accounts to opening anchors, preserves metadata) and "Reset Everything" (factory defaults), both requiring typed "DELETE" confirmation.
 
 ### 11. 📊 Budgets & Intelligent Insights
@@ -94,7 +95,7 @@
 ## 📲 Setup Guide
 
 ### Step 1: Install the APK
-1. Download the latest `CampusFold-2.2.0.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
+1. Download the latest `CampusFold-2.2.1.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
 2. Open the downloaded APK on your Android device to install or update in-place.
 
 ### Step 2: Permissions
@@ -126,7 +127,7 @@ To automatically import transaction receipts and bank credit emails:
 ## 🔒 Privacy & Data Policy
 
 - **On-Device Storage:** All financial records, transactions, account numbers, balances, split items, and custom rules are stored exclusively on your device in a **SQLCipher-encrypted** SQLite Room database (`net.zetetic:sqlcipher-android`) with a hardware-backed Android Keystore key, and sensitive DataStore preferences are encrypted at rest via `KeystoreHelper` (fail-closed).
-- **Local Statement Parsing & Redacted Diagnostics:** Uploaded bank statement files are parsed offline on-device; PDF passwords live only in memory and are never saved or logged. The Gmail listener activity log records only redacted metadata (timestamp, outcome tag, and short bank/reason label), capped at 15 entries.
+- **Local Statement Parsing & Diagnostics:** Uploaded bank statement files are parsed offline on-device; PDF passwords live only in memory and are never saved or logged. The Gmail listener activity log records only redacted metadata (timestamp, outcome tag, and short bank/reason label), capped at 15 entries. Detailed Ingestion Debug Logging (ON by default, pauseable in Settings) writes raw notification, SMS, email, and dedup traces strictly to app-private `filesDir/debug_logs/ingestion_log.jsonl` (capped at 500 entries / 5 MB) and is excluded from cloud backup and device transfer; it leaves the device only when you explicitly export or share it.
 - **Verified AI Model Downloads:** All downloadable on-device models (e.g. Qwen 2.5 0.5B) enforce HTTPS + HuggingFace host allowlisting across redirects and mandatory SHA-256 checksum pinning.
 - **No Analytics or Remote Tracking:** There are no telemetry SDKs, analytics trackers, advertising IDs, or external reporting servers embedded in the application.
 - **Network Boundaries:** Network access is strictly restricted to two explicit user-initiated operations:

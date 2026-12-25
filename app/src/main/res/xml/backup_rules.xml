@@ -4,4 +4,5 @@
     <exclude domain="database" path="campus_fold_tracker.db-wal" />
     <exclude domain="database" path="campus_fold_tracker.db-shm" />
     <exclude domain="file" path="datastore/campus_fold_prefs.preferences_pb" />
+    <exclude domain="file" path="debug_logs/" />
 </full-backup-content>

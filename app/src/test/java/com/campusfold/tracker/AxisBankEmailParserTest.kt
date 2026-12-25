@@ -294,4 +294,71 @@ class AxisBankEmailParserTest {
         assertEquals(6667L, extracted.amountPaise)
         assertEquals("630274894830", extracted.reference)
     }
+
+    @Test
+    fun testBurgundyAxisCreditEmailFooterDoesNotBecomeVendor() {
+        val subject = "INR 4,994.85 was credited to your A/c."
+        val body = """
+            Dear Customer,
+            Amount Credited: INR 4,994.85
+            Account Number: XX2003
+            Date & Time: 25-12-26, 14:20:00 IST
+
+            Internet communications cannot be guaranteed to be timely, secure, error or virus-free.
+            The sender does not accept liability for any errors or omissions.
+            We maintain strict security standards and procedures to prevent unauthorised access to information about you. Know more >>
+            Copyright Axis Bank Ltd. All rights reserved. Terms & Conditions apply.
+        """.trimIndent()
+
+        val parsed = AxisBankEmailParser.parse(subject, body)
+        assertNotNull("Should still parse credit email", parsed)
+        val tx = parsed!!.transaction
+        assertEquals(4994.85, tx.amount, 0.001)
+        assertEquals(TransactionType.INCOME, tx.type)
+        assertEquals("Axis Bank Credit", tx.rawMerchant)
+        assertEquals("Axis Bank Credit", tx.friendlyVendorName)
+        assertFalse(tx.rawMerchant.contains("liability", ignoreCase = true))
+        assertFalse(tx.rawMerchant.contains("security standards", ignoreCase = true))
+    }
+
+    @Test
+    fun testBurgundyAxisFooterWithoutCutoffStillRejectedByGarbageFilter() {
+        // Simulates a variant where disclaimer prose appears inside primaryBody after a Sender: label
+        val subject = "INR 4,994.85 was credited to your A/c."
+        val body = """
+            Dear Customer,
+            Amount Credited: INR 4,994.85
+            Account Number: XX2003
+            Sender: Does Not Accept Liability For Any Errors Or Omissions. Know more >>
+        """.trimIndent()
+
+        val parsed = AxisBankEmailParser.parse(subject, body)
+        assertNotNull(parsed)
+        assertEquals("Axis Bank Credit", parsed!!.transaction.rawMerchant)
+    }
+
+    @Test
+    fun testValidReceivedFromAndSenderLabelsStillExtractCleanly() {
+        val receivedParsed = AxisBankEmailParser.parse(
+            subject = "INR 143.15 was credited to your A/c.",
+            body = """
+                Amount Credited: INR 143.15
+                Account Number: XX2003
+                Received from: Pratosh R
+            """.trimIndent()
+        )
+        assertNotNull(receivedParsed)
+        assertEquals("Pratosh R", receivedParsed!!.transaction.rawMerchant)
+
+        val senderParsed = AxisBankEmailParser.parse(
+            subject = "INR 218.00 was credited to your A/c.",
+            body = """
+                Amount Credited: INR 218.00
+                Account Number: XX2003
+                Sender: Aditya Pr
+            """.trimIndent()
+        )
+        assertNotNull(senderParsed)
+        assertEquals("Aditya Pr", senderParsed!!.transaction.rawMerchant)
+    }
 }

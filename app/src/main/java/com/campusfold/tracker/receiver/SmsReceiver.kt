@@ -16,6 +16,8 @@ import com.campusfold.tracker.data.pref.AppPreferences
 import com.campusfold.tracker.data.resolver.DefaultEntityResolver
 import com.campusfold.tracker.parser.model.MessageSource
 import com.campusfold.tracker.parser.model.RawMessage
+import com.campusfold.tracker.util.DetailedIngestionLog
+import com.campusfold.tracker.util.IngestionTraceBuilder
 import com.campusfold.tracker.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,11 +102,27 @@ class SmsReceiver : BroadcastReceiver() {
                             body = fullBody,
                             timestamp = timestamp
                         )
+                        val trace = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_SMS_REALTIME)
 
-                        val result = ingestor.ingest(rawMessage)
+                        val result = ingestor.ingest(rawMessage, trace = trace)
                         if (isDebuggable) {
                             Log.d(TAG, "SmsReceiver ingest result: ${result::class.simpleName}")
                         }
+                        val traceStage = when (result) {
+                            is IngestResult.Imported -> "IMPORTED"
+                            is IngestResult.Enriched -> "ENRICHED"
+                            is IngestResult.SkippedAlreadyProcessed -> "DUPLICATE"
+                            is IngestResult.Ignored -> "IGNORED"
+                            is IngestResult.Unparsed -> "UNPARSED"
+                            is IngestResult.BalanceUpdated -> "PARSED"
+                        }
+                        DetailedIngestionLog.record(
+                            appContext,
+                            trace.build(
+                                stage = traceStage,
+                                summary = "SMS $sender -> $traceStage"
+                            )
+                        )
 
                         when (result) {
                             is IngestResult.Imported, is IngestResult.Enriched -> {
@@ -132,6 +150,21 @@ class SmsReceiver : BroadcastReceiver() {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error handling incoming SMS", e)
+                runCatching {
+                    val errTrace = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_SMS_REALTIME).apply {
+                        rawMessage = com.campusfold.tracker.util.RawMessageLog(
+                            sender = sender,
+                            body = fullBody,
+                            timestamp = timestamp
+                        )
+                        error = "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+                        result = "ERROR"
+                    }
+                    DetailedIngestionLog.record(
+                        appContext,
+                        errTrace.build(stage = "ERROR", summary = e.javaClass.simpleName)
+                    )
+                }
                 if (!completed) {
                     runCatching {
                         com.campusfold.tracker.util.InboxSmsScanner.enqueueRealtimeFallbackWorker(

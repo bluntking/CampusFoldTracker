@@ -62,6 +62,13 @@ interface TransactionDao {
         maxTime: Long
     ): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE amountPaise = :amountPaise AND timestamp >= :minTime AND timestamp <= :maxTime")
+    suspend fun findTransactionsByAmountInRange(
+        amountPaise: Long,
+        minTime: Long,
+        maxTime: Long
+    ): List<TransactionEntity>
+
     suspend fun findPotentialDuplicate(amount: Double, paymentMode: String, minTime: Long, maxTime: Long): TransactionEntity? =
         findPotentialDuplicate(CurrencyUtils.rupeesToPaise(amount), paymentMode, minTime, maxTime)
 

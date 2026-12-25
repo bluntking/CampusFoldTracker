@@ -332,6 +332,343 @@ class MessageIngestorTest {
         assertEquals(20002L, storedUidValidity)
         assertEquals(10L, storedLastUid)
     }
+
+    // ─── 5. Safe Force Rescan Regression Tests ────────────────────────────────
+
+    @Test
+    fun testForceRescanFalse_SkipsAlreadyProcessedEvenAfterDelete() = runBlocking {
+        val rawSms = RawMessage(
+            source = MessageSource.SMS,
+            sender = "AX-AxisBk",
+            body = "Rs. 450.00 debited from A/C XX2003 on 20-Oct-26 at Campus Canteen",
+            timestamp = 1700001000000L,
+            sourceId = "sms_101"
+        )
+
+        val first = ingestor.ingest(rawSms)
+        assertTrue(first is IngestResult.Imported)
+        val txId = (first as IngestResult.Imported).transactionId
+
+        // User deletes transaction, but processed_messages still retains bodyHash
+        fakeDb.transactionDaoInstance.deleteTransactionById(txId)
+        assertEquals(0, fakeDb.transactionDaoInstance.transactions.size)
+        assertTrue(fakeDb.processedMessageDaoInstance.isProcessed(first.bodyHash))
+
+        val second = ingestor.ingest(rawSms, forceRescan = false)
+        assertTrue("forceRescan = false must keep SkippedAlreadyProcessed", second is IngestResult.SkippedAlreadyProcessed)
+        assertEquals(0, fakeDb.transactionDaoInstance.transactions.size)
+    }
+
+    @Test
+    fun testForceRescanTrue_ReimportsDeletedTransaction() = runBlocking {
+        val rawSms = RawMessage(
+            source = MessageSource.SMS,
+            sender = "AX-AxisBk",
+            body = "Rs. 520.00 debited from A/C XX2003 on 20-Oct-26 at Campus Bakery",
+            timestamp = 1700002000000L,
+            sourceId = "sms_102"
+        )
+
+        val first = ingestor.ingest(rawSms)
+        assertTrue(first is IngestResult.Imported)
+        val txId = (first as IngestResult.Imported).transactionId
+
+        // Delete saved transaction while leaving processed_messages entry intact
+        fakeDb.transactionDaoInstance.deleteTransactionById(txId)
+        assertEquals(0, fakeDb.transactionDaoInstance.transactions.size)
+        assertTrue(fakeDb.processedMessageDaoInstance.isProcessed(first.bodyHash))
+
+        val rescan = ingestor.ingest(rawSms, forceRescan = true)
+        assertTrue("forceRescan = true must re-import deleted transaction", rescan is IngestResult.Imported)
+        assertEquals(1, fakeDb.transactionDaoInstance.transactions.size)
+    }
+
+    @Test
+    fun testForceRescanTrue_EnrichesExistingMatchedByRawMessageHashWhenEdited() = runBlocking {
+        val rawSms = RawMessage(
+            source = MessageSource.SMS,
+            sender = "AX-AxisBk",
+            body = "Rs. 300.00 debited from A/C XX2003 on 20-Oct-26 at Corner Shop",
+            timestamp = 1700003000000L,
+            sourceId = "sms_103"
+        )
+
+        val first = ingestor.ingest(rawSms)
+        assertTrue(first is IngestResult.Imported)
+        val txId = (first as IngestResult.Imported).transactionId
+        val original = fakeDb.transactionDaoInstance.transactions[txId]!!
+
+        // Simulate user editing amount, timestamp (outside ±2 min window), vendor, and clearing refs
+        val editedTimestamp = original.timestamp + 10_000_000L
+        fakeDb.transactionDaoInstance.updateTransaction(
+            original.copy(
+                amountPaise = 99900L,
+                myActualSharePaise = 99900L,
+                friendlyVendorName = "Edited Corner Shop",
+                rawMerchant = "Edited Merchant",
+                timestamp = editedTimestamp,
+                reference = null,
+                upiRef = null,
+                editedFields = "amountPaise,myActualSharePaise,friendlyVendorName,rawMerchant,timestamp"
+            )
+        )
+
+        val rescan = ingestor.ingest(rawSms, forceRescan = true)
+        assertTrue("Must enrich existing row matched via rawMessageHash", rescan is IngestResult.Enriched)
+        assertEquals(txId, (rescan as IngestResult.Enriched).transactionId)
+        assertEquals("Must not duplicate edited transaction", 1, fakeDb.transactionDaoInstance.transactions.size)
+
+        val after = fakeDb.transactionDaoInstance.transactions[txId]!!
+        assertEquals(99900L, after.amountPaise)
+        assertEquals("Edited Corner Shop", after.friendlyVendorName)
+        assertEquals(editedTimestamp, after.timestamp)
+    }
+
+    @Test
+    fun testForceRescanTrue_DoesNotDuplicateUnparsedOrReviewItems() = runBlocking {
+        val unparsedSms = RawMessage(
+            source = MessageSource.SMS,
+            sender = "AX-AxisBk",
+            body = "Hello student, please check your portal update before 5pm.",
+            timestamp = 1700004000000L,
+            sourceId = "sms_104"
+        )
+
+        val first = ingestor.ingest(unparsedSms)
+        assertTrue("Fixture must classify as Unparsed", first is IngestResult.Unparsed)
+        val unparsedId = (first as IngestResult.Unparsed).unparsedId
+        assertEquals(1, fakeDb.unparsedMessageDaoInstance.messages.size)
+        assertEquals(1, fakeDb.reviewItemDaoInstance.getAllReviewItemsSync().size)
+
+        val rescan = ingestor.ingest(unparsedSms, forceRescan = true)
+        assertTrue("Rescan should still return Unparsed", rescan is IngestResult.Unparsed)
+        assertEquals(unparsedId, (rescan as IngestResult.Unparsed).unparsedId)
+        assertEquals("Must not insert duplicate unparsed_messages rows", 1, fakeDb.unparsedMessageDaoInstance.messages.size)
+        assertEquals("Must not insert duplicate review_items rows", 1, fakeDb.reviewItemDaoInstance.getAllReviewItemsSync().size)
+    }
+
+    // ─── 6. Cross-Unassigned & Truncated Gmail Duplicate Regression Tests ────
+
+    @Test
+    fun testCompleteThenTruncatedEmail3MinApart_NoUnassignedOrDuplicate() = runBlocking {
+        val unassignedAccount = AccountEntity(
+            id = 999L,
+            bankName = "Unassigned",
+            bankKey = "UNASSIGNED",
+            last4 = "0000",
+            type = AccountType.UNASSIGNED,
+            displayName = "Unassigned Account",
+            balanceSource = BalanceSource.MANUAL
+        )
+        var resolverCalls = 0
+        val trackingResolver = object : EntityResolver {
+            override suspend fun resolve(
+                bankName: String?,
+                bankKey: String?,
+                accountLast4: String?,
+                instrumentType: String?,
+                merchantRaw: String?,
+                direction: Direction,
+                transactionType: TransactionType,
+                rawMessage: RawMessage?,
+                amountPaise: Long,
+                timestamp: Long,
+                editedFields: String,
+                batchContext: com.campusfold.tracker.data.ingest.IngestBatchContext?
+            ): ResolvedEntities {
+                resolverCalls++
+                val acc = if (accountLast4 == "2003") testAccountAuto else unassignedAccount
+                return ResolvedEntities(
+                    account = acc,
+                    vendorDisplayName = merchantRaw ?: "Vendor",
+                    categoryId = 1L,
+                    needsReview = acc.type == AccountType.UNASSIGNED
+                )
+            }
+        }
+        val localIngestor = MessageIngestor(fakeDb, trackingResolver)
+
+        val t0 = java.text.SimpleDateFormat("dd-MM-yy, HH:mm:ss", java.util.Locale.US)
+            .parse("25-12-26, 14:14:00")!!.time // matches body Date & Time in default timezone
+        val completeEmail = RawMessage(
+            source = MessageSource.EMAIL,
+            sender = "Axis Bank Alerts <alerts@axis.bank.in>",
+            subject = "INR 143.15 was credited to your A/c.",
+            body = """
+                Amount Credited: INR 143.15
+                Account Number: XX2003
+                Date & Time: 25-12-26, 14:14:00 IST
+                Transaction Info: UPI/P2A/630274894830/PRATOSH R/HDFC/UPI
+            """.trimIndent(),
+            timestamp = t0,
+            sourceId = "gmail_notif_complete_1"
+        )
+        val res1 = localIngestor.ingest(completeEmail)
+        assertTrue(res1 is IngestResult.Imported)
+        val txId = (res1 as IngestResult.Imported).transactionId
+        val resolvedBefore = resolverCalls
+
+        // Truncated summary email arrives 3 minutes later: no XX2003, no RRN, fallback "Axis Bank Credit"
+        val truncatedEmail = RawMessage(
+            source = MessageSource.EMAIL,
+            sender = "Axis Bank Alerts",
+            subject = "INR 143.15 was credited to your A/c.",
+            body = "INR 143.15 was credited to your A/c.",
+            timestamp = t0 + 180_000L, // +3 min
+            sourceId = "gmail_notif_truncated_1"
+        )
+        val res2 = localIngestor.ingest(truncatedEmail)
+        assertTrue("Truncated duplicate 3 min later must enrich existing tx, got $res2", res2 is IngestResult.Enriched)
+        assertEquals(txId, (res2 as IngestResult.Enriched).transactionId)
+        assertEquals("Resolver must NOT be called for pre-resolved truncated duplicate", resolvedBefore, resolverCalls)
+        assertEquals("Only 1 transaction must exist", 1, fakeDb.transactionDaoInstance.transactions.size)
+        assertEquals("No review items should be queued", 0, fakeDb.reviewItemDaoInstance.getAllReviewItemsSync().size)
+
+        val finalTx = fakeDb.transactionDaoInstance.transactions[txId]!!
+        assertEquals(testAccountAuto.id, finalTx.accountId)
+        assertEquals("Axis Bank XX2003", finalTx.paymentMode)
+        assertEquals("PRATOSH R", finalTx.friendlyVendorName)
+        assertEquals("630274894830", finalTx.reference)
+    }
+
+    @Test
+    fun testTruncatedThenCompleteEmail3MinApart_UpgradesExistingRow() = runBlocking {
+        val unassignedAccount = AccountEntity(
+            id = 999L,
+            bankName = "Unassigned",
+            bankKey = "UNASSIGNED",
+            last4 = "0000",
+            type = AccountType.UNASSIGNED,
+            displayName = "Unassigned Account",
+            balanceSource = BalanceSource.MANUAL
+        )
+        fakeDb.accountDaoInstance.accounts[unassignedAccount.id] = unassignedAccount
+        val localResolver = object : EntityResolver {
+            override suspend fun resolve(
+                bankName: String?,
+                bankKey: String?,
+                accountLast4: String?,
+                instrumentType: String?,
+                merchantRaw: String?,
+                direction: Direction,
+                transactionType: TransactionType,
+                rawMessage: RawMessage?,
+                amountPaise: Long,
+                timestamp: Long,
+                editedFields: String,
+                batchContext: com.campusfold.tracker.data.ingest.IngestBatchContext?
+            ): ResolvedEntities {
+                val acc = if (accountLast4 == "2003") testAccountAuto else unassignedAccount
+                return ResolvedEntities(
+                    account = acc,
+                    vendorDisplayName = merchantRaw ?: "Vendor",
+                    categoryId = 1L
+                )
+            }
+        }
+        val localIngestor = MessageIngestor(fakeDb, localResolver)
+
+        val t0 = java.text.SimpleDateFormat("dd-MM-yy, HH:mm:ss", java.util.Locale.US)
+            .parse("25-12-26, 14:10:00")!!.time // 3 min before complete email Date & Time (14:13:00)
+        val truncatedEmail = RawMessage(
+            source = MessageSource.EMAIL,
+            sender = "Axis Bank Alerts",
+            subject = "INR 218.00 was credited to your A/c.",
+            body = "INR 218.00 was credited to your A/c.",
+            timestamp = t0,
+            sourceId = "gmail_notif_truncated_2"
+        )
+        val res1 = localIngestor.ingest(truncatedEmail)
+        assertTrue(res1 is IngestResult.Imported)
+        val txId = (res1 as IngestResult.Imported).transactionId
+        assertEquals(unassignedAccount.id, fakeDb.transactionDaoInstance.transactions[txId]!!.accountId)
+
+        // Complete email arrives 3 minutes later with Aditya Pr, XX2003, and RRN
+        val completeEmail = RawMessage(
+            source = MessageSource.EMAIL,
+            sender = "Axis Bank Alerts <alerts@axis.bank.in>",
+            subject = "INR 218.00 was credited to your A/c.",
+            body = """
+                Amount Credited: INR 218.00
+                Account Number: XX2003
+                Date & Time: 25-12-26, 14:13:00 IST
+                Transaction Info: UPI/P2A/777888999000/ADITYA PR/HDFC/UPI
+            """.trimIndent(),
+            timestamp = t0 + 180_000L,
+            sourceId = "gmail_notif_complete_2"
+        )
+        val res2 = localIngestor.ingest(completeEmail)
+        assertTrue("Complete email must upgrade truncated row, got $res2", res2 is IngestResult.Enriched)
+        assertEquals(txId, (res2 as IngestResult.Enriched).transactionId)
+        assertEquals("Only 1 transaction must exist", 1, fakeDb.transactionDaoInstance.transactions.size)
+
+        val upgraded = fakeDb.transactionDaoInstance.transactions[txId]!!
+        assertEquals(testAccountAuto.id, upgraded.accountId)
+        assertEquals("Axis Bank XX2003", upgraded.paymentMode)
+        assertEquals("ADITYA PR", upgraded.friendlyVendorName)
+        assertEquals("ADITYA PR", upgraded.rawMerchant)
+        assertEquals("777888999000", upgraded.reference)
+    }
+
+    @Test
+    fun testTwoDistinctSameAmountDifferentRefsWithin15Min_KeptSeparate() = runBlocking {
+        val t0 = 1_766_652_000_000L
+        val email1 = RawMessage(
+            source = MessageSource.EMAIL,
+            sender = "alerts@axis.bank.in",
+            subject = "INR 200.00 was debited from your A/c no. XX2003.",
+            body = """
+                Amount Debited: INR 200.00
+                Account Number: XX2003
+                Transaction Info: UPI/P2M/111111111111/SHOP A
+            """.trimIndent(),
+            timestamp = t0,
+            sourceId = "ref_1"
+        )
+        val email2 = RawMessage(
+            source = MessageSource.EMAIL,
+            sender = "alerts@axis.bank.in",
+            subject = "INR 200.00 was debited from your A/c no. XX2003.",
+            body = """
+                Amount Debited: INR 200.00
+                Account Number: XX2003
+                Transaction Info: UPI/P2M/222222222222/Axis Bank Debit
+            """.trimIndent(),
+            timestamp = t0 + 300_000L, // 5 min later
+            sourceId = "ref_2"
+        )
+
+        val res1 = ingestor.ingest(email1)
+        val res2 = ingestor.ingest(email2)
+        assertTrue(res1 is IngestResult.Imported)
+        assertTrue("Distinct RRN within 15 min must NOT be merged", res2 is IngestResult.Imported)
+        assertEquals(2, fakeDb.transactionDaoInstance.transactions.size)
+    }
+
+    @Test
+    fun testSameAmountTwoDistinctRealAccountsWithin10Min_NotMerged() = runBlocking {
+        val t0 = 1_766_652_000_000L
+        val axisDebit = RawMessage(
+            source = MessageSource.SMS,
+            sender = "AX-AxisBk",
+            body = "Rs. 500.00 debited from A/C XX2003 on 25-12-26 at Axis Bank Debit",
+            timestamp = t0,
+            sourceId = "acct_1"
+        )
+        val pnbDebit = RawMessage(
+            source = MessageSource.SMS,
+            sender = "PNBSMS",
+            body = "Rs. 500.00 debited from PNB Credit Card 8598 on 25-12-26 at Store",
+            timestamp = t0 + 600_000L, // 10 min later
+            sourceId = "acct_2"
+        )
+
+        val res1 = ingestor.ingest(axisDebit)
+        val res2 = ingestor.ingest(pnbDebit)
+        assertTrue(res1 is IngestResult.Imported)
+        assertTrue("Two distinct real accounts must NOT be merged", res2 is IngestResult.Imported)
+        assertEquals(2, fakeDb.transactionDaoInstance.transactions.size)
+    }
 }
 
 // ─── Test Fakes for Database and DAOs ─────────────────────────────────────────

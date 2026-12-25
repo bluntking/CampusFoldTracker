@@ -48,6 +48,14 @@ open class FakeBaseTransactionDao : TransactionDao {
                 it.amountPaise == amountPaise && it.timestamp in minTime..maxTime
     }
 
+    override suspend fun findTransactionsByAmountInRange(
+        amountPaise: Long,
+        minTime: Long,
+        maxTime: Long
+    ): List<TransactionEntity> = transactions.values.filter {
+        it.amountPaise == amountPaise && it.timestamp in minTime..maxTime
+    }
+
     override suspend fun getTransactionsByAccountId(accountId: Long): List<TransactionEntity> =
         transactions.values.filter { it.accountId == accountId }
 

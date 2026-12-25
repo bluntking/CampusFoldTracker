@@ -42,6 +42,7 @@ class AppPreferences(private val context: Context) {
         private val AUTO_USE_BANK_BALANCES = booleanPreferencesKey("auto_use_bank_balances")
         private val CUSTOM_BANK_SENDERS = stringSetPreferencesKey("custom_bank_senders")
         private val SCAN_ALL_SENDERS = booleanPreferencesKey("scan_all_senders")
+        private val DETAILED_DEBUG_LOGGING_ENABLED = booleanPreferencesKey("detailed_debug_logging_enabled")
         private val GMAIL_LAST_SYNC_STATS_JSON = stringPreferencesKey("gmail_last_sync_stats_json")
         private val GMAIL_LISTENER_DIAGNOSTICS_JSON = stringPreferencesKey("gmail_listener_diagnostics_json")
         private const val MAX_LISTENER_DIAGNOSTICS = 15
@@ -627,6 +628,21 @@ class AppPreferences(private val context: Context) {
     suspend fun setScanAllSenders(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[SCAN_ALL_SENDERS] = enabled
+        }
+    }
+
+    val detailedDebugLoggingEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[DETAILED_DEBUG_LOGGING_ENABLED] ?: true
+    }
+
+    suspend fun isDetailedDebugLoggingEnabledSync(): Boolean {
+        val prefs = context.dataStore.data.first()
+        return prefs[DETAILED_DEBUG_LOGGING_ENABLED] ?: true
+    }
+
+    suspend fun setDetailedDebugLoggingEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[DETAILED_DEBUG_LOGGING_ENABLED] = enabled
         }
     }
 
