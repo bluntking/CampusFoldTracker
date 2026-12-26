@@ -7,8 +7,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -32,7 +34,9 @@ import com.campusfold.tracker.data.entity.AccountEntity
 import com.campusfold.tracker.data.entity.TransactionType
 import com.campusfold.tracker.data.resolver.AccountNormalizer
 import com.campusfold.tracker.parser.model.Direction
+import com.campusfold.tracker.statement.StatementColumnMapping
 import com.campusfold.tracker.statement.StatementPreviewRow
+import com.campusfold.tracker.statement.StatementTableParser
 import com.campusfold.tracker.statement.StatementType
 import com.campusfold.tracker.ui.StatementImportUiState
 import com.campusfold.tracker.ui.components.StatusPill
@@ -55,21 +59,23 @@ fun StatementImportDialog(
         createAccountHint: String?,
         updateClosingBalance: Boolean
     ) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onConfirmColumnMapping: (mapping: StatementColumnMapping, rememberMapping: Boolean) -> Unit = { _, _ -> },
+    onExportDebugLog: (() -> Unit)? = null
 ) {
     if (state is StatementImportUiState.Idle) return
 
-    val isReady = state is StatementImportUiState.Ready
+    val useWideDialog = state is StatementImportUiState.Ready || state is StatementImportUiState.ColumnMapping
     val isBusy = state is StatementImportUiState.Parsing || state is StatementImportUiState.Importing
 
     Dialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = !isReady)
+        properties = DialogProperties(usePlatformDefaultWidth = !useWideDialog)
     ) {
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            modifier = if (isReady) {
+            modifier = if (useWideDialog) {
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 20.dp)
@@ -84,6 +90,11 @@ fun StatementImportDialog(
                     fileName = state.fileName,
                     wrongPassword = state.wrongPassword,
                     onSubmitPassword = onSubmitPassword,
+                    onDismiss = onDismiss
+                )
+                is StatementImportUiState.ColumnMapping -> ColumnMappingContent(
+                    state = state,
+                    onConfirmMapping = onConfirmColumnMapping,
                     onDismiss = onDismiss
                 )
                 is StatementImportUiState.Ready -> ReadyPreviewContent(
@@ -106,6 +117,7 @@ fun StatementImportDialog(
                 )
                 is StatementImportUiState.Error -> ErrorContent(
                     message = state.message,
+                    onExportDebugLog = onExportDebugLog,
                     onDismiss = onDismiss
                 )
             }
@@ -1062,7 +1074,720 @@ private fun SummaryStatRow(label: String, value: String, valueColor: Color) {
 }
 
 @Composable
-private fun ErrorContent(message: String, onDismiss: () -> Unit) {
+private fun ColumnMappingContent(
+    state: StatementImportUiState.ColumnMapping,
+    onConfirmMapping: (mapping: StatementColumnMapping, rememberMapping: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val rows = state.rows
+    val maxHeaderRow = (rows.size - 1).coerceAtLeast(0)
+
+    var headerRow by remember(state.fileName, state.headerSignature, state.suggestedMapping) {
+        mutableIntStateOf(state.suggestedMapping.headerRow.coerceIn(0, maxHeaderRow))
+    }
+    var dateColumn by remember(state.fileName, state.headerSignature, state.suggestedMapping) {
+        mutableIntStateOf(state.suggestedMapping.dateColumn)
+    }
+    var dateFormat by remember(state.fileName, state.headerSignature, state.suggestedMapping) {
+        mutableStateOf(state.suggestedMapping.dateFormat)
+    }
+    var descriptionColumn by remember(state.fileName, state.headerSignature, state.suggestedMapping) {
+        mutableIntStateOf(state.suggestedMapping.descriptionColumn)
+    }
+    var useDebitCredit by remember(state.fileName, state.headerSignature, state.suggestedMapping) {
+        mutableStateOf(state.suggestedMapping.usesDebitCredit)
+    }
+    var amountColumn by remember(state.fileName, state.headerSignature, state.suggestedMapping) {
+        mutableIntStateOf(state.suggestedMapping.amountColumn)
+    }
+    var typeColumn by remember(state.fileName, state.headerSignature, state.suggestedMapping) {
+        mutableIntStateOf(state.suggestedMapping.typeColumn)
+    }
+    var debitColumn by remember(state.fileName, state.headerSignature, state.suggestedMapping) {
+        mutableIntStateOf(state.suggestedMapping.debitColumn)
+    }
+    var creditColumn by remember(state.fileName, state.headerSignature, state.suggestedMapping) {
+        mutableIntStateOf(state.suggestedMapping.creditColumn)
+    }
+    var balanceColumn by remember(state.fileName, state.headerSignature, state.suggestedMapping) {
+        mutableIntStateOf(state.suggestedMapping.balanceColumn)
+    }
+    var referenceColumn by remember(state.fileName, state.headerSignature, state.suggestedMapping) {
+        mutableIntStateOf(state.suggestedMapping.referenceColumn)
+    }
+    var rememberMapping by remember(state.fileName, state.headerSignature) {
+        mutableStateOf(true)
+    }
+
+    val headerCells = rows.getOrNull(headerRow).orEmpty()
+    val columnCount = remember(rows, headerRow) {
+        val sampleMax = rows.drop(headerRow).take(10).maxOfOrNull { it.size } ?: 0
+        maxOf(headerCells.size, sampleMax)
+    }
+
+    val columnOptions = remember(headerCells, columnCount) {
+        (0 until columnCount).map { idx ->
+            val colLetter = excelColumnLabel(idx)
+            val label = headerCells.getOrNull(idx)?.trim().orEmpty()
+            val display = if (label.isNotEmpty()) "$colLetter · $label" else "Column $colLetter"
+            idx to display
+        }
+    }
+
+    val effectiveMapping = remember(
+        headerRow, dateColumn, dateFormat, descriptionColumn, useDebitCredit,
+        amountColumn, typeColumn, debitColumn, creditColumn, balanceColumn, referenceColumn,
+        state.suggestedMapping
+    ) {
+        StatementColumnMapping(
+            headerRow = headerRow,
+            dateColumn = dateColumn,
+            dateFormat = dateFormat,
+            descriptionColumn = descriptionColumn,
+            amountColumn = if (useDebitCredit) StatementColumnMapping.NONE else amountColumn,
+            typeColumn = if (useDebitCredit) StatementColumnMapping.NONE else typeColumn,
+            debitColumn = if (useDebitCredit) debitColumn else StatementColumnMapping.NONE,
+            creditColumn = if (useDebitCredit) creditColumn else StatementColumnMapping.NONE,
+            balanceColumn = balanceColumn,
+            referenceColumn = referenceColumn,
+            accountBankName = state.suggestedMapping.accountBankName ?: state.bankNameHint,
+            accountLast4 = state.suggestedMapping.accountLast4 ?: state.accountLast4Hint
+        )
+    }
+
+    val sampleRows = remember(rows, headerRow) {
+        rows.drop(headerRow + 1)
+            .filter { row -> row.any { it.isNotBlank() } }
+            .take(2)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 680.dp)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.TableChart,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Map statement columns",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = state.fileName,
+                    fontSize = 11.sp,
+                    color = CampusFoldColors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Close",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        // Detection status pill
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StatusPill(
+                text = if (state.matchedSavedMapping) "Saved mapping matched" else "Auto-detected columns",
+                bgColor = if (state.matchedSavedMapping) CampusFoldColors.incomeContainer else MaterialTheme.colorScheme.secondaryContainer,
+                textColor = if (state.matchedSavedMapping) CampusFoldColors.onIncomeContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                fontSize = 10.sp
+            )
+            if (!state.bankNameHint.isNullOrBlank()) {
+                val hintText = if (!state.accountLast4Hint.isNullOrBlank()) {
+                    "${state.bankNameHint} ••${state.accountLast4Hint}"
+                } else {
+                    state.bankNameHint
+                }
+                Text(
+                    text = hintText,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Scrollable pickers + preview
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Header row stepper
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Header row",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted
+                    )
+                    Text(
+                        text = "Row ${headerRow + 1} · $columnCount columns",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(
+                        onClick = { headerRow = (headerRow - 1).coerceAtLeast(0) },
+                        enabled = headerRow > 0,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Remove, contentDescription = "Previous row")
+                    }
+                    IconButton(
+                        onClick = { headerRow = (headerRow + 1).coerceAtMost(maxHeaderRow) },
+                        enabled = headerRow < maxHeaderRow,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Next row")
+                    }
+                }
+            }
+
+            // Date column & Date format
+            ColumnPickerDropdown(
+                label = "Date column *",
+                selectedIndex = dateColumn,
+                options = columnOptions,
+                includeNone = false,
+                onSelected = { dateColumn = it }
+            )
+
+            DateFormatDropdown(
+                selectedFormat = dateFormat,
+                onSelected = { dateFormat = it }
+            )
+
+            // Description column
+            ColumnPickerDropdown(
+                label = "Description / narration",
+                selectedIndex = descriptionColumn,
+                options = columnOptions,
+                includeNone = true,
+                onSelected = { descriptionColumn = it }
+            )
+
+            // Single amount vs Debit / Credit mode switch
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    false to "Single amount + Dr/Cr",
+                    true to "Debit / credit"
+                ).forEach { (isDebitCredit, label) ->
+                    val selected = useDebitCredit == isDebitCredit
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.secondaryContainer
+                                else Color.Transparent
+                            )
+                            .clickable { useDebitCredit = isDebitCredit }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            if (useDebitCredit) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ColumnPickerDropdown(
+                        label = "Debit column *",
+                        selectedIndex = debitColumn,
+                        options = columnOptions,
+                        includeNone = true,
+                        onSelected = { debitColumn = it },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ColumnPickerDropdown(
+                        label = "Credit column *",
+                        selectedIndex = creditColumn,
+                        options = columnOptions,
+                        includeNone = true,
+                        onSelected = { creditColumn = it },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ColumnPickerDropdown(
+                        label = "Amount column *",
+                        selectedIndex = amountColumn,
+                        options = columnOptions,
+                        includeNone = true,
+                        onSelected = { amountColumn = it },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ColumnPickerDropdown(
+                        label = "Dr/Cr type",
+                        selectedIndex = typeColumn,
+                        options = columnOptions,
+                        includeNone = true,
+                        onSelected = { typeColumn = it },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Optional Balance + Reference
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ColumnPickerDropdown(
+                    label = "Balance (optional)",
+                    selectedIndex = balanceColumn,
+                    options = columnOptions,
+                    includeNone = true,
+                    onSelected = { balanceColumn = it },
+                    modifier = Modifier.weight(1f)
+                )
+                ColumnPickerDropdown(
+                    label = "Reference / UTR",
+                    selectedIndex = referenceColumn,
+                    options = columnOptions,
+                    includeNone = true,
+                    onSelected = { referenceColumn = it },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Sample row preview
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Sample rows",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted
+                    )
+                    if (sampleRows.isEmpty()) {
+                        Text(
+                            text = "No data rows found below row ${headerRow + 1}.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        sampleRows.forEachIndexed { idx, row ->
+                            val dateVal = cellAt(row, effectiveMapping.dateColumn)
+                            val descVal = cellAt(row, effectiveMapping.descriptionColumn)
+                            val amountSummary = if (effectiveMapping.usesDebitCredit) {
+                                val dr = cellAt(row, effectiveMapping.debitColumn)
+                                val cr = cellAt(row, effectiveMapping.creditColumn)
+                                buildString {
+                                    if (dr.isNotBlank()) append("Dr $dr")
+                                    if (dr.isNotBlank() && cr.isNotBlank()) append(" · ")
+                                    if (cr.isNotBlank()) append("Cr $cr")
+                                }.ifBlank { "—" }
+                            } else {
+                                val amt = cellAt(row, effectiveMapping.amountColumn)
+                                val typ = cellAt(row, effectiveMapping.typeColumn)
+                                listOf(amt, typ).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "—" }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = dateVal.ifBlank { "No date" },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                    )
+                                    Text(
+                                        text = amountSummary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                    )
+                                }
+                                if (effectiveMapping.descriptionColumn != StatementColumnMapping.NONE) {
+                                    Text(
+                                        text = descVal.ifBlank { "—" },
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (idx < sampleRows.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                    thickness = 0.5.dp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Remember mapping toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .clickable { rememberMapping = !rememberMapping }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = rememberMapping,
+                    onCheckedChange = { rememberMapping = it },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                        uncheckedColor = MaterialTheme.colorScheme.outline
+                    )
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Remember for this bank format",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+
+        // Footer actions
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .weight(0.9f)
+                    .height(48.dp)
+            ) {
+                Text("Cancel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Button(
+                onClick = { onConfirmMapping(effectiveMapping, rememberMapping) },
+                enabled = effectiveMapping.isComplete,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    disabledContentColor = CampusFoldColors.textMuted
+                ),
+                modifier = Modifier
+                    .weight(1.5f)
+                    .height(48.dp)
+            ) {
+                Text(
+                    text = "Continue to preview",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnPickerDropdown(
+    label: String,
+    selectedIndex: Int,
+    options: List<Pair<Int, String>>,
+    includeNone: Boolean,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedText = options.find { it.first == selectedIndex }?.second
+        ?: if (includeNone) "None" else "Select column"
+
+    Box(modifier = modifier) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable { expanded = true }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = label,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = selectedText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selectedIndex != StatementColumnMapping.NONE) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    Icons.Default.ArrowDropDown,
+                    contentDescription = "Choose $label",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        ) {
+            if (includeNone) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "None",
+                            fontSize = 12.sp,
+                            color = if (selectedIndex == StatementColumnMapping.NONE) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelected(StatementColumnMapping.NONE)
+                    }
+                )
+            }
+            options.forEach { (idx, display) ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = display,
+                            fontSize = 12.sp,
+                            fontWeight = if (idx == selectedIndex) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (idx == selectedIndex) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelected(idx)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateFormatDropdown(
+    selectedFormat: String?,
+    onSelected: (String?) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val displayText = selectedFormat ?: "Auto-detect"
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable { expanded = true }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Date format",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted
+                    )
+                    Text(
+                        text = displayText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Icon(
+                    Icons.Default.ArrowDropDown,
+                    contentDescription = "Choose date format",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = "Auto-detect",
+                        fontSize = 12.sp,
+                        fontWeight = if (selectedFormat == null) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selectedFormat == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onSelected(null)
+                }
+            )
+            StatementTableParser.DATE_FORMATS.forEach { fmt ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = fmt,
+                            fontSize = 12.sp,
+                            fontWeight = if (fmt == selectedFormat) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (fmt == selectedFormat) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelected(fmt)
+                    }
+                )
+            }
+        }
+    }
+}
+
+private fun cellAt(row: List<String>, colIndex: Int): String {
+    if (colIndex < 0 || colIndex >= row.size) return ""
+    return row[colIndex].trim()
+}
+
+private fun excelColumnLabel(index: Int): String {
+    var n = index
+    val sb = StringBuilder()
+    do {
+        sb.append(('A' + (n % 26)))
+        n = n / 26 - 1
+    } while (n >= 0)
+    return sb.reverse().toString()
+}
+
+@Composable
+private fun ErrorContent(
+    message: String,
+    onExportDebugLog: (() -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1092,6 +1817,27 @@ private fun ErrorContent(message: String, onDismiss: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 17.sp
         )
+        if (onExportDebugLog != null) {
+            FilledTonalButton(
+                onClick = onExportDebugLog,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Icon(
+                    Icons.Default.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Export debug log", fontWeight = FontWeight.SemiBold)
+            }
+        }
         Button(
             onClick = onDismiss,
             shape = RoundedCornerShape(12.dp),

@@ -36,6 +36,16 @@ data class ParsedStatement(
 
 sealed class StatementParseResult {
     data class Success(val statement: ParsedStatement) : StatementParseResult()
+    data class TableNeedsMapping(
+        val fileName: String,
+        val rows: List<List<String>>,
+        val suggestedMapping: StatementColumnMapping,
+        val preamble: String,
+        val headerSignature: String,
+        val matchedSavedMapping: Boolean,
+        val accountLast4Hint: String? = null,
+        val bankNameHint: String? = null
+    ) : StatementParseResult()
     data class PasswordRequired(val wrongPassword: Boolean = false) : StatementParseResult()
     data class UnsupportedFormat(val message: String) : StatementParseResult()
     data class Error(val message: String) : StatementParseResult()

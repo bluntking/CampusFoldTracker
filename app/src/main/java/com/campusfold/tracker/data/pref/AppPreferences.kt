@@ -44,6 +44,7 @@ class AppPreferences(private val context: Context) {
         private val CUSTOM_BANK_SENDERS = stringSetPreferencesKey("custom_bank_senders")
         private val SCAN_ALL_SENDERS = booleanPreferencesKey("scan_all_senders")
         private val DETAILED_DEBUG_LOGGING_ENABLED = booleanPreferencesKey("detailed_debug_logging_enabled")
+        private val STATEMENT_COLUMN_MAPPINGS_JSON = stringPreferencesKey("statement_column_mappings_json")
         private val GMAIL_LAST_SYNC_STATS_JSON = stringPreferencesKey("gmail_last_sync_stats_json")
         private val GMAIL_LISTENER_DIAGNOSTICS_JSON = stringPreferencesKey("gmail_listener_diagnostics_json")
         private const val MAX_LISTENER_DIAGNOSTICS = 15
@@ -662,6 +663,21 @@ class AppPreferences(private val context: Context) {
     suspend fun setDetailedDebugLoggingEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[DETAILED_DEBUG_LOGGING_ENABLED] = enabled
+        }
+    }
+
+    val statementColumnMappingsJson: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[STATEMENT_COLUMN_MAPPINGS_JSON] ?: ""
+    }
+
+    suspend fun getStatementColumnMappingsJsonSync(): String {
+        val prefs = context.dataStore.data.first()
+        return prefs[STATEMENT_COLUMN_MAPPINGS_JSON] ?: ""
+    }
+
+    suspend fun setStatementColumnMappingsJson(json: String) {
+        context.dataStore.edit { preferences ->
+            preferences[STATEMENT_COLUMN_MAPPINGS_JSON] = json
         }
     }
 

@@ -16,6 +16,7 @@ This application incorporates concepts, patterns, and code adaptations originall
 2. The `:parser-core` module containing financial SMS, OTP, and bank notification parser logic, pattern definitions, and test suites, licensed under the GNU Affero General Public License v3.0. Original copyright headers and licenses are retained on all copied files.
 3. The rules engine (`RuleEngine`, rule domain models, conditions, and actions in `com.campusfold.tracker.rules`) adapted from PennyWise AI's rule engine architecture.
 4. UI component structures, design system tokens (Spacing, Dimensions, Material 3 rounded scales, color palettes, Balance card presentation, floating bottom navigation, and onboarding flow architecture) inspired by PennyWise AI's presentation layer.
+5. The bank statement parser stack (`XlsxReader`, `StatementTableParser`, `PdfTextExtractor`, `PdfParserFactory`, `GPayPdfParser`, `PhonePePdfParser`, `PaytmPdfParser`, `SlicePdfParser`, and `IciciBankPdfParser` in `com.campusfold.tracker.statement`) adapted from PennyWise AI (`sarim2000/pennywiseai-tracker`), licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
 
 Under the terms of the AGPL-3.0 license:
 A copy of the GNU Affero General Public License v3.0 is available at https://www.gnu.org/licenses/agpl-3.0.html.

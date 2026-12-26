@@ -70,7 +70,7 @@
 
 ### 10. ⚙️ Dedicated Settings Hub & Enhanced Sync
 - **Sub-Screen Navigation:** Modular settings hub with pushed screens for Sync & Data, Backup & Restore, Organize (Categories & Vendors, Review Queue, Rules), Accounts, AI Diagnostics, Appearance & Profile, and a guarded Danger Zone.
-- **Sync & Data Engine:** Keyset cursor pagination for SMS avoids Android SQLite limit rejection, with a **Sync SMS from date** dialog defaulting to Last 30 Days (`1st of Month`, `Last 7 Days`, `Last 30 Days`, `Last 90 Days`), future-date capping, a safe **Re-check previously scanned SMS** toggle that enriches rather than duplicates edited or unparsed rows, live WorkManager progress/status updates, and `READ_SMS` permission checks. Gmail sync runs on open with 60s debounce, 100-msg batch ingestion with post-commit UID checkpointing, FetchProfile prefetching, RBI domain filtering (`.bank.in`, `.fin.in`), and editable custom bank senders.
+- **Sync & Data Engine:** Keyset cursor pagination for SMS avoids Android SQLite limit rejection. Manual **Sync Now** and **Sync SMS from date** run directly in-process via `InboxSmsScanner.scanInboxFromDate(...)` (avoiding WorkManager startup failures), while onboarding and background fallbacks use WorkManager `2.12.0`. The **Sync SMS from date** dialog defaults to Last 30 Days (`1st of Month`, `Last 7 Days`, `Last 30 Days`, `Last 90 Days`), caps future dates, offers a safe **Re-check previously scanned SMS** toggle that enriches rather than duplicates edited or unparsed rows, reports live progress/status, and checks `READ_SMS` permission. Gmail sync runs on open with 60s debounce, 100-msg batch ingestion with post-commit UID checkpointing, FetchProfile prefetching, RBI domain filtering (`.bank.in`, `.fin.in`), and editable custom bank senders.
 - **Detailed Ingestion Debug Log:** Saves rolling parser, entity-resolution, dedup, worker lifecycle, error, full stack-trace (capped at 16 KB), and raw notification/SMS/email traces locally in `filesDir/debug_logs/ingestion_log.jsonl` (ON by default, capped at 500 entries / 5 MB, excluded from Android backups). Exported `.jsonl` reports include a runtime permission and listener state header snapshot. Both **Settings > Sync & Data** and **Diagnostics** provide a pause toggle, live entry/size stats, an expandable JSON preview, and one-tap **Export (.jsonl)**, **Share**, and **Clear** controls (plus an inline **Export debug log** action when an SMS scan fails).
 - **Guarded Danger Zone:** Clear separation between "Clear Transactions Only" (reverts accounts to opening anchors, preserves metadata) and "Reset Everything" (factory defaults), both requiring typed "DELETE" confirmation.
 
@@ -85,17 +85,17 @@
 - **Memory-Efficient Streaming:** Streams data via buffered chunk writing to prevent memory spikes on large databases.
 
 ### 13. 📄 On-Device Bank Statement Importer
-- **Supported Formats:** Imports **Axis Bank Savings/Current Account** and **Credit Card** statements from **CSV, TSV, and PDF** files (including password-protected PDFs) under **Settings > Sync & Data > Bank Statement Import**. Built on an extensible `BankStatementParser` registry so additional Indian banks can plug in directly.
-- **Interactive Preview & Controls:** Auto-matches the target account by last 4 digits (with a manual dropdown override), filters rows with a start date picker and quick range chips, lets you toggle individual rows or select all new transactions, and offers an unchecked-by-default option to update the account balance anchor from the closing balance (or total payment due for credit cards).
+- **Supported Formats:** Imports bank and card spreadsheets (**CSV, TSV, and XLSX**) via the generic column-auto-detecting `StatementTableParser` (OpenCSV + pure-Kotlin `XlsxReader`) with saved per-bank column mappings, plus **6 PDF parsers** (**Axis Bank Savings/Current**, **GPay**, **PhonePe**, **Paytm**, **Slice**, and **ICICI Bank**, including password-protected PDFs) under **Settings > Sync & Data > Bank Statement Import**. Legacy binary `.xls` files are not supported (save as `.xlsx` or `.csv`).
+- **Column Mapping & Preview Controls:** Spreadsheet imports auto-detect header rows, date/amount columns, and formats with an interactive mapper and sample row preview; mappings can be remembered per bank header signature. Transaction previews auto-match the target account by last 4 digits (with a manual dropdown override), filter rows with a start date picker and quick range chips, toggle individual rows or select all new transactions, and offer an unchecked-by-default option to update the account balance anchor from the closing balance (or total payment due for credit cards).
 - **Duplicate Matching & Enrichment:** Flags matches against existing SMS, email, manual, and previously imported statement rows (RRN/UPI ref first, then same calendar day + account + amount + direction, then row fingerprint) using 1-to-1 consumption. Duplicate rows start unchecked; keeping one checked enriches the existing transaction instead of inserting a copy.
-- **Offline Privacy:** All statement parsing runs on-device using `pdfbox-android` for PDFs. PDF passwords stay strictly in memory for the current unlock attempt and are never written to DataStore, Room, or logs.
+- **Offline Privacy & Diagnostics:** All statement parsing runs on-device using `pdfbox-android` for PDFs. PDF passwords stay strictly in memory for the current unlock attempt and are never written to DataStore, Room, or logs. Parse attempts log diagnostic metadata (`SUCCESS`, `TABLE_DETECTED`, `PASSWORD_REQUIRED`, `UNSUPPORTED_FORMAT`, `ERROR`) to the local ingestion log with a 1-tap **Export debug log** button on errors.
 
 ---
 
 ## 📲 Setup Guide
 
 ### Step 1: Install the APK
-1. Download the latest `CampusFold-2.3.1.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
+1. Download the latest `CampusFold-2.4.0.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
 2. Open the downloaded APK on your Android device to install or update in-place.
 
 ### Step 2: Permissions
@@ -157,9 +157,9 @@ If an incoming SMS or email alert is not recognized by existing patterns, it is 
 - **Concurrency:** Kotlinx Coroutines 1.11.0 (`kotlinx-coroutines-core`, `kotlinx-coroutines-android`)
 - **Preferences:** AndroidX DataStore Preferences 1.1.1 with Android Keystore AES-GCM encryption
 - **Local AI Engine:** Google LiteRT-LM Android 0.16.1 (`litertlm-android`)
-- **Background Tasks:** AndroidX WorkManager 2.9.1 (`work-runtime-ktx`)
+- **Background Tasks:** AndroidX WorkManager 2.12.0 (`work-runtime-ktx`)
 - **Mail Protocols:** Direct TLS (`SSLSocket`) Gmail IMAP client (`imap.gmail.com:993`) and optional `GmailNotificationListenerService`
-- **PDF Parsing:** `com.tom-roush:pdfbox-android:2.0.27.0` (Apache 2.0) for offline, password-capable bank statement PDF extraction
+- **PDF & Spreadsheet Parsing:** `com.tom-roush:pdfbox-android:2.0.27.0` (Apache 2.0), `com.opencsv:opencsv:5.12.0`, and pure-Kotlin `XlsxReader` for offline bank statement import
 - **Build & CI/CD:** R8 minification & resource shrinking on release builds, env-var release signing, and GitHub Actions (`build-apk.yml`) running `:app` + `:parser-core` unit tests and signed `assembleRelease` GitHub Releases
 
 ---

@@ -12,19 +12,23 @@ import com.campusfold.tracker.data.pref.AppPreferences
 import com.campusfold.tracker.data.resolver.AccountNormalizer
 import com.campusfold.tracker.service.GmailNotificationListenerService
 import com.campusfold.tracker.statement.ParsedStatement
+import com.campusfold.tracker.statement.StatementColumnMapping
 import com.campusfold.tracker.statement.StatementDuplicateMatcher
 import com.campusfold.tracker.statement.StatementFileReader
 import com.campusfold.tracker.statement.StatementImportSummary
 import com.campusfold.tracker.statement.StatementImporter
 import com.campusfold.tracker.statement.StatementParseResult
 import com.campusfold.tracker.statement.StatementPreviewRow
+import com.campusfold.tracker.statement.StatementTableParser
 import com.campusfold.tracker.statement.StatementType
 import com.campusfold.tracker.util.DetailedIngestionLog
 import com.campusfold.tracker.util.IngestionLogEntry
 import com.campusfold.tracker.util.LogFileStats
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -32,6 +36,16 @@ sealed class StatementImportUiState {
     object Idle : StatementImportUiState()
     data class Parsing(val fileName: String) : StatementImportUiState()
     data class PasswordRequired(val fileName: String, val wrongPassword: Boolean = false) : StatementImportUiState()
+    data class ColumnMapping(
+        val fileName: String,
+        val rows: List<List<String>>,
+        val suggestedMapping: StatementColumnMapping,
+        val preamble: String,
+        val headerSignature: String,
+        val matchedSavedMapping: Boolean,
+        val accountLast4Hint: String? = null,
+        val bankNameHint: String? = null
+    ) : StatementImportUiState()
     data class Ready(
         val fileName: String,
         val statement: ParsedStatement,
@@ -179,6 +193,8 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _smsScanStatus = MutableStateFlow<String?>(null)
     val smsScanStatus = _smsScanStatus.asStateFlow()
+    private val _isScanningDirect = MutableStateFlow(false)
+    private var smsScanJob: Job? = null
     private var lastReportedSmsWorkId: java.util.UUID? = null
     private var smsObserverInitialized = false
     private var lastSmsScanStartDateMillis: Long? = null
@@ -410,11 +426,15 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         val workManager = androidx.work.WorkManager.getInstance(application)
         smsWorkFlow = workManager.getWorkInfosForUniqueWorkFlow("sms_inbox_scan")
 
-        isScanning = smsWorkFlow.map { smsInfos ->
-            smsInfos.any {
+        isScanning = combine(
+            _isScanningDirect,
+            smsWorkFlow
+        ) { directScanning, smsInfos ->
+            val workerActive = smsInfos.any {
                 it.state == androidx.work.WorkInfo.State.RUNNING ||
                     it.state == androidx.work.WorkInfo.State.ENQUEUED
             }
+            directScanning || workerActive
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
@@ -1211,16 +1231,65 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         lastSmsScanStartDateMillis = startDateMillis
         val dateFmt = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
         val dateStr = dateFmt.format(java.util.Date(startDateMillis))
-        val msg = "Started background SMS scan from $dateStr..."
-        _smsScanStatus.value = msg
-        _statusMessage.value = msg
 
-        com.campusfold.tracker.util.InboxSmsScanner.enqueueSmsScanWorker(
-            context = getApplication(),
-            startDateMillis = startDateMillis,
-            endDateMillis = endDateMillis,
-            forceRescan = forceRescan
-        )
+        smsScanJob?.cancel()
+        smsScanJob = viewModelScope.launch(Dispatchers.IO) {
+            _isScanningDirect.value = true
+            _smsScanStatus.value = "Scanning SMS from $dateStr..."
+            _statusMessage.value = "Started SMS scan from $dateStr..."
+            try {
+                val res = com.campusfold.tracker.util.InboxSmsScanner.scanInboxFromDate(
+                    context = getApplication(),
+                    repository = repository,
+                    startDateMillis = startDateMillis,
+                    endDateMillis = endDateMillis,
+                    forceRescan = forceRescan,
+                    traceSource = DetailedIngestionLog.SOURCE_SMS_SCAN,
+                    isStopped = { !isActive },
+                    onProgress = { read, added, _, _, _ ->
+                        _smsScanStatus.value = "Scanning SMS... $read read, $added imported"
+                    }
+                )
+                val finalMsg = when (res.status) {
+                    "COMPLETED" -> buildString {
+                        append("SMS scan done: ${res.totalRead} read · ${res.importedCount} imported · ${res.skippedDuplicates} dupes · ${res.unparsedCount} unparsed")
+                        if (res.totalRead == 0) {
+                            append(". No SMS found after $dateStr.")
+                        }
+                    }
+                    "CANCELLED" -> "SMS scan cancelled."
+                    else -> com.campusfold.tracker.worker.SmsScanWorker.formatScanFailureMessage(
+                        status = res.status,
+                        errorType = res.errorType,
+                        errorStep = res.errorStep,
+                        errorMessage = res.errorMessage
+                    )
+                }
+                _smsScanStatus.value = finalMsg
+                _statusMessage.value = finalMsg
+            } catch (ce: CancellationException) {
+                _smsScanStatus.value = "SMS scan cancelled."
+                throw ce
+            } catch (t: Throwable) {
+                DetailedIngestionLog.recordError(
+                    context = getApplication(),
+                    source = DetailedIngestionLog.SOURCE_SMS_SCAN,
+                    step = "VIEWMODEL_DIRECT_SCAN",
+                    throwable = t,
+                    summary = "In-process SMS scan threw unexpected error"
+                )
+                val errMsg = com.campusfold.tracker.worker.SmsScanWorker.formatScanFailureMessage(
+                    status = "ERROR",
+                    errorType = t.javaClass.simpleName,
+                    errorStep = "DIRECT_SCAN",
+                    errorMessage = t.localizedMessage ?: t.message ?: t.javaClass.name
+                )
+                _smsScanStatus.value = errMsg
+                _statusMessage.value = errMsg
+            } finally {
+                _isScanningDirect.value = false
+            }
+        }
     }
 
     fun scanInbox(daysBack: Int = 90) {
@@ -1379,7 +1448,10 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
                 _statementImportState.value = StatementImportUiState.Parsing(fileName)
 
                 val result = withContext(Dispatchers.IO) {
-                    StatementFileReader.parse(ctx, uri, password)
+                    val savedMappings = StatementTableParser.decodeMappings(
+                        prefs.getStatementColumnMappingsJsonSync()
+                    )
+                    StatementFileReader.parse(ctx, uri, password, savedMappings)
                 }
                 if (pendingStatementUri != uri) return@launch
 
@@ -1403,6 +1475,18 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
                             previewRows = previewRows,
                             detectedAccountId = detectedAccountId,
                             selectedAccountId = detectedAccountId
+                        )
+                    }
+                    is StatementParseResult.TableNeedsMapping -> {
+                        _statementImportState.value = StatementImportUiState.ColumnMapping(
+                            fileName = result.fileName,
+                            rows = result.rows,
+                            suggestedMapping = result.suggestedMapping,
+                            preamble = result.preamble,
+                            headerSignature = result.headerSignature,
+                            matchedSavedMapping = result.matchedSavedMapping,
+                            accountLast4Hint = result.accountLast4Hint,
+                            bankNameHint = result.bankNameHint
                         )
                     }
                     is StatementParseResult.PasswordRequired -> {
@@ -1442,6 +1526,105 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     fun submitStatementPassword(password: String) {
         val uri = pendingStatementUri ?: return
         loadBankStatement(uri, password)
+    }
+
+    fun confirmStatementColumnMapping(
+        mapping: StatementColumnMapping,
+        rememberMapping: Boolean
+    ) {
+        val current = _statementImportState.value as? StatementImportUiState.ColumnMapping ?: return
+        val ctx = getApplication<Application>()
+        _statementImportState.value = StatementImportUiState.Parsing(current.fileName)
+
+        viewModelScope.launch {
+            try {
+                if (rememberMapping && mapping.headerRow in current.rows.indices) {
+                    withContext(Dispatchers.IO) {
+                        val sig = StatementTableParser.signature(current.rows[mapping.headerRow])
+                        if (sig.isNotBlank()) {
+                            val existing = StatementTableParser.decodeMappings(
+                                prefs.getStatementColumnMappingsJsonSync()
+                            ).toMutableMap()
+                            existing[sig] = mapping
+                            prefs.setStatementColumnMappingsJson(StatementTableParser.encodeMappings(existing))
+                        }
+                    }
+                }
+
+                val result = withContext(Dispatchers.IO) {
+                    StatementFileReader.parseTableWithMapping(
+                        rows = current.rows,
+                        mapping = mapping,
+                        preamble = current.preamble,
+                        fileName = current.fileName
+                    )
+                }
+
+                when (result) {
+                    is StatementParseResult.Success -> {
+                        val statement = result.statement
+                        val (detectedAccountId, previewRows) = withContext(Dispatchers.IO) {
+                            val allAccounts = db.accountDao().getAllAccountsSync()
+                            val matchedId = findMatchingAccountId(
+                                statement = statement,
+                                allAccounts = allAccounts,
+                                fallbackLast4 = current.accountLast4Hint,
+                                fallbackBankName = current.bankNameHint
+                            )
+                            val rows = StatementDuplicateMatcher.matchForAccount(
+                                transactionDao = db.transactionDao(),
+                                statement = statement,
+                                targetAccountId = matchedId
+                            )
+                            matchedId to rows
+                        }
+                        _statementImportState.value = StatementImportUiState.Ready(
+                            fileName = current.fileName,
+                            statement = statement,
+                            previewRows = previewRows,
+                            detectedAccountId = detectedAccountId,
+                            selectedAccountId = detectedAccountId
+                        )
+                    }
+                    is StatementParseResult.UnsupportedFormat -> {
+                        _statementImportState.value = StatementImportUiState.Error(result.message)
+                    }
+                    is StatementParseResult.Error -> {
+                        _statementImportState.value = StatementImportUiState.Error(result.message)
+                    }
+                    is StatementParseResult.PasswordRequired -> {
+                        _statementImportState.value = StatementImportUiState.PasswordRequired(current.fileName, result.wrongPassword)
+                    }
+                    is StatementParseResult.TableNeedsMapping -> {
+                        _statementImportState.value = StatementImportUiState.ColumnMapping(
+                            fileName = result.fileName,
+                            rows = result.rows,
+                            suggestedMapping = result.suggestedMapping,
+                            preamble = result.preamble,
+                            headerSignature = result.headerSignature,
+                            matchedSavedMapping = result.matchedSavedMapping,
+                            accountLast4Hint = result.accountLast4Hint,
+                            bankNameHint = result.bankNameHint
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.IO) {
+                    DetailedIngestionLog.recordError(
+                        context = ctx,
+                        source = DetailedIngestionLog.SOURCE_STATEMENT_IMPORT,
+                        step = "APPLY_COLUMN_MAPPING",
+                        throwable = e,
+                        summary = "Failed to parse table statement with selected column mapping"
+                    )
+                }
+                _statementImportState.value = StatementImportUiState.Error(
+                    e.message ?: "Failed to parse statement with selected columns."
+                )
+            }
+        }
     }
 
     fun recomputeStatementDuplicates(accountId: Long?) {
@@ -1525,11 +1708,16 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun findMatchingAccountId(
         statement: ParsedStatement,
-        allAccounts: List<AccountEntity>
+        allAccounts: List<AccountEntity>,
+        fallbackLast4: String? = null,
+        fallbackBankName: String? = null
     ): Long? {
-        val last4 = statement.accountLast4?.filter { it.isDigit() }?.takeLast(4)
+        val last4 = (statement.accountLast4?.takeIf { it.isNotBlank() } ?: fallbackLast4)
+            ?.filter { it.isDigit() }
+            ?.takeLast(4)
         if (last4.isNullOrBlank()) return null
-        val bankKey = AccountNormalizer.normalizeBank(statement.bankName).first
+        val effectiveBankName = statement.bankName.ifBlank { fallbackBankName.orEmpty() }
+        val bankKey = AccountNormalizer.normalizeBank(effectiveBankName).first
         val active = allAccounts.filter { !it.isArchived }
         val candidates = active.ifEmpty { allAccounts }
 

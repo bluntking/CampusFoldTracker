@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.4.0] - 2026-12-26
+
+### Added
+- **PennyWise AI Statement Parser Stack**: Ported `XlsxReader` (pure-Kotlin `.xlsx` reader with 32 MB zip-bomb cap, 20k row cap, and `date1904` detection), `StatementTableParser` (generic CSV/TSV/XLSX parsing via `com.opencsv:opencsv:5.12.0` with header/column auto-detection, interactive column-mapping UI in `StatementImportDialog`, and saved per-bank mappings in `AppPreferences`), `PdfTextExtractor`, `PdfParserFactory`, and 5 PDF parsers (`GPayPdfParser`, `PhonePePdfParser`, `PaytmPdfParser`, `SlicePdfParser`, `IciciBankPdfParser`) under AGPL-3.0 attribution. Legacy `.xls` files return a clear message prompting conversion to `.xlsx` or `.csv`.
+- **Fresh `AxisBankPdfParser`**: Built a clean Axis Bank Savings/Current PDF parser that tolerates security footers mentioning `"Credit Card"`, handles optional leading `S.No.` columns, `dd-MMM-yy` and numeric date formats, trailing branch names / `SOL` codes, running-balance DR/CR inference, and dual `sortByPosition` extraction fallback.
+- **Statement Parse Diagnostics & Error Export**: Logged every parse attempt (`SUCCESS`, `TABLE_DETECTED`, `PASSWORD_REQUIRED`, `UNSUPPORTED_FORMAT`, `ERROR`) to `DetailedIngestionLog` (file metadata, row counts, matched parser, header/snippet preview — never PDF passwords) and added a 1-tap **Export debug log** button in `StatementImportDialog` errors.
+
+### Fixed
+- **SMS Sync 49ms `runAttemptCount == 0` Failure (Samsung Android 17 / `sdkInt: 37`)**: Upgraded `androidx.work:work-runtime-ktx` from `2.9.1` to `2.12.0`, added WorkManager R8 keep rules (`ListenableWorker`, `CoroutineWorker`, `Worker`, `WorkerFactory`, and `com.campusfold.tracker.worker.**`) plus `WORKER_INIT` / `WORKER_STOPPED` lifecycle logging, consolidated hardened scanning logic into `InboxSmsScanner.scanInboxFromDate(...)`, and switched manual **Sync Now** / **Sync SMS from date** in `TransactionViewModel` to run directly in-process.
+
+### Removed
+- **Old Custom Statement Parsers**: Removed `AxisSavingsStatementParser`, `AxisCreditCardStatementParser`, `StatementNarrationHelper`, `CsvTokenizer`, `StatementParserRegistry`, `BankStatementParser`, and their legacy unit tests in favor of the PennyWise AI statement stack and fresh `AxisBankPdfParser`.
+
 ## [2.3.1] - 2026-12-25
 
 ### Fixed

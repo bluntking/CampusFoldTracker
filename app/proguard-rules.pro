@@ -31,7 +31,12 @@
 }
 -dontwarn kotlinx.coroutines.**
 
-# WorkManager Workers
+# WorkManager Workers & Reflection Classes
+-keep class androidx.work.ListenableWorker { *; }
+-keep class androidx.work.CoroutineWorker { *; }
+-keep class androidx.work.Worker { *; }
+-keep class androidx.work.WorkerFactory { *; }
+-keep class com.campusfold.tracker.worker.** { *; }
 -keep class * extends androidx.work.Worker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
@@ -56,3 +61,4 @@
 -dontwarn org.bouncycastle.**
 -dontwarn java.awt.**
 -dontwarn javax.imageio.**
+-dontwarn org.slf4j.impl.StaticLoggerBinder

@@ -32,16 +32,16 @@ object StatementDuplicateMatcher {
             IndexedTx(
                 index = idx,
                 tx = tx,
-                dateKey = StatementNarrationHelper.formatLocalDateKey(tx.timestamp, zoneId),
-                normRef = StatementNarrationHelper.normalizeReference(tx.reference),
-                normUpi = StatementNarrationHelper.normalizeReference(tx.upiRef),
+                dateKey = ParsedTransactionAdapter.formatLocalDateKey(tx.timestamp, zoneId),
+                normRef = ParsedTransactionAdapter.normalizeReference(tx.reference),
+                normUpi = ParsedTransactionAdapter.normalizeReference(tx.upiRef),
                 isDebitLike = isTransactionDebitLike(tx)
             )
         }
 
         return rows.map { row ->
-            val rowRef = StatementNarrationHelper.normalizeReference(row.reference)
-            val rowDateKey = StatementNarrationHelper.formatLocalDateKey(row.dateMillis, zoneId)
+            val rowRef = ParsedTransactionAdapter.normalizeReference(row.reference)
+            val rowDateKey = ParsedTransactionAdapter.formatLocalDateKey(row.dateMillis, zoneId)
             val rowIsDebitLike = row.direction == Direction.DEBIT
 
             // 1. Exact RRN / UPI Ref match
@@ -123,7 +123,7 @@ object StatementDuplicateMatcher {
 
         // Also check exact reference / upiRef / rawMessageHash collisions across the DB
         for (row in statement.rows) {
-            val ref = StatementNarrationHelper.normalizeReference(row.reference)
+            val ref = ParsedTransactionAdapter.normalizeReference(row.reference)
             if (ref != null) {
                 transactionDao.findByReference(ref)?.let { candidateMap.putIfAbsent(it.id, it) }
                 transactionDao.findByUpiRef(ref)?.let { candidateMap.putIfAbsent(it.id, it) }

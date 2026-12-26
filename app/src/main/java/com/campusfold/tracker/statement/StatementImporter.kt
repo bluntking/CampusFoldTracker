@@ -166,7 +166,7 @@ class StatementImporter(
                     continue
                 }
 
-                val normalizedRef = StatementNarrationHelper.normalizeReference(row.reference)
+                val normalizedRef = ParsedTransactionAdapter.normalizeReference(row.reference)
                 val effectiveAccount = targetAccount ?: resolved.account
                 val effectiveVendor = previewRow.resolvedVendor
                     .takeIf { it.isNotBlank() && it != row.merchantRaw }
@@ -431,7 +431,7 @@ class StatementImporter(
         targetAccount: AccountEntity?
     ): TransactionEntity {
         val edited = TransactionRepository.parseEditedFields(existing.editedFields)
-        val normalizedRef = StatementNarrationHelper.normalizeReference(row.reference)
+        val normalizedRef = ParsedTransactionAdapter.normalizeReference(row.reference)
 
         var newRef = existing.reference
         if ("reference" !in edited && newRef.isNullOrBlank() && normalizedRef != null) {

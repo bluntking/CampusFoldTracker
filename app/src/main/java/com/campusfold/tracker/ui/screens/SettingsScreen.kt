@@ -1482,7 +1482,7 @@ fun SyncAndDataSubScreen(
                         color = CampusFoldColors.textMuted
                     )
                     Text(
-                        text = "Import Axis Bank Savings, Current & Credit Card statements (CSV, TSV, PDF including password-protected). Processed 100% on-device.",
+                        text = "Import bank/card spreadsheets (CSV, TSV, XLSX) or PDFs (Axis Bank, GPay, PhonePe, Paytm, Slice, ICICI — including password-protected). Processed 100% on-device.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 17.sp
@@ -1542,7 +1542,7 @@ fun SyncAndDataSubScreen(
                     ) {
                         Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Import Statement (CSV / PDF)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Import Statement (CSV / XLSX / PDF)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1784,6 +1784,9 @@ fun SyncAndDataSubScreen(
             accounts = accounts,
             onSubmitPassword = { password -> viewModel.submitStatementPassword(password) },
             onAccountSelected = { accountId -> viewModel.recomputeStatementDuplicates(accountId) },
+            onConfirmColumnMapping = { mapping, remember ->
+                viewModel.confirmStatementColumnMapping(mapping, remember)
+            },
             onConfirmImport = { selectedRows, targetAccountId, createAccountHint, updateClosingBalance ->
                 viewModel.importStatementRows(
                     selectedRows = selectedRows,
@@ -1791,6 +1794,9 @@ fun SyncAndDataSubScreen(
                     createAccountHint = createAccountHint,
                     updateClosingBalance = updateClosingBalance
                 )
+            },
+            onExportDebugLog = {
+                detailedLogExportLauncher.launch(suggestedIngestionLogFilename())
             },
             onDismiss = { viewModel.dismissStatementImport() }
         )

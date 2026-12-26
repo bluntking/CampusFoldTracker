@@ -12,8 +12,8 @@ android {
         applicationId = "com.campusfold.tracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 231
-        versionName = "2.3.1"
+        versionCode = 240
+        versionName = "2.4.0"
         manifestPlaceholders["appName"] = "CampusFold"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -129,8 +129,11 @@ dependencies {
     // Parser Core (Financial SMS & notification parsing)
     implementation(project(":parser-core"))
 
-    // WorkManager
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // WorkManager (2.12.0 for kotlinx-coroutines 1.11.x & Android 16/17 compatibility)
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
+
+    // OpenCSV for RFC-4180 bank spreadsheet parsing (PennyWise AI statement stack)
+    implementation("com.opencsv:opencsv:5.12.0")
 
     // On-device PDF parsing (supports unencrypted & password-protected bank statements)
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
