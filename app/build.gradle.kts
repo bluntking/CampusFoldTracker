@@ -12,8 +12,8 @@ android {
         applicationId = "com.campusfold.tracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 240
-        versionName = "2.4.0"
+        versionCode = 241
+        versionName = "2.4.1"
         manifestPlaceholders["appName"] = "CampusFold"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

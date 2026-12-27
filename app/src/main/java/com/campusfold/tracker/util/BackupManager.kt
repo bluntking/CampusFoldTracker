@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import com.campusfold.tracker.data.AppDatabase
 import com.campusfold.tracker.data.entity.*
 import com.campusfold.tracker.data.pref.AppPreferences
+import com.campusfold.tracker.rules.RuleEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -650,6 +651,12 @@ object BackupManager {
                     }
                     if (list.isNotEmpty()) {
                         db.ruleDao().insertRules(list)
+                        val duplicateRuleIds = RuleEngine.findDuplicateRuleIdsToDelete(
+                            db.ruleDao().getAllRulesSync()
+                        )
+                        for (dupId in duplicateRuleIds) {
+                            db.ruleDao().deleteRuleById(dupId)
+                        }
                         restoredRules = list.size
                     }
                 }

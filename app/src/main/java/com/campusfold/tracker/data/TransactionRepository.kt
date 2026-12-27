@@ -1470,8 +1470,41 @@ class TransactionRepository(
         ruleDao.getAllRulesSync()
     }
 
+    private suspend fun upsertRuleInternal(rule: RuleEntity): Long {
+        val key = com.campusfold.tracker.rules.RuleEngine.buildDedupKey(rule)
+        if (key.isEmpty()) return ruleDao.insertRule(rule)
+
+        val existingMatches = ruleDao.getAllRulesSync().filter {
+            com.campusfold.tracker.rules.RuleEngine.buildDedupKey(it) == key
+        }
+        if (existingMatches.isEmpty()) return ruleDao.insertRule(rule)
+
+        val latest = existingMatches.maxBy { it.id }
+        ruleDao.updateRule(rule.copy(id = latest.id))
+        for (other in existingMatches) {
+            if (other.id != latest.id) {
+                ruleDao.deleteRuleById(other.id)
+            }
+        }
+        return latest.id
+    }
+
     suspend fun addRule(rule: RuleEntity): Long = withContext(Dispatchers.IO) {
-        ruleDao.insertRule(rule)
+        db.withTransaction {
+            upsertRuleInternal(rule)
+        }
+    }
+
+    suspend fun deduplicateExistingRules(): Int = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val duplicateIds = com.campusfold.tracker.rules.RuleEngine.findDuplicateRuleIdsToDelete(
+                ruleDao.getAllRulesSync()
+            )
+            for (id in duplicateIds) {
+                ruleDao.deleteRuleById(id)
+            }
+            duplicateIds.size
+        }
     }
 
     suspend fun updateRule(rule: RuleEntity) = withContext(Dispatchers.IO) {
@@ -1524,7 +1557,7 @@ class TransactionRepository(
                     enabled = true,
                     source = RuleSource.LEARNED
                 )
-                createdRuleId = ruleDao.insertRule(rule)
+                createdRuleId = db.withTransaction { upsertRuleInternal(rule) }
             }
         }
         // Case 2: Vendor Renamed
@@ -1551,7 +1584,7 @@ class TransactionRepository(
                 enabled = true,
                 source = RuleSource.LEARNED
             )
-            createdRuleId = ruleDao.insertRule(rule)
+            createdRuleId = db.withTransaction { upsertRuleInternal(rule) }
         }
         // Case 3: Account Fixed
         else if (oldTx.accountId != newTx.accountId && newTx.accountId != null) {
@@ -1578,7 +1611,7 @@ class TransactionRepository(
                     enabled = true,
                     source = RuleSource.LEARNED
                 )
-                createdRuleId = ruleDao.insertRule(rule)
+                createdRuleId = db.withTransaction { upsertRuleInternal(rule) }
             }
         }
 

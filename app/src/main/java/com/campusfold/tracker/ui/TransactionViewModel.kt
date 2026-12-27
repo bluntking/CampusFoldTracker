@@ -222,9 +222,10 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             true
         )
 
-        // Ensure default pre-seeded categories & mappings exist
+        // Ensure default pre-seeded categories & mappings exist and deduplicate rules
         viewModelScope.launch {
             repository.ensurePreseededData()
+            repository.deduplicateExistingRules()
         }
 
         // Initialize Local On-Device AI Manager
@@ -1775,7 +1776,7 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             try {
                 val id = repository.addRule(rule)
-                _statusMessage.value = "Rule created successfully"
+                _statusMessage.value = "Rule saved"
                 onComplete?.invoke(id)
             } catch (e: Exception) {
                 _statusMessage.value = "Error creating rule: ${e.message}"

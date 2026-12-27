@@ -85,6 +85,60 @@ object RuleEngine {
     }
 
     /**
+     * Builds a canonical deduplication key for a rule based on its normalized
+     * conditions and target action fields (action values are ignored so a newer
+     * rule for the same condition+action field replaces the older one).
+     * Returns "" for blank, malformed, or empty rules so they are never falsely merged.
+     */
+    fun buildDedupKey(rule: RuleEntity): String {
+        if (rule.conditionsJson.isBlank() || rule.actionsJson.isBlank()) return ""
+        val conditions = parseConditions(rule.conditionsJson)
+        val actions = parseActions(rule.actionsJson)
+        return buildDedupKey(conditions, actions)
+    }
+
+    fun buildDedupKey(conditions: List<RuleCondition>, actions: List<RuleAction>): String {
+        if (conditions.isEmpty() || actions.isEmpty()) return ""
+        val normalizedConditions = conditions
+            .map { cond ->
+                "${cond.field.name}|${cond.operator.name}|${cond.value.trim().lowercase(Locale.US)}|${cond.logicalOperator.name}"
+            }
+            .sorted()
+        val normalizedActions = actions
+            .map { action ->
+                if (action.actionType == ActionType.BLOCK) "BLOCK" else action.field.name
+            }
+            .distinct()
+            .sorted()
+        return "${normalizedConditions.joinToString("\u001f")}\u001e${normalizedActions.joinToString("\u001f")}"
+    }
+
+    /**
+     * Groups rules by non-empty [buildDedupKey] and returns the IDs of older duplicates
+     * to delete while retaining the highest-ID (latest) entry in each duplicate group.
+     */
+    fun findDuplicateRuleIdsToDelete(rules: List<RuleEntity>): List<Long> {
+        val idsToDelete = mutableListOf<Long>()
+        val grouped = rules
+            .mapNotNull { rule ->
+                val key = buildDedupKey(rule)
+                if (key.isEmpty()) null else key to rule
+            }
+            .groupBy(keySelector = { it.first }, valueTransform = { it.second })
+
+        for ((_, group) in grouped) {
+            if (group.size <= 1) continue
+            val keep = group.maxByOrNull { it.id } ?: continue
+            for (rule in group) {
+                if (rule.id != keep.id) {
+                    idsToDelete.add(rule.id)
+                }
+            }
+        }
+        return idsToDelete
+    }
+
+    /**
      * Evaluates active rules against the given transaction, raw SMS, and account.
      * Rules run in descending order of priority.
      * Any field listed in transaction.editedFields is strictly preserved and not modified by actions.

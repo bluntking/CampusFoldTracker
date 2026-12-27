@@ -1,9 +1,17 @@
 package com.campusfold.tracker.ui.sheets
 
 import android.app.DatePickerDialog
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -19,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -67,6 +77,8 @@ fun StatementImportDialog(
 
     val useWideDialog = state is StatementImportUiState.Ready || state is StatementImportUiState.ColumnMapping
     val isBusy = state is StatementImportUiState.Parsing || state is StatementImportUiState.Importing
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val maxDialogHeight = (screenHeight - 40.dp).coerceAtLeast(320.dp)
 
     Dialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
@@ -78,9 +90,14 @@ fun StatementImportDialog(
             modifier = if (useWideDialog) {
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 20.dp)
+                    .safeDrawingPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .heightIn(max = maxDialogHeight)
             } else {
-                Modifier.fillMaxWidth()
+                Modifier
+                    .fillMaxWidth()
+                    .safeDrawingPadding()
+                    .heightIn(max = maxDialogHeight)
             }
         ) {
             when (state) {
@@ -94,6 +111,7 @@ fun StatementImportDialog(
                 )
                 is StatementImportUiState.ColumnMapping -> ColumnMappingContent(
                     state = state,
+                    maxDialogHeight = maxDialogHeight,
                     onConfirmMapping = onConfirmColumnMapping,
                     onDismiss = onDismiss
                 )
@@ -305,7 +323,8 @@ private fun PasswordContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private enum class PreviewFilter { ALL, NEW, DUPLICATES }
+
 @Composable
 private fun ReadyPreviewContent(
     state: StatementImportUiState.Ready,
@@ -336,6 +355,8 @@ private fun ReadyPreviewContent(
     var selectedPreset by remember(state.fileName, state.statement) { mutableStateOf("ALL") }
     var updateClosingBalance by remember(state.fileName, state.statement) { mutableStateOf(false) }
     var accountMenuExpanded by remember { mutableStateOf(false) }
+    var showTransactionPreview by remember(state.fileName, state.statement) { mutableStateOf(false) }
+    var previewFilter by remember(state.fileName, state.statement) { mutableStateOf(PreviewFilter.ALL) }
 
     // Selection map keyed by index in state.previewRows; resets when duplicate matching refreshes.
     var rowSelections by remember(state.previewRows) {
@@ -349,9 +370,19 @@ private fun ReadyPreviewContent(
         }
     }
 
-    val dupVisibleCount = visibleEntries.count { it.second.duplicateOf != null }
+    val dupVisibleCount = remember(visibleEntries) { visibleEntries.count { it.second.duplicateOf != null } }
     val newVisibleCount = visibleEntries.size - dupVisibleCount
-    val selectedVisibleCount = visibleEntries.count { rowSelections[it.first] == true }
+    val selectedVisibleCount = remember(visibleEntries, rowSelections) {
+        visibleEntries.count { rowSelections[it.first] == true }
+    }
+
+    val filteredEntries = remember(visibleEntries, previewFilter) {
+        when (previewFilter) {
+            PreviewFilter.ALL -> visibleEntries
+            PreviewFilter.NEW -> visibleEntries.filter { it.second.duplicateOf == null }
+            PreviewFilter.DUPLICATES -> visibleEntries.filter { it.second.duplicateOf != null }
+        }
+    }
 
     val activeAccounts = remember(accounts, state.selectedAccountId) {
         accounts.filter { !it.isArchived || it.id == state.selectedAccountId }
@@ -386,410 +417,640 @@ private fun ReadyPreviewContent(
         ).show()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Default.Description,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(18.dp)
-                )
+    AnimatedContent(
+        targetState = showTransactionPreview,
+        transitionSpec = {
+            if (targetState) {
+                (slideInHorizontally(tween(200)) { it / 6 } + fadeIn(tween(200))) togetherWith
+                    (slideOutHorizontally(tween(180)) { -it / 6 } + fadeOut(tween(160)))
+            } else {
+                (slideInHorizontally(tween(200)) { -it / 6 } + fadeIn(tween(200))) togetherWith
+                    (slideOutHorizontally(tween(180)) { it / 6 } + fadeOut(tween(160)))
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${statement.bankName} · $typeLabel",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Text(
-                    text = state.fileName,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = "Close",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-
-        // Warnings banner
-        if (statement.warnings.isNotEmpty()) {
-            Surface(
-                color = CampusFoldColors.warnContainer,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = CampusFoldColors.onWarnContainer,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = statement.warnings.joinToString(" • "),
-                        fontSize = 11.sp,
-                        color = CampusFoldColors.onWarnContainer,
-                        lineHeight = 15.sp
-                    )
-                }
-            }
-        }
-
-        // Account selector dropdown
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(14.dp),
+        },
+        label = "StatementReadyViewTransition"
+    ) { inPreview ->
+        if (!inPreview) {
+            // ── Summary view ─────────────────────────────────────────────────
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { accountMenuExpanded = true }
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Pinned header
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Description,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Target account",
-                            fontSize = 10.sp,
+                            text = "${statement.bankName} · $typeLabel",
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
-                            color = CampusFoldColors.textMuted
+                            color = MaterialTheme.colorScheme.secondary
                         )
                         Text(
-                            text = selectedAccount?.displayName ?: "Auto-create: $autoCreateHint",
-                            fontSize = 12.sp,
+                            text = state.fileName,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (selectedAccount != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.secondary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Icon(
-                        Icons.Default.ArrowDropDown,
-                        contentDescription = "Select account",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            DropdownMenu(
-                expanded = accountMenuExpanded,
-                onDismissRequest = { accountMenuExpanded = false },
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            ) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            "Auto-create: $autoCreateHint",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.SemiBold
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
-                    },
-                    onClick = {
-                        accountMenuExpanded = false
-                        onAccountSelected(null)
                     }
-                )
-                activeAccounts.forEach { acc ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = acc.displayName + if (acc.id == state.detectedAccountId) " (matched)" else "",
-                                fontSize = 12.sp,
-                                color = if (acc.id == state.selectedAccountId) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
-                        },
-                        onClick = {
-                            accountMenuExpanded = false
-                            onAccountSelected(acc.id)
-                        }
-                    )
                 }
-            }
-        }
 
-        // Start Date Filter box + quick chips matching SyncFromDateDialog
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .clickable { openStartDatePicker() }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Start date filter",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                )
-                Text(
-                    text = startDateMillis?.let { "From ${dateFmt.format(Date(it))}" } ?: "All dates (${dateFmt.format(Date(earliestDateMillis))})",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-            Text(
-                "Change",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            DatePresetChip("All dates", selected = selectedPreset == "ALL") {
-                startDateMillis = null
-                selectedPreset = "ALL"
-            }
-            DatePresetChip("1st of month", selected = selectedPreset == "MONTH") {
-                startDateMillis = Calendar.getInstance().apply {
-                    set(Calendar.DAY_OF_MONTH, 1)
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
-                selectedPreset = "MONTH"
-            }
-            DatePresetChip("Last 30 days", selected = selectedPreset == "30D") {
-                startDateMillis = Calendar.getInstance().apply {
-                    add(Calendar.DAY_OF_MONTH, -30)
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
-                selectedPreset = "30D"
-            }
-            DatePresetChip("Last 90 days", selected = selectedPreset == "90D") {
-                startDateMillis = Calendar.getInstance().apply {
-                    add(Calendar.DAY_OF_MONTH, -90)
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
-                selectedPreset = "90D"
-            }
-        }
-
-        // Bulk controls & counts
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "$newVisibleCount new · $dupVisibleCount duplicate${if (dupVisibleCount == 1) "" else "s"}",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Select all new",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.clickable {
-                        val updated = rowSelections.toMutableMap()
-                        visibleEntries.forEach { (idx, preview) ->
-                            updated[idx] = preview.duplicateOf == null
-                        }
-                        rowSelections = updated
-                    }
-                )
-                Text("·", fontSize = 11.sp, color = CampusFoldColors.textMuted)
-                Text(
-                    text = "Clear all",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable {
-                        val updated = rowSelections.toMutableMap()
-                        visibleEntries.forEach { (idx, _) ->
-                            updated[idx] = false
-                        }
-                        rowSelections = updated
-                    }
-                )
-            }
-        }
-
-        // Scrollable preview rows
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 140.dp, max = 320.dp)
-        ) {
-            if (visibleEntries.isEmpty()) {
-                Box(
+                // Scrollable middle options
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "No transactions on or after the selected start date.",
-                        fontSize = 12.sp,
-                        color = CampusFoldColors.textMuted
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(vertical = 4.dp)
-                ) {
-                    itemsIndexed(visibleEntries, key = { _, entry -> "${entry.first}_${entry.second.row.rowFingerprint}" }) { listIdx, (origIdx, preview) ->
-                        val isChecked = rowSelections[origIdx] == true
-                        PreviewTransactionRow(
-                            preview = preview,
-                            checked = isChecked,
-                            dateFormatter = rowDateFmt,
-                            onToggle = { checked ->
-                                rowSelections = rowSelections.toMutableMap().apply { put(origIdx, checked) }
+                    // Warnings banner
+                    if (statement.warnings.isNotEmpty()) {
+                        Surface(
+                            color = CampusFoldColors.warnContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = CampusFoldColors.onWarnContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = statement.warnings.joinToString(" • "),
+                                    fontSize = 11.sp,
+                                    color = CampusFoldColors.onWarnContainer,
+                                    lineHeight = 15.sp
+                                )
                             }
+                        }
+                    }
+
+                    // Account selector dropdown
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { accountMenuExpanded = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Target account",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = CampusFoldColors.textMuted
+                                    )
+                                    Text(
+                                        text = selectedAccount?.displayName ?: "Auto-create: $autoCreateHint",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selectedAccount != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.secondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Icon(
+                                    Icons.Default.ArrowDropDown,
+                                    contentDescription = "Select account",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = accountMenuExpanded,
+                            onDismissRequest = { accountMenuExpanded = false },
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "Auto-create: $autoCreateHint",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                onClick = {
+                                    accountMenuExpanded = false
+                                    onAccountSelected(null)
+                                }
+                            )
+                            activeAccounts.forEach { acc ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = acc.displayName + if (acc.id == state.detectedAccountId) " (matched)" else "",
+                                            fontSize = 12.sp,
+                                            color = if (acc.id == state.selectedAccountId) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    onClick = {
+                                        accountMenuExpanded = false
+                                        onAccountSelected(acc.id)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Start date filter banner
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .clickable { openStartDatePicker() }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Start date filter",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            )
+                            Text(
+                                text = startDateMillis?.let { "From ${dateFmt.format(Date(it))}" } ?: "All dates (${dateFmt.format(Date(earliestDateMillis))})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        Text(
+                            "Change",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        if (listIdx < visibleEntries.lastIndex) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                thickness = 0.5.dp
+                    }
+
+                    // Single-row horizontally scrollable preset chips
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DatePresetChip("All dates", selected = selectedPreset == "ALL") {
+                            startDateMillis = null
+                            selectedPreset = "ALL"
+                        }
+                        DatePresetChip("1st of month", selected = selectedPreset == "MONTH") {
+                            startDateMillis = Calendar.getInstance().apply {
+                                set(Calendar.DAY_OF_MONTH, 1)
+                                set(Calendar.HOUR_OF_DAY, 0)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                            selectedPreset = "MONTH"
+                        }
+                        DatePresetChip("Last 30 days", selected = selectedPreset == "30D") {
+                            startDateMillis = Calendar.getInstance().apply {
+                                add(Calendar.DAY_OF_MONTH, -30)
+                                set(Calendar.HOUR_OF_DAY, 0)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                            selectedPreset = "30D"
+                        }
+                        DatePresetChip("Last 90 days", selected = selectedPreset == "90D") {
+                            startDateMillis = Calendar.getInstance().apply {
+                                add(Calendar.DAY_OF_MONTH, -90)
+                                set(Calendar.HOUR_OF_DAY, 0)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                            selectedPreset = "90D"
+                        }
+                    }
+
+                    // Review transactions entry row -> opens dedicated sub-menu
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clickable { showTransactionPreview = true }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.ReceiptLong,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Review transactions",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "$selectedVisibleCount of ${visibleEntries.size} selected",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                    )
+                                }
+                                Text(
+                                    text = "$newVisibleCount new · $dupVisibleCount duplicate${if (dupVisibleCount == 1) "" else "s"}",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                )
+                            }
+                            Icon(
+                                Icons.Default.ChevronRight,
+                                contentDescription = "Open transaction list",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    // Opt-in closing balance checkbox (unchecked by default)
+                    if (statement.closingBalancePaise != null) {
+                        val formattedBalance = CurrencyUtils.formatInr(statement.closingBalancePaise, includeSymbol = true)
+                        val asOfMillis = statement.closingBalanceAsOfMillis ?: statement.periodEndMillis ?: earliestDateMillis
+                        val asOfText = dateFmt.format(Date(asOfMillis))
+                        val balanceLabel = if (statement.statementType == StatementType.CREDIT_CARD) {
+                            "Update owed balance to $formattedBalance as of $asOfText"
+                        } else {
+                            "Update account balance to $formattedBalance as of $asOfText"
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .clickable { updateClosingBalance = !updateClosingBalance }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = updateClosingBalance,
+                                onCheckedChange = { updateClosingBalance = it },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = MaterialTheme.colorScheme.primary,
+                                    checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                                    uncheckedColor = MaterialTheme.colorScheme.outline
+                                ),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = balanceLabel,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 15.sp
                             )
                         }
                     }
                 }
-            }
-        }
 
-        // Opt-in closing balance checkbox (unchecked by default)
-        if (statement.closingBalancePaise != null) {
-            val formattedBalance = CurrencyUtils.formatInr(statement.closingBalancePaise, includeSymbol = true)
-            val asOfMillis = statement.closingBalanceAsOfMillis ?: statement.periodEndMillis ?: earliestDateMillis
-            val asOfText = dateFmt.format(Date(asOfMillis))
-            val balanceLabel = if (statement.statementType == StatementType.CREDIT_CARD) {
-                "Update owed balance to $formattedBalance as of $asOfText"
-            } else {
-                "Update account balance to $formattedBalance as of $asOfText"
+                // Pinned footer buttons (48dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .height(48.dp)
+                    ) {
+                        Text(
+                            "Cancel",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            val rowsToPass = visibleEntries.map { (idx, preview) ->
+                                preview.copy(isSelected = rowSelections[idx] == true)
+                            }
+                            onConfirmImport(
+                                rowsToPass,
+                                state.selectedAccountId,
+                                if (state.selectedAccountId == null) autoCreateHint else null,
+                                updateClosingBalance
+                            )
+                        },
+                        enabled = selectedVisibleCount > 0,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            disabledContentColor = CampusFoldColors.textMuted
+                        ),
+                        modifier = Modifier
+                            .weight(1.5f)
+                            .height(48.dp)
+                    ) {
+                        Text(
+                            text = if (selectedVisibleCount == 1) "Import 1 transaction" else "Import $selectedVisibleCount transactions",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
-
-            Row(
+        } else {
+            // ── Preview & selection sub-menu ─────────────────────────────────
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .clickable { updateClosingBalance = !updateClosingBalance }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Checkbox(
-                    checked = updateClosingBalance,
-                    onCheckedChange = { updateClosingBalance = it },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.primary,
-                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
-                        uncheckedColor = MaterialTheme.colorScheme.outline
-                    ),
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = balanceLabel,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    lineHeight = 15.sp
-                )
-            }
-        }
-
-        // Footer buttons
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .weight(0.9f)
-                    .height(48.dp)
-            ) {
-                Text("Cancel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Button(
-                onClick = {
-                    val rowsToPass = visibleEntries.map { (idx, preview) ->
-                        preview.copy(isSelected = rowSelections[idx] == true)
+                // Pinned header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(
+                        onClick = { showTransactionPreview = false },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
-                    onConfirmImport(
-                        rowsToPass,
-                        state.selectedAccountId,
-                        if (state.selectedAccountId == null) autoCreateHint else null,
-                        updateClosingBalance
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Review transactions",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "$selectedVisibleCount selected · $dupVisibleCount duplicate${if (dupVisibleCount == 1) "" else "s"}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Pinned single-row filter chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    DatePresetChip(
+                        label = "All (${visibleEntries.size})",
+                        selected = previewFilter == PreviewFilter.ALL
+                    ) { previewFilter = PreviewFilter.ALL }
+                    DatePresetChip(
+                        label = "New ($newVisibleCount)",
+                        selected = previewFilter == PreviewFilter.NEW
+                    ) { previewFilter = PreviewFilter.NEW }
+                    DatePresetChip(
+                        label = "Duplicates ($dupVisibleCount)",
+                        selected = previewFilter == PreviewFilter.DUPLICATES
+                    ) { previewFilter = PreviewFilter.DUPLICATES }
+                }
+
+                // Pinned bulk actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "$newVisibleCount new · $dupVisibleCount duplicate${if (dupVisibleCount == 1) "" else "s"}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CampusFoldColors.textMuted,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                     )
-                },
-                enabled = selectedVisibleCount > 0,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    disabledContentColor = CampusFoldColors.textMuted
-                ),
-                modifier = Modifier
-                    .weight(1.5f)
-                    .height(48.dp)
-            ) {
-                Text(
-                    text = if (selectedVisibleCount == 1) "Import 1 transaction" else "Import $selectedVisibleCount transactions",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Select all new",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.clickable {
+                                val updated = rowSelections.toMutableMap()
+                                visibleEntries.forEach { (idx, preview) ->
+                                    updated[idx] = preview.duplicateOf == null
+                                }
+                                rowSelections = updated
+                            }
+                        )
+                        Text("·", fontSize = 11.sp, color = CampusFoldColors.textMuted)
+                        Text(
+                            text = "Clear all",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clickable {
+                                val updated = rowSelections.toMutableMap()
+                                visibleEntries.forEach { (idx, _) ->
+                                    updated[idx] = false
+                                }
+                                rowSelections = updated
+                            }
+                        )
+                    }
+                }
+
+                // Flexible scrollable list
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                ) {
+                    if (filteredEntries.isEmpty()) {
+                        val emptyMessage = when (previewFilter) {
+                            PreviewFilter.DUPLICATES -> "No duplicates found."
+                            PreviewFilter.NEW -> "No new transactions found."
+                            PreviewFilter.ALL -> "No transactions on or after the selected start date."
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = emptyMessage,
+                                fontSize = 12.sp,
+                                color = CampusFoldColors.textMuted
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(vertical = 4.dp)
+                        ) {
+                            itemsIndexed(
+                                filteredEntries,
+                                key = { _, entry -> "${entry.first}_${entry.second.row.rowFingerprint}" }
+                            ) { listIdx, (origIdx, preview) ->
+                                val isChecked = rowSelections[origIdx] == true
+                                PreviewTransactionRow(
+                                    preview = preview,
+                                    checked = isChecked,
+                                    dateFormatter = rowDateFmt,
+                                    onToggle = { checked ->
+                                        rowSelections = rowSelections.toMutableMap().apply { put(origIdx, checked) }
+                                    }
+                                )
+                                if (listIdx < filteredEntries.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        thickness = 0.5.dp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Pinned footer buttons (48dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showTransactionPreview = false },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .height(48.dp)
+                    ) {
+                        Text(
+                            "Back",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Button(
+                        onClick = { showTransactionPreview = false },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier
+                            .weight(1.5f)
+                            .height(48.dp)
+                    ) {
+                        Text(
+                            text = "Done ($selectedVisibleCount)",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }
@@ -1076,6 +1337,7 @@ private fun SummaryStatRow(label: String, value: String, valueColor: Color) {
 @Composable
 private fun ColumnMappingContent(
     state: StatementImportUiState.ColumnMapping,
+    maxDialogHeight: Dp,
     onConfirmMapping: (mapping: StatementColumnMapping, rememberMapping: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1164,7 +1426,7 @@ private fun ColumnMappingContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 680.dp)
+            .heightIn(max = maxDialogHeight)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

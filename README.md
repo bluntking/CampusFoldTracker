@@ -38,6 +38,7 @@
 ### 4. ⚙️ Rules Engine & Learned Associations
 - **Custom Transaction Rules:** Create declarative rules with flexible conditions (`CONTAINS`, `EQUALS`, `STARTS_WITH`, `REGEX`) across transaction fields (`RAW_MERCHANT`, `SMS_BODY`, `ACCOUNT`, `AMOUNT`) to automatically reassign categories, rewrite vendor names, or block noise transactions.
 - **Learned Rules:** System learns category associations as you manually categorize transactions, automatically applying them to future transactions from the same vendor.
+- **Automatic Rule Deduplication:** Updating or learning a rule with the same condition and action field (case-insensitive) updates the latest entry in place and removes older duplicates. Existing duplicates are also cleaned up on app startup and after backup restore.
 
 ### 5. 🔀 Duplicate Account Auto-Merge & Manual Merging
 - **Confidence Scoring:** Automatically identifies duplicate financial accounts (e.g., matching bank identifier and last 4 digits). High-confidence matches are eligible for automatic merging, while ambiguous pairs are surfaced as suggested merges.
@@ -86,7 +87,7 @@
 
 ### 13. 📄 On-Device Bank Statement Importer
 - **Supported Formats:** Imports bank and card spreadsheets (**CSV, TSV, and XLSX**) via the generic column-auto-detecting `StatementTableParser` (OpenCSV + pure-Kotlin `XlsxReader`) with saved per-bank column mappings, plus **6 PDF parsers** (**Axis Bank Savings/Current**, **GPay**, **PhonePe**, **Paytm**, **Slice**, and **ICICI Bank**, including password-protected PDFs) under **Settings > Sync & Data > Bank Statement Import**. Legacy binary `.xls` files are not supported (save as `.xlsx` or `.csv`).
-- **Column Mapping & Preview Controls:** Spreadsheet imports auto-detect header rows, date/amount columns, and formats with an interactive mapper and sample row preview; mappings can be remembered per bank header signature. Transaction previews auto-match the target account by last 4 digits (with a manual dropdown override), filter rows with a start date picker and quick range chips, toggle individual rows or select all new transactions, and offer an unchecked-by-default option to update the account balance anchor from the closing balance (or total payment due for credit cards).
+- **Column Mapping & Preview Controls:** Spreadsheet imports auto-detect header rows, date/amount columns, and formats with an interactive mapper (height-capped to screen size) and sample row preview; mappings can be remembered per bank header signature. Statement import uses a compact summary view (target account override, single-row scrollable start date chips, balance update toggle, and pinned Cancel/Import buttons) paired with a dedicated **Review transactions** sub-menu featuring All/New/Duplicates filter chips, Select all new/Clear all, and a flexible scrollable list with pinned Back/Done buttons.
 - **Duplicate Matching & Enrichment:** Flags matches against existing SMS, email, manual, and previously imported statement rows (RRN/UPI ref first, then same calendar day + account + amount + direction, then row fingerprint) using 1-to-1 consumption. Duplicate rows start unchecked; keeping one checked enriches the existing transaction instead of inserting a copy.
 - **Offline Privacy & Diagnostics:** All statement parsing runs on-device using `pdfbox-android` for PDFs. PDF passwords stay strictly in memory for the current unlock attempt and are never written to DataStore, Room, or logs. Parse attempts log diagnostic metadata (`SUCCESS`, `TABLE_DETECTED`, `PASSWORD_REQUIRED`, `UNSUPPORTED_FORMAT`, `ERROR`) to the local ingestion log with a 1-tap **Export debug log** button on errors.
 
@@ -95,7 +96,7 @@
 ## 📲 Setup Guide
 
 ### Step 1: Install the APK
-1. Download the latest `CampusFold-2.4.0.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
+1. Download the latest `CampusFold-2.4.1.apk` from [GitHub Releases](https://github.com/bluntking/CampusFoldTracker/releases).
 2. Open the downloaded APK on your Android device to install or update in-place.
 
 ### Step 2: Permissions

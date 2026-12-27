@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.4.1] - 2026-12-27
+
+### Fixed
+- **Duplicate vendor rules:** Setting a learned or manual rule for the same condition and action field (case-insensitive) now updates the latest entry in place and removes older duplicates. Added automatic cleanup for existing duplicate rules on startup and after backup restore.
+- **Cut-off action buttons in Statement Import:** Bounded the modal to screen height with system-bar and IME padding and split the dialog into a compact summary view (target account, start date filter on a single scrollable chip row, **Review transactions** entry, balance update toggle, and pinned Cancel/Import footer) plus a dedicated **Review transactions** sub-menu with All/New/Duplicates filter chips, Select all new/Clear all, and a flexible scrollable list with pinned Back/Done buttons.
+- **Column mapping dialog height:** Applied the same dynamic screen-height bound to `ColumnMappingContent` so column mapping footer buttons stay visible on smaller screens.
+
 ## [2.4.0] - 2026-12-26
 
 ### Added
