@@ -1,8 +1,8 @@
 package com.campusfold.tracker.data.merge
 
-import androidx.room.withTransaction
-import com.campusfold.tracker.ai.AiFallbackService
 import com.campusfold.tracker.data.AppDatabase
+import com.campusfold.tracker.data.RoomTransactionRunner
+import com.campusfold.tracker.data.TransactionRunner
 import com.campusfold.tracker.data.dao.*
 import com.campusfold.tracker.data.entity.*
 import org.json.JSONArray
@@ -32,28 +32,11 @@ class AccountMergeManager(
     private val mergeLogDao: MergeLogDao = db.mergeLogDao(),
     private val notSamePairDao: NotSamePairDao = db.notSamePairDao(),
     private val transactionDao: TransactionDao = db.transactionDao(),
-    private val aiFallbackService: AiFallbackService? = null,
-    private val transactionRunner: (suspend (suspend () -> Any?) -> Any?)? = null
+    private val mergeAdvisor: MergeAdvisor? = null,
+    private val transactionRunner: TransactionRunner = RoomTransactionRunner(db)
 ) {
 
-    @Suppress("UNCHECKED_CAST")
-    private suspend fun <T> runInTransaction(block: suspend () -> T): T {
-        if (transactionRunner != null) {
-            return transactionRunner.invoke { block() } as T
-        }
-        val hasOpenHelper = try {
-            db.openHelper
-            true
-        } catch (_: Throwable) {
-            false
-        }
-        return if (hasOpenHelper) {
-            db.withTransaction { block() }
-        } else {
-            // Test-only FakeAppDatabase without an initialized Room openHelper
-            block()
-        }
-    }
+    private suspend fun <T> runInTransaction(block: suspend () -> T): T = transactionRunner.run(block)
 
     companion object {
         fun hasEditedNameOrType(account: AccountEntity): Boolean {
@@ -170,6 +153,51 @@ class AccountMergeManager(
                 list
             } catch (_: Exception) {
                 emptyList()
+            }
+        }
+
+        fun serializeNotSamePairs(pairs: List<NotSamePairEntity>): String {
+            val arr = JSONArray()
+            pairs.forEach { pair ->
+                arr.put(JSONObject().apply {
+                    put("accountIdA", pair.accountIdA)
+                    put("accountIdB", pair.accountIdB)
+                })
+            }
+            return arr.toString()
+        }
+
+        fun deserializeNotSamePairs(jsonStr: String?): List<NotSamePairEntity> {
+            if (jsonStr.isNullOrBlank()) return emptyList()
+            return try {
+                val arr = JSONArray(jsonStr)
+                val list = mutableListOf<NotSamePairEntity>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    list.add(
+                        NotSamePairEntity(
+                            accountIdA = obj.getLong("accountIdA"),
+                            accountIdB = obj.getLong("accountIdB")
+                        )
+                    )
+                }
+                list
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+        private fun parseEditedFields(jsonStr: String): MutableSet<String> {
+            if (jsonStr.isBlank() || jsonStr == "[]") return linkedSetOf()
+            return try {
+                val arr = JSONArray(jsonStr)
+                val set = linkedSetOf<String>()
+                for (i in 0 until arr.length()) {
+                    set.add(arr.getString(i))
+                }
+                set
+            } catch (_: Exception) {
+                linkedSetOf()
             }
         }
 
@@ -352,8 +380,8 @@ class AccountMergeManager(
         }
 
         // Case D: AI Suggestions (Local AI Fallback check)
-        if (aiFallbackService != null && aiFallbackService.isAiAvailable() && (sameBankKey || stringSimilarity(a.bankName, b.bankName) >= 0.80)) {
-            val aiJudgment = aiFallbackService.judgeDuplicateAccounts(a.displayName, a.bankName, a.last4, b.displayName, b.bankName, b.last4)
+        if (mergeAdvisor != null && mergeAdvisor.isAiAvailable() && (sameBankKey || stringSimilarity(a.bankName, b.bankName) >= 0.80)) {
+            val aiJudgment = mergeAdvisor.judgeDuplicateAccounts(a.displayName, a.bankName, a.last4, b.displayName, b.bankName, b.last4)
             if (aiJudgment) {
                 // AI-only match is NEVER auto-merged, strictly Suggested
                 return DuplicatePair(
@@ -459,9 +487,38 @@ class AccountMergeManager(
 
         val finalCreditLimit = if (surviving.creditLimitPaise > 0L) surviving.creditLimitPaise else merged.creditLimitPaise
 
+        // Preserve opening balance / owed anchor fields (prefer surviving if anchored, else merged)
+        val finalOpeningBalancePaise: Long
+        val finalOpeningOwedPaise: Long
+        val finalOpeningAsOf: Long
+        val finalAnchorSet: Boolean
+        if (surviving.anchorSet) {
+            finalOpeningBalancePaise = surviving.openingBalancePaise
+            finalOpeningOwedPaise = surviving.openingOwedPaise
+            finalOpeningAsOf = surviving.openingAsOf
+            finalAnchorSet = true
+        } else if (merged.anchorSet) {
+            finalOpeningBalancePaise = merged.openingBalancePaise
+            finalOpeningOwedPaise = merged.openingOwedPaise
+            finalOpeningAsOf = merged.openingAsOf
+            finalAnchorSet = true
+        } else {
+            finalOpeningBalancePaise = surviving.openingBalancePaise
+            finalOpeningOwedPaise = surviving.openingOwedPaise
+            finalOpeningAsOf = surviving.openingAsOf
+            finalAnchorSet = false
+        }
+
         val finalDisplayName = overrideDisplayName ?: surviving.displayName
         val finalType = overrideType ?: surviving.type
         val finalLast4 = overrideLast4 ?: (if (surviving.last4.isNotBlank()) surviving.last4 else merged.last4)
+
+        val updatedEditedFields = parseEditedFields(surviving.editedFields).apply {
+            if (overrideDisplayName != null) add("displayName")
+            if (overrideType != null) add("type")
+            if (overrideLast4 != null) add("last4")
+        }
+        val finalEditedFieldsJson = JSONArray(updatedEditedFields.toList()).toString()
 
         val updatedSurviving = surviving.copy(
             displayName = finalDisplayName,
@@ -470,32 +527,59 @@ class AccountMergeManager(
             balancePaise = finalBalancePaise,
             balanceAsOf = finalBalanceAsOf,
             balanceSource = finalBalanceSource,
-            creditLimitPaise = finalCreditLimit
+            creditLimitPaise = finalCreditLimit,
+            editedFields = finalEditedFieldsJson,
+            openingBalancePaise = finalOpeningBalancePaise,
+            openingOwedPaise = finalOpeningOwedPaise,
+            openingAsOf = finalOpeningAsOf,
+            anchorSet = finalAnchorSet
         )
         accountDao.updateAccount(updatedSurviving)
+
+        // Snapshot surviving account's pre-merge aliases before moving merged aliases
+        val survivingAliasesBeforeMerge = accountAliasDao.getAliasesForAccountSync(surviving.id)
 
         // 3. Move existing aliases from merged to surviving without PK collision
         val mergedAliases = accountAliasDao.getAliasesForAccountSync(merged.id)
         if (mergedAliases.isNotEmpty()) {
-            accountAliasDao.insertAliases(mergedAliases.map { it.copy(accountId = surviving.id) })
+            accountAliasDao.insertAliases(
+                mergedAliases.map {
+                    it.copy(
+                        accountId = surviving.id,
+                        bankKey = it.bankKey.trim().lowercase(Locale.US),
+                        last4 = it.last4.trim()
+                    )
+                }
+            )
             accountAliasDao.deleteAliasesForAccount(merged.id)
         }
 
         // 4. Record merged account's own identifier as an alias for surviving account
-        if (merged.bankKey.isNotBlank() && merged.last4.isNotBlank()) {
+        val normMergedBankKey = merged.bankKey.trim().lowercase(Locale.US)
+        val normMergedLast4 = merged.last4.trim()
+        if (normMergedBankKey.isNotBlank() && normMergedLast4.isNotBlank()) {
             accountAliasDao.insertAlias(
                 AccountAliasEntity(
                     accountId = surviving.id,
-                    bankKey = merged.bankKey,
-                    last4 = merged.last4
+                    bankKey = normMergedBankKey,
+                    last4 = normMergedLast4
                 )
             )
         }
 
-        // 5. Snapshot and create merge_log entry
+        // 5. Snapshot not_same_pairs touching merged account before ON DELETE CASCADE removes them
+        val deletedNotSamePairs = notSamePairDao.getAllNotSamePairsSync().filter {
+            it.accountIdA == merged.id || it.accountIdB == merged.id
+        }
+
+        // 6. Snapshot and create merge_log entry
         val snapshotJson = serializeAccountSnapshot(merged)
         val survivingSnapshotJson = serializeAccountSnapshot(surviving)
         val mergedAliasesJson = serializeAliases(mergedAliases)
+        val survivingAliasesJson = serializeAliases(survivingAliasesBeforeMerge)
+        val deletedNotSamePairsJson = if (deletedNotSamePairs.isNotEmpty()) {
+            serializeNotSamePairs(deletedNotSamePairs)
+        } else null
         val movedTxIdsJson = serializeMovedTransactionIds(movedTxIds)
 
         val logId = mergeLogDao.insertMergeLog(
@@ -507,11 +591,13 @@ class AccountMergeManager(
                 createdAt = System.currentTimeMillis(),
                 undoneAt = null,
                 survivingAccountSnapshot = survivingSnapshotJson,
-                mergedAliasesJson = mergedAliasesJson
+                mergedAliasesJson = mergedAliasesJson,
+                deletedNotSamePairsJson = deletedNotSamePairsJson,
+                survivingAliasesJson = survivingAliasesJson
             )
         )
 
-        // 6. Delete merged account
+        // 7. Delete merged account
         accountDao.deleteAccount(merged)
 
         logId
@@ -519,18 +605,30 @@ class AccountMergeManager(
 
     /**
      * Undoes a previous merge, restoring the original merged account, surviving account state,
-     * aliases, and moved transactions.
+     * aliases, not-same pairs, and moved transactions.
      */
     suspend fun undoMerge(mergeLogId: Long): Boolean = runInTransaction {
         val log = mergeLogDao.getMergeLogById(mergeLogId) ?: return@runInTransaction false
         if (log.undoneAt != null) return@runInTransaction false
 
+        // Guard against chained merges: surviving account must still exist and have no newer active merge
+        val currentSurviving = accountDao.getAccountById(log.survivingAccountId)
+            ?: return@runInTransaction false
+        val hasNewerActiveMerge = mergeLogDao.getAllActiveMergeLogsSync().any { other ->
+            other.id != log.id &&
+                other.survivingAccountId == log.survivingAccountId &&
+                (other.createdAt > log.createdAt || (other.createdAt == log.createdAt && other.id > log.id))
+        }
+        if (hasNewerActiveMerge) return@runInTransaction false
+
         val restoredAccount = deserializeAccountSnapshot(log.mergedAccountSnapshot)
 
         // 1. Restore surviving account's pre-merge state if snapshotted
-        log.survivingAccountSnapshot?.let { snap ->
-            accountDao.updateAccount(deserializeAccountSnapshot(snap))
-        }
+        val survivingBaseline = log.survivingAccountSnapshot?.let { snap ->
+            val deserialized = deserializeAccountSnapshot(snap)
+            accountDao.updateAccount(deserialized)
+            deserialized
+        } ?: currentSurviving
 
         // 2. Re-insert the restored account
         accountDao.insertAccount(restoredAccount)
@@ -543,25 +641,50 @@ class AccountMergeManager(
             }
         }
 
-        // 4. Remove the alias created during merge and restore merged account's original aliases
-        if (restoredAccount.bankKey.isNotBlank() && restoredAccount.last4.isNotBlank()) {
+        // 4. Remove aliases added during merge only if they did not already belong to surviving account
+        val preExistingSurvivingAliasKeys = buildSet {
+            deserializeAliases(log.survivingAliasesJson, log.survivingAccountId).forEach { alias ->
+                add(alias.bankKey.trim().lowercase(Locale.US) to alias.last4.trim())
+            }
+            if (survivingBaseline.bankKey.isNotBlank() && survivingBaseline.last4.isNotBlank()) {
+                add(survivingBaseline.bankKey.trim().lowercase(Locale.US) to survivingBaseline.last4.trim())
+            }
+        }
+
+        val normRestoredKey = restoredAccount.bankKey.trim().lowercase(Locale.US)
+        val normRestoredLast4 = restoredAccount.last4.trim()
+        if (normRestoredKey.isNotBlank() && normRestoredLast4.isNotBlank() &&
+            (normRestoredKey to normRestoredLast4) !in preExistingSurvivingAliasKeys
+        ) {
             accountAliasDao.deleteAlias(
                 AccountAliasEntity(
                     accountId = log.survivingAccountId,
-                    bankKey = restoredAccount.bankKey,
-                    last4 = restoredAccount.last4
+                    bankKey = normRestoredKey,
+                    last4 = normRestoredLast4
                 )
             )
         }
         val originalAliases = deserializeAliases(log.mergedAliasesJson, restoredAccount.id)
         if (originalAliases.isNotEmpty()) {
             originalAliases.forEach { alias ->
-                accountAliasDao.deleteAlias(alias.copy(accountId = log.survivingAccountId))
+                val aliasKey = alias.bankKey.trim().lowercase(Locale.US) to alias.last4.trim()
+                if (aliasKey !in preExistingSurvivingAliasKeys) {
+                    accountAliasDao.deleteAlias(alias.copy(accountId = log.survivingAccountId))
+                }
             }
             accountAliasDao.insertAliases(originalAliases)
         }
 
-        // 5. Mark merge log as undone
+        // 5. Restore not_same_pairs that were cascaded when merged account was deleted
+        val restoredPairs = deserializeNotSamePairs(log.deletedNotSamePairsJson)
+        for (pair in restoredPairs) {
+            val otherId = if (pair.accountIdA == restoredAccount.id) pair.accountIdB else pair.accountIdA
+            if (accountDao.getAccountById(otherId) != null) {
+                notSamePairDao.insertPair(pair)
+            }
+        }
+
+        // 6. Mark merge log as undone
         mergeLogDao.markUndone(log.id, System.currentTimeMillis())
 
         true

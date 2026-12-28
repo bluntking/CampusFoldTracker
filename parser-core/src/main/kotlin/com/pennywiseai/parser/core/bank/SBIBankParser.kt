@@ -74,10 +74,15 @@ class SBIBankParser : BaseIndianBankParser() {
 
             // Determine transaction type based on message content
             val transactionType = when {
-                // Payment TO credit card (reducing debt)
-                normalizedBody.contains("payment of", ignoreCase = true) &&
-                        normalizedBody.contains("credited to your SBI Credit Card", ignoreCase = true) -> {
-                    TransactionType.INCOME  // Payment received by credit card
+                // Explicit refund, reversal, or payment/credit TO credit card (reducing debt)
+                normalizedBody.contains("refund", ignoreCase = true) ||
+                        normalizedBody.contains("reversed", ignoreCase = true) ||
+                        normalizedBody.contains("reversal", ignoreCase = true) ||
+                        normalizedBody.contains("credited to your SBI Credit Card", ignoreCase = true) ||
+                        normalizedBody.contains("credited to your card", ignoreCase = true) ||
+                        (normalizedBody.contains("payment of", ignoreCase = true) &&
+                            normalizedBody.contains("credited", ignoreCase = true)) -> {
+                    TransactionType.INCOME  // Refund/reversal/payment received by credit card
                 }
                 // Credit card spending
                 normalizedBody.contains("spent on", ignoreCase = true) ||
@@ -107,9 +112,9 @@ class SBIBankParser : BaseIndianBankParser() {
     }
 
     private fun normalizeUnicodeText(text: String): String {
-        // NFKD decomposes Unicode Math Sans-Serif characters to ASCII equivalents
+        // NFKD decomposes Unicode Math Sans-Serif characters to ASCII equivalents (preserving ₹)
         return Normalizer.normalize(text, Normalizer.Form.NFKD)
-            .replace(Regex("[^\\p{ASCII}]"), "")
+            .replace(Regex("[^\\p{ASCII}₹]"), "")
     }
 
     private fun extractCreditCardMerchant(message: String): String? {

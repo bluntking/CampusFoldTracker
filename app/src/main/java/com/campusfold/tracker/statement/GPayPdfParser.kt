@@ -20,6 +20,9 @@ class GPayPdfParser : PdfStatementParser {
     companion object {
         private const val TAG = "GPayPdfParser"
         private const val DATE_FORMAT_PATTERN = "dd MMM, yyyy hh:mm a"
+        private val NBSP_REGEX = Regex("""\p{Zs}""")
+        private val WHITESPACE_COLLAPSE = Regex("""\s+""")
+        private val SPLIT_ANCHOR_AMOUNT_REGEX = Regex("""\s+((?:₹|Rs\.?)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?)$""")
     }
 
     private val IST = TimeZone.getTimeZone("Asia/Kolkata")
@@ -42,7 +45,7 @@ class GPayPdfParser : PdfStatementParser {
     }
 
     override fun parse(text: String): List<ParsedTransaction> {
-        val blocks = splitIntoBlocks(text.replace(Regex("""\p{Zs}"""), " "))
+        val blocks = splitIntoBlocks(text.replace(NBSP_REGEX, " "))
         return blocks.mapIndexedNotNull { index, block -> parseBlock(block, index) }
     }
 
@@ -140,6 +143,10 @@ class GPayPdfParser : PdfStatementParser {
         val merchant = extractMerchant(anchorLine, isExpense) ?: return null
         val amount = extractAmount(lines) ?: return null
         val timestamp = extractTimestamp(lines, merchant)
+        if (timestamp == null) {
+            Log.w(TAG, "Skipping GPay PDF block #$index for '$merchant' with unparseable timestamp")
+            return null
+        }
         val upiId = lines.firstNotNullOfOrNull { upiIdRegex.find(it)?.groupValues?.get(1) }
         val account = extractAccountInfo(lines.drop(lines.indexOf(anchorLine) + 1))
 
@@ -152,7 +159,7 @@ class GPayPdfParser : PdfStatementParser {
             balance = null,
             smsBody = block,
             sender = "GPay PDF",
-            timestamp = timestamp ?: System.currentTimeMillis(),
+            timestamp = timestamp,
             bankName = account.bankName ?: "Google Pay"
         )
     }
@@ -197,7 +204,7 @@ class GPayPdfParser : PdfStatementParser {
         }
 
         val dateClean = dateLine.trimEnd(',', ' ')
-        val timeClean = timeLine.replace(Regex("""\s+"""), " ").uppercase(Locale.ROOT)
+        val timeClean = timeLine.replace(WHITESPACE_COLLAPSE, " ").uppercase(Locale.ROOT)
         val combined = if (fullDateLineRegex.matches(dateLine)) {
             "$dateClean $timeClean"
         } else {
@@ -215,7 +222,7 @@ class GPayPdfParser : PdfStatementParser {
     }
 
     private fun splitAnchorAndAmount(value: String): RowParts {
-        val amountMatch = Regex("""\s+((?:₹|Rs\.?)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?)$""")
+        val amountMatch = SPLIT_ANCHOR_AMOUNT_REGEX
             .find(value)
             ?: return RowParts(value.trim(), null)
         return RowParts(value.substring(0, amountMatch.range.first).trim(), amountMatch.groupValues[1].trim())

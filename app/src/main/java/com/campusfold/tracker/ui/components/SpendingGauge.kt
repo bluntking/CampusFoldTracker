@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -90,7 +92,10 @@ fun SpendingGauge(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(160.dp),
+            .heightIn(min = 160.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Monthly spending ${currencyFormatter.format(spent)} of ${currencyFormatter.format(budgetLimit)} limit. Status: $statusText."
+            },
         contentAlignment = Alignment.Center
     ) {
         val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -131,7 +136,7 @@ fun SpendingGauge(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 6.dp),
+                .padding(top = 56.dp, bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(

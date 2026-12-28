@@ -16,8 +16,7 @@ import androidx.room.Index
         )
     ],
     indices = [
-        Index(value = ["bankKey", "last4"]),
-        Index(value = ["accountId"])
+        Index(value = ["bankKey", "last4"])
     ]
 )
 data class AccountAliasEntity(

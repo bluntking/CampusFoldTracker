@@ -17,12 +17,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.campusfold.tracker.R
 import com.campusfold.tracker.data.entity.AccountEntity
 import com.campusfold.tracker.data.entity.AccountType
 import com.campusfold.tracker.data.entity.MergeLogEntity
@@ -81,20 +83,19 @@ fun AutoMergedCard(
                         text = "ACCOUNTS AUTO-MERGED",
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         color = onAutoMerge
                     )
                 }
 
                 IconButton(
-                    onClick = { onDismiss(mergeLog.id) },
-                    modifier = Modifier.size(28.dp)
+                    onClick = { onDismiss(mergeLog.id) }
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Dismiss",
                         tint = onAutoMerge.copy(alpha = 0.72f),
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -128,7 +129,7 @@ fun AutoMergedCard(
                         contentColor = MaterialTheme.colorScheme.onSecondary
                     ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.height(32.dp)
+                    modifier = Modifier.heightIn(min = 36.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Undo,
@@ -181,20 +182,19 @@ fun SuggestedDuplicateCard(
                         text = if (pair.isAiOnly) "AI SUGGESTED DUPLICATE" else "POSSIBLE DUPLICATE ACCOUNTS",
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         color = onWarn
                     )
                 }
 
                 IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(28.dp)
+                    onClick = onDismiss
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Dismiss",
                         tint = onWarn.copy(alpha = 0.72f),
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -244,18 +244,18 @@ fun SuggestedDuplicateCard(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier.height(32.dp)
+                    modifier = Modifier.heightIn(min = 36.dp)
                 ) {
-                    Text("Not the same", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Not the same", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(
                         onClick = onDismiss,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp)
+                        modifier = Modifier.heightIn(min = 36.dp)
                     ) {
-                        Text("Dismiss", fontSize = 10.sp, color = onWarn.copy(alpha = 0.78f))
+                        Text("Dismiss", fontSize = 11.sp, color = onWarn.copy(alpha = 0.78f))
                     }
 
                     Button(
@@ -266,7 +266,7 @@ fun SuggestedDuplicateCard(
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp)
+                        modifier = Modifier.heightIn(min = 36.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.CallMerge,
@@ -309,7 +309,7 @@ fun AccountComparisonBox(
             ) {
                 Text(
                     text = account.bankName,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -318,7 +318,7 @@ fun AccountComparisonBox(
                     Text(
                         text = "••${account.last4}",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         color = CampusFoldColors.textMuted
                     )
                 }
@@ -328,7 +328,7 @@ fun AccountComparisonBox(
                 text = account.type.name,
                 bgColor = if (account.type == AccountType.CREDIT_CARD) CampusFoldColors.ccBillContainer else CampusFoldColors.incomeContainer,
                 textColor = if (account.type == AccountType.CREDIT_CARD) CampusFoldColors.onCcBillContainer else CampusFoldColors.onIncomeContainer,
-                fontSize = 8.sp
+                fontSize = 11.sp
             )
         }
     }
@@ -401,8 +401,13 @@ fun ManualMergeAccountsDialog(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary
                     )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = null, tint = CampusFoldColors.textMuted, modifier = Modifier.size(16.dp))
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.cd_close_merge_dialog),
+                            tint = CampusFoldColors.textMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
 

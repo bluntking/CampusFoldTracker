@@ -1,4 +1,4 @@
-package com.campusfold.tracker.util
+package com.campusfold.tracker.parser
 
 import com.campusfold.tracker.data.entity.AccountEntity
 import com.campusfold.tracker.data.entity.TransactionEntity
@@ -60,6 +60,31 @@ object CampusSmsParser {
         Regex("""(?:at|towards|merchant|store|info)\s*[:\s]+([A-Za-z0-9 &'._-]{2,40}?)(?=\s+(?:on|via|using|ref|upi|utr|a/c|acct|from|avbl)\b|[.,;]|$)""", RegexOption.IGNORE_CASE)
     )
 
+    // Hoisted patterns (PERF-10, PARSE-6, PARSE-14)
+    private val OTP_GUARD_PATTERN = Regex("""\b(otp|one time password|verification code|secret code|login code)\b""", RegexOption.IGNORE_CASE)
+    private val CARD_TAIL_FALLBACK_PATTERN = Regex("""\b(?:ending(?:\s+(?:with|in))?|no\.?)\s*(?:XX|[*]+)?([0-9]{3,6})\b""", RegexOption.IGNORE_CASE)
+    private val FORMAT2_CREDIT_GUARD_PATTERN = Regex("""\b(credited|received|cashback|refund|reversal|deposit|deposited)\b""", RegexOption.IGNORE_CASE)
+    private val GENERIC_FINANCIAL_PATTERN = Regex("""\b(debited|credited|paid|spent|transferred|withdrawn|received|refund|cashback|purchase)\b""", RegexOption.IGNORE_CASE)
+    private val GENERIC_DEBIT_PATTERN = Regex("""\b(debited|paid|spent|transferred|withdrawn|purchase)\b""", RegexOption.IGNORE_CASE)
+    private val GENERIC_CREDIT_PATTERN = Regex("""\b(credited|received|cashback|refund|reversal)\b""", RegexOption.IGNORE_CASE)
+    private val STRONG_CREDIT_ANCHOR_PATTERN = Regex("""\b(was\s+credited|has\s+been\s+credited|is\s+credited|amount\s+credited|credited\s+(?:to|in|into|with|by)|received\s+(?:in|into|from)|deposited\s+(?:in|into|to)|refunded)\b""", RegexOption.IGNORE_CASE)
+    private val STRONG_DEBIT_ANCHOR_PATTERN = Regex("""\b(was\s+debited|has\s+been\s+debited|is\s+debited|amount\s+debited|debited\s+(?:from|for|by)|deducted|withdrawn|spent\s+(?:on|at)|paid\s+to|sent\s+to)\b""", RegexOption.IGNORE_CASE)
+    private val IPO_WORD_PATTERN = Regex("""\bipo\b""", RegexOption.IGNORE_CASE)
+    private val GENERIC_INVESTMENT_PATTERN = Regex("""\b(?:ipo\s+allot(?:ment|ted)|mutual\s+fund|sip|zerodha|groww|upstox|angel\s*one|kuvera|coin\s+by\s+zerodha|indmoney|smallcase|nsdl|cdsl|demat)\b""", RegexOption.IGNORE_CASE)
+    private val RESOLVE_TAIL_PATTERN = Regex("""\b(?:A/c|Account|Card|Acct|CC)\s*(?:no\.?)?\s*(?:XX|[*]+)?([0-9]{3,6})\b|\bending\s*(?:in|with)?\s*(?:XX|[*]+)?([0-9]{4})\b""", RegexOption.IGNORE_CASE)
+    private val FOUR_DIGIT_FALLBACK_PATTERN = Regex("""\b([0-9]{4})\b""")
+    private val WHITESPACE_PATTERN = Regex("""\s+""")
+
+    // Word-bounded / DLT-specific bank detection patterns (PARSE-14)
+    private val FEDERAL_BODY_PATTERN = Regex("""\bfederal(?:\s+bank)?\b""", RegexOption.IGNORE_CASE)
+    private val FEDERAL_SENDER_PATTERN = Regex("""(?:^|[-_\s])(?:fedbnk|federal)(?:[-_\s]|$)""", RegexOption.IGNORE_CASE)
+    private val CANARA_BODY_PATTERN = Regex("""\bcanara(?:\s+bank)?\b""", RegexOption.IGNORE_CASE)
+    private val CANARA_SENDER_PATTERN = Regex("""(?:^|[-_\s])(?:canbnk|canara)(?:[-_\s]|$)""", RegexOption.IGNORE_CASE)
+    private val BOB_BODY_PATTERN = Regex("""\bbank\s+of\s+baroda\b""", RegexOption.IGNORE_CASE)
+    private val BOB_SENDER_PATTERN = Regex("""(?:^|[-_\s])(?:bobsms|bobtxn|bobcrd|bankofbaroda)(?:[-_\s]|$)""", RegexOption.IGNORE_CASE)
+    private val YES_BODY_PATTERN = Regex("""\byes\s+bank\b""", RegexOption.IGNORE_CASE)
+    private val YES_SENDER_PATTERN = Regex("""(?:^|[-_\s])(?:yesbnk|yesbk|yesbank)(?:[-_\s]|$)""", RegexOption.IGNORE_CASE)
+
     /**
      * Parses an incoming SMS text into a normalized transaction and optional extracted credit limit.
      * Dynamically matches accounts against user-configured accounts from database.
@@ -74,12 +99,12 @@ object CampusSmsParser {
         val cleanBody = body.trim()
 
         // Filter out non-transaction / ignored notifications
-        if (com.campusfold.tracker.parser.MessageExtractor.classifyIgnored(cleanBody) != null) {
+        if (MessageExtractor.classifyIgnored(cleanBody) != null) {
             return null
         }
 
         // Filter out OTPs and authentication verification codes
-        if (Regex("""\b(otp|one time password|verification code|secret code|login code)\b""", RegexOption.IGNORE_CASE).containsMatchIn(cleanBody)) {
+        if (OTP_GUARD_PATTERN.containsMatchIn(cleanBody)) {
             return null
         }
 
@@ -121,7 +146,7 @@ object CampusSmsParser {
             detectBankName(body, sender) ?: "Credit Card"
         }
         val cardLast4 = cardMatch?.groupValues?.getOrNull(2)?.takeIf { it.isNotBlank() }
-            ?: Regex("""\b(?:ending(?:\s+(?:with|in))?|no\.?)\s*(?:XX|[*]+)?([0-9]{3,6})\b""", RegexOption.IGNORE_CASE).find(body)?.groupValues?.getOrNull(1)
+            ?: CARD_TAIL_FALLBACK_PATTERN.find(body)?.groupValues?.getOrNull(1)
 
         val paymentMode = resolveCardPaymentMode(detectedCardBank, cardLast4, knownAccounts)
 
@@ -207,7 +232,7 @@ object CampusSmsParser {
 
         // Format 2 is strictly for debits & outbound CC bill transfers.
         // Incoming credits / deposits / reversals fall through to generic income / settlement handling.
-        val isCredit = Regex("""\b(credited|received|cashback|refund|reversal|deposit|deposited)\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+        val isCredit = FORMAT2_CREDIT_GUARD_PATTERN.containsMatchIn(body)
         if (isCredit) return null
 
         val accountTailMatch = accountPattern.find(body)
@@ -295,21 +320,32 @@ object CampusSmsParser {
         timestampFallback: Long,
         knownAccounts: List<AccountEntity> = emptyList()
     ): ParsedCampusSms? {
-        val isFinancial = Regex(
-            """\b(debited|credited|paid|spent|transferred|withdrawn|received|refund|cashback|purchase)\b""",
-            RegexOption.IGNORE_CASE
-        ).containsMatchIn(body)
-
+        val isFinancial = GENERIC_FINANCIAL_PATTERN.containsMatchIn(body)
         if (!isFinancial) return null
 
         val amount = extractAmount(body) ?: return null
 
-        val isCredit = !Regex("""\bipo\b""", RegexOption.IGNORE_CASE).containsMatchIn(body) &&
-            Regex("""\b(credited|received|cashback|refund|reversal)\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+        val hasDebit = GENERIC_DEBIT_PATTERN.containsMatchIn(body)
+        val hasCredit = !IPO_WORD_PATTERN.containsMatchIn(body) && GENERIC_CREDIT_PATTERN.containsMatchIn(body)
+        if (!hasDebit && !hasCredit) return null
+
+        val isCredit = when {
+            hasDebit && hasCredit -> {
+                val strongCredit = STRONG_CREDIT_ANCHOR_PATTERN.containsMatchIn(body)
+                val strongDebit = STRONG_DEBIT_ANCHOR_PATTERN.containsMatchIn(body)
+                when {
+                    strongCredit && !strongDebit -> true
+                    strongDebit && !strongCredit -> false
+                    else -> return null
+                }
+            }
+            hasCredit -> true
+            else -> false
+        }
 
         // Check if message is a CC bill payment via generic sender
         val isCcBill = outboundCcBillStrictPattern.containsMatchIn(body)
-        val isInvestment = Regex("""\b(?:ipo\s+allot(?:ment|ted)|mutual\s+fund|sip|zerodha|groww|upstox|angel\s*one|kuvera|coin\s+by\s+zerodha|indmoney|smallcase|nsdl|cdsl|demat)\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+        val isInvestment = GENERIC_INVESTMENT_PATTERN.containsMatchIn(body)
 
         val type = when {
             isCcBill -> TransactionType.CC_BILL_TRANSFER
@@ -416,11 +452,10 @@ object CampusSmsParser {
         }
 
         // 2. Dynamic Unknown Account Tail Extraction
-        val tailRegex = Regex("""\b(?:A/c|Account|Card|Acct|CC)\s*(?:no\.?)?\s*(?:XX|[*]+)?([0-9]{3,6})\b|\bending\s*(?:in|with)?\s*(?:XX|[*]+)?([0-9]{4})\b""", RegexOption.IGNORE_CASE)
-        val tailMatch = tailRegex.find(body)
+        val tailMatch = RESOLVE_TAIL_PATTERN.find(body)
         val extractedTail = tailMatch?.groupValues?.getOrNull(1)?.ifEmpty { null }
             ?: tailMatch?.groupValues?.getOrNull(2)?.ifEmpty { null }
-            ?: Regex("""\b([0-9]{4})\b""").find(body)?.groupValues?.getOrNull(1)
+            ?: FOUR_DIGIT_FALLBACK_PATTERN.find(body)?.groupValues?.getOrNull(1)
 
         val detectedBank = detectBankName(body, sender)
 
@@ -458,14 +493,14 @@ object CampusSmsParser {
             lowerBody.contains("hdfc") || lowerSender.contains("hdfc") -> "HDFC Bank"
             lowerBody.contains("icici") || lowerSender.contains("icici") -> "ICICI Bank"
             lowerBody.contains("sbi") || lowerSender.contains("sbi") || lowerBody.contains("state bank") -> "SBI"
-            lowerBody.contains("federal") || lowerSender.contains("fed") -> "Federal Bank"
+            FEDERAL_BODY_PATTERN.containsMatchIn(lowerBody) || FEDERAL_SENDER_PATTERN.containsMatchIn(lowerSender) -> "Federal Bank"
             lowerBody.contains("kotak") || lowerSender.contains("kotak") -> "Kotak Bank"
             lowerBody.contains("idfc") || lowerSender.contains("idfc") -> "IDFC FIRST"
             lowerBody.contains("indusind") || lowerSender.contains("indus") -> "IndusInd Bank"
-            lowerBody.contains("canara") || lowerSender.contains("can") -> "Canara Bank"
-            lowerBody.contains("bob") || lowerBody.contains("bank of baroda") || lowerSender.contains("bob") -> "Bank of Baroda"
+            CANARA_BODY_PATTERN.containsMatchIn(lowerBody) || CANARA_SENDER_PATTERN.containsMatchIn(lowerSender) -> "Canara Bank"
+            BOB_BODY_PATTERN.containsMatchIn(lowerBody) || BOB_SENDER_PATTERN.containsMatchIn(lowerSender) -> "Bank of Baroda"
             lowerBody.contains("union") || lowerSender.contains("union") -> "Union Bank"
-            lowerBody.contains("yes bank") || lowerSender.contains("yes") -> "Yes Bank"
+            YES_BODY_PATTERN.containsMatchIn(lowerBody) || YES_SENDER_PATTERN.containsMatchIn(lowerSender) -> "Yes Bank"
             else -> null
         }
     }
@@ -486,7 +521,7 @@ object CampusSmsParser {
      * Prevents duplicate imports from historical inbox scans.
      */
     fun generateDedupeHash(timestamp: Long, amount: Double, rawMerchant: String): String {
-        val cleanMerchant = rawMerchant.trim().lowercase().replace("\\s+".toRegex(), "_")
+        val cleanMerchant = rawMerchant.trim().lowercase().replace(WHITESPACE_PATTERN, "_")
         return "HASH_${timestamp}_${amount}_${cleanMerchant}"
     }
 }

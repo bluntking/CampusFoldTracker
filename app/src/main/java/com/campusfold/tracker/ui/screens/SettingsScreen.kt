@@ -13,9 +13,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -25,6 +27,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -34,9 +44,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.campusfold.tracker.CampusFoldApplication
+import com.campusfold.tracker.R
 import com.campusfold.tracker.data.model.ListenerDiagnosticEvent
+import com.campusfold.tracker.data.pref.AppPreferences
 import com.campusfold.tracker.service.GmailNotificationListenerService
 import com.campusfold.tracker.statement.StatementImportSummary
+import com.campusfold.tracker.ui.BackupRestorePromptState
 import com.campusfold.tracker.ui.StatementImportUiState
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.components.FoldCard
@@ -161,7 +175,8 @@ private fun MainSettingsContent(
                     text = "Settings & Preferences",
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() }
                 )
             }
         }
@@ -257,7 +272,7 @@ private fun MainSettingsContent(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Export or restore JSON snapshot",
+                                text = "Encrypted or plaintext JSON backup",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -275,9 +290,10 @@ private fun MainSettingsContent(
                     Text(
                         text = "ORGANIZATION & AUTOMATION",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CampusFoldColors.textMuted
+                        color = CampusFoldColors.textMuted,
+                        modifier = Modifier.semantics { heading() }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -366,9 +382,10 @@ private fun MainSettingsContent(
                     Text(
                         text = "ACCOUNTS & BALANCES",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CampusFoldColors.textMuted
+                        color = CampusFoldColors.textMuted,
+                        modifier = Modifier.semantics { heading() }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -419,9 +436,10 @@ private fun MainSettingsContent(
                     Text(
                         text = "AI ASSISTANT & HEALTH",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CampusFoldColors.textMuted
+                        color = CampusFoldColors.textMuted,
+                        modifier = Modifier.semantics { heading() }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -469,9 +487,10 @@ private fun MainSettingsContent(
                     Text(
                         text = "APPEARANCE & PROFILE",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CampusFoldColors.textMuted
+                        color = CampusFoldColors.textMuted,
+                        modifier = Modifier.semantics { heading() }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -592,7 +611,15 @@ private fun MainSettingsContent(
                                         modifier = Modifier
                                             .size(48.dp)
                                             .clip(CircleShape)
-                                            .clickable(enabled = !dynamicColorActive) {
+                                            .semantics {
+                                                contentDescription = preset.name
+                                                role = Role.RadioButton
+                                                selected = isSelected && !dynamicColorActive
+                                            }
+                                            .clickable(
+                                                enabled = !dynamicColorActive,
+                                                role = Role.RadioButton
+                                            ) {
                                                 viewModel.setSeedColorHex(preset.hex)
                                             },
                                         contentAlignment = Alignment.Center
@@ -617,7 +644,7 @@ private fun MainSettingsContent(
                                             if (isSelected && !dynamicColorActive) {
                                                 Icon(
                                                     imageVector = Icons.Default.Check,
-                                                    contentDescription = preset.name,
+                                                    contentDescription = null,
                                                     tint = if (contrastRatio(Color.White, swatchColor) >= contrastRatio(Color.Black, swatchColor)) Color.White else Color.Black,
                                                     modifier = Modifier.size(16.dp)
                                                 )
@@ -661,7 +688,8 @@ private fun MainSettingsContent(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.semantics { heading() }
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
@@ -755,7 +783,7 @@ private fun MainSettingsContent(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "This will permanently delete all transactions, split items, and pending review items. Accounts will revert to their opening balances. Categories, accounts, rules, and settings will NOT be deleted.",
+                        text = stringResource(R.string.destructive_clear_transactions_warning),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -807,7 +835,7 @@ private fun MainSettingsContent(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "This will permanently wipe ALL transactions, accounts, rules, categories, persons, and reset all preferences back to factory defaults. The app will restart into onboarding.",
+                        text = stringResource(R.string.destructive_reset_app_warning),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -882,6 +910,10 @@ fun SyncAndDataSubScreen(
     val syncStats by viewModel.gmailSyncStats.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val appPrefs = remember(context) {
+        CampusFoldApplication.containerOrNull(context)?.preferences ?: AppPreferences(context)
+    }
+    val detailedDebugLoggingExpiresAt by appPrefs.detailedDebugLoggingExpiresAt.collectAsStateWithLifecycle(initialValue = 0L)
     var newSenderInput by remember { mutableStateOf("") }
     var showSmsDateDialog by remember { mutableStateOf(false) }
     var pendingSmsAction by remember { mutableStateOf<String?>(null) }
@@ -964,15 +996,15 @@ fun SyncAndDataSubScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
                         text = "SETTINGS / SYNC",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -980,7 +1012,8 @@ fun SyncAndDataSubScreen(
                         text = "Sync & Data Management",
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
                     )
                 }
             }
@@ -1118,10 +1151,15 @@ fun SyncAndDataSubScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
 
                     // Collapsible Recent Listener Activity (last 15 redacted events)
+                    val listenerDiagStateDesc = stringResource(
+                        if (showDiagnosticsExpanded) R.string.state_expanded else R.string.state_collapsed
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(6.dp))
+                            .semantics { stateDescription = listenerDiagStateDesc }
                             .clickable { showDiagnosticsExpanded = !showDiagnosticsExpanded }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1148,7 +1186,7 @@ fun SyncAndDataSubScreen(
                             TextButton(
                                 onClick = { viewModel.clearListenerDiagnostics() },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.height(28.dp)
+                                modifier = Modifier.heightIn(min = 36.dp)
                             ) {
                                 Text("Clear", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                             }
@@ -1268,15 +1306,19 @@ fun SyncAndDataSubScreen(
                             InputChip(
                                 selected = false,
                                 onClick = {},
+                                modifier = Modifier.heightIn(min = 48.dp),
                                 label = { Text(sender, fontSize = 11.sp) },
                                 trailingIcon = {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "Remove",
-                                        modifier = Modifier
-                                            .size(14.dp)
-                                            .clickable { viewModel.removeCustomBankSender(sender) }
-                                    )
+                                    IconButton(
+                                        onClick = { viewModel.removeCustomBankSender(sender) },
+                                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "Remove $sender",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 },
                                 colors = InputChipDefaults.inputChipColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1589,7 +1631,7 @@ fun SyncAndDataSubScreen(
                             TextButton(
                                 onClick = { detailedLogExportLauncher.launch(suggestedIngestionLogFilename()) },
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                                modifier = Modifier.height(30.dp)
+                                modifier = Modifier.heightIn(min = 36.dp)
                             ) {
                                 Icon(
                                     Icons.Default.FileDownload,
@@ -1658,9 +1700,10 @@ fun SyncAndDataSubScreen(
                     Text(
                         text = "DETAILED INGESTION LOG",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CampusFoldColors.textMuted
+                        color = CampusFoldColors.textMuted,
+                        modifier = Modifier.semantics { heading() }
                     )
 
                     Row(
@@ -1675,7 +1718,7 @@ fun SyncAndDataSubScreen(
                         ) {
                             Text("Detailed Debug Logging", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "Captures full raw notification, SMS, email, parser, and dedup traces locally for bug reports. Excluded from backups.",
+                                text = stringResource(R.string.diagnostic_logging_summary),
                                 fontSize = 11.sp,
                                 color = CampusFoldColors.textMuted,
                                 lineHeight = 15.sp
@@ -1687,10 +1730,25 @@ fun SyncAndDataSubScreen(
                         )
                     }
 
+                    if (detailedDebugLoggingEnabled) {
+                        val expiryStatusText = if (detailedDebugLoggingExpiresAt > 0L) {
+                            "Active · ${formatRemainingDebugTime(detailedDebugLoggingExpiresAt)}"
+                        } else {
+                            "Active · 24h auto-expiry"
+                        }
+                        Text(
+                            text = expiryStatusText,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CampusFoldColors.income
+                        )
+                    }
+
                     Text(
                         text = "${detailedLogStats.entryCount} entr${if (detailedLogStats.entryCount == 1) "y" else "ies"} · ${formatLogBytes(detailedLogStats.sizeBytes)} (max 500 / 5 MB)",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
@@ -1705,10 +1763,15 @@ fun SyncAndDataSubScreen(
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
 
+                    val detailedPreviewStateDesc = stringResource(
+                        if (showDetailedLogPreview) R.string.state_expanded else R.string.state_collapsed
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(6.dp))
+                            .semantics { stateDescription = detailedPreviewStateDesc }
                             .clickable { showDetailedLogPreview = !showDetailedLogPreview }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1858,13 +1921,25 @@ fun BackupSubScreen(
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
-    var showImportConfirmDialog by remember { mutableStateOf<Uri?>(null) }
+    val backupRestorePrompt by viewModel.backupRestorePrompt.collectAsStateWithLifecycle()
+    var showExportConfigDialog by remember { mutableStateOf(false) }
+    var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
+    var pendingExportIncludeRawSms by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
+        val passphrase = pendingExportPassphrase
+        val includeRawSms = pendingExportIncludeRawSms
+        pendingExportPassphrase = null
+        pendingExportIncludeRawSms = false
         if (uri != null) {
-            viewModel.exportBackup(context, uri)
+            viewModel.exportBackup(
+                context = context,
+                uri = uri,
+                passphrase = passphrase,
+                includeRawSms = includeRawSms
+            )
         }
     }
 
@@ -1872,7 +1947,7 @@ fun BackupSubScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            showImportConfirmDialog = uri
+            viewModel.prepareImportBackup(context, uri)
         }
     }
 
@@ -1889,15 +1964,15 @@ fun BackupSubScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
                         text = "SETTINGS / BACKUP",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -1905,7 +1980,8 @@ fun BackupSubScreen(
                         text = "Backup & Restore",
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
                     )
                 }
             }
@@ -1918,23 +1994,35 @@ fun BackupSubScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "LOCAL JSON BACKUP",
+                        text = "ENCRYPTED & JSON BACKUP",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CampusFoldColors.textMuted
+                        color = CampusFoldColors.textMuted,
+                        modifier = Modifier.semantics { heading() }
                     )
                     Text(
-                        text = "Export all transactions, account anchors, categories, vendors, split items, and rules to a readable JSON file. CampusFold runs 100% offline and your data never leaves your device.",
+                        text = stringResource(R.string.backup_export_summary),
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 17.sp
                     )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.privacy_local_data_summary),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
 
                     Button(
-                        onClick = {
-                            val timeStamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
-                            exportLauncher.launch("CampusFold_Backup_$timeStamp.json")
-                        },
+                        onClick = { showExportConfigDialog = true },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -1944,10 +2032,10 @@ fun BackupSubScreen(
                     ) {
                         Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Export JSON Backup", fontWeight = FontWeight.Bold)
+                        Text("Export Backup", fontWeight = FontWeight.Bold)
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
 
                     OutlinedButton(
                         onClick = {
@@ -1958,45 +2046,393 @@ fun BackupSubScreen(
                     ) {
                         Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Restore from JSON Backup", fontWeight = FontWeight.Bold)
+                        Text("Restore from Backup", fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
     }
 
-    if (showImportConfirmDialog != null) {
-        val uri = showImportConfirmDialog!!
-        AlertDialog(
-            onDismissRequest = { showImportConfirmDialog = null },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Confirm Backup Restore", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) },
-            text = {
-                Text(
-                    text = "This will restore transactions, split items, accounts, categories, and rules from the selected backup file. Existing records will be merged safely.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.importBackup(context, uri)
-                        showImportConfirmDialog = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Text("Proceed Restore")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showImportConfirmDialog = null }) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+    if (showExportConfigDialog) {
+        BackupExportConfigDialog(
+            onDismiss = { showExportConfigDialog = false },
+            onConfirmExport = { passphrase, includeRawSms ->
+                showExportConfigDialog = false
+                pendingExportPassphrase = passphrase
+                pendingExportIncludeRawSms = includeRawSms
+                val timeStamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
+                exportLauncher.launch("CampusFold_Backup_$timeStamp.json")
             }
         )
+    }
+
+    BackupRestorePromptDialogs(
+        state = backupRestorePrompt,
+        onConfirmPlaintext = { uri ->
+            viewModel.importBackup(context, uri, passphrase = null)
+        },
+        onSubmitPassphrase = { uri, passphrase ->
+            viewModel.importBackup(context, uri, passphrase = passphrase)
+        },
+        onDismiss = { viewModel.dismissBackupRestorePrompt() }
+    )
+}
+
+internal fun formatRemainingDebugTime(expiresAtMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    val remainingMs = (expiresAtMs - nowMs).coerceAtLeast(0L)
+    if (remainingMs == 0L) return "Expired (purging on next check)"
+    val totalMinutes = remainingMs / 60_000L
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    val timeText = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(expiresAtMs))
+    return when {
+        hours > 0L -> "expires in ${hours}h ${minutes}m (auto-off $timeText)"
+        minutes > 0L -> "expires in ${minutes}m (auto-off $timeText)"
+        else -> "expires in <1m (auto-off $timeText)"
+    }
+}
+
+@Composable
+internal fun BackupExportConfigDialog(
+    onDismiss: () -> Unit,
+    onConfirmExport: (passphrase: String?, includeRawSms: Boolean) -> Unit
+) {
+    var useEncryption by remember { mutableStateOf(true) }
+    var passphrase by remember { mutableStateOf("") }
+    var showPassphrase by remember { mutableStateOf(false) }
+    var includeRawSms by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose { passphrase = "" }
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            passphrase = ""
+            onDismiss()
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = "Export Backup",
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.backup_export_summary),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 17.sp
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = "Encrypt with passphrase",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Recommended (AES-256-GCM)",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Switch(
+                        checked = useEncryption,
+                        onCheckedChange = { useEncryption = it }
+                    )
+                }
+
+                if (useEncryption) {
+                    OutlinedTextField(
+                        value = passphrase,
+                        onValueChange = { passphrase = it },
+                        label = { Text("Backup passphrase", fontSize = 12.sp) },
+                        singleLine = true,
+                        visualTransformation = if (showPassphrase) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(onClick = { showPassphrase = !showPassphrase }) {
+                                Icon(
+                                    imageVector = if (showPassphrase) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (showPassphrase) "Hide passphrase" else "Show passphrase",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    if (passphrase.isBlank()) {
+                        Text(
+                            text = "Enter a passphrase to encrypt this backup, or turn encryption off for plaintext JSON.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    Surface(
+                        color = CampusFoldColors.warnContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = CampusFoldColors.onWarnContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.backup_plaintext_warning),
+                                fontSize = 11.sp,
+                                color = CampusFoldColors.onWarnContainer,
+                                lineHeight = 15.sp
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = "Include raw SMS text",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Off by default to keep raw bank messages out of backup files.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = includeRawSms,
+                        onCheckedChange = { includeRawSms = it }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val chosenPass = if (useEncryption) passphrase else null
+                    passphrase = ""
+                    showPassphrase = false
+                    onConfirmExport(chosenPass, includeRawSms)
+                },
+                enabled = !useEncryption || passphrase.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Text("Choose File & Export", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    passphrase = ""
+                    onDismiss()
+                }
+            ) {
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    )
+}
+
+@Composable
+internal fun BackupRestorePromptDialogs(
+    state: BackupRestorePromptState,
+    onConfirmPlaintext: (Uri) -> Unit,
+    onSubmitPassphrase: (Uri, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    when (state) {
+        is BackupRestorePromptState.Hidden -> Unit
+        is BackupRestorePromptState.ConfirmPlaintext -> {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                title = {
+                    Text(
+                        text = "Confirm Backup Restore",
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                text = {
+                    Text(
+                        text = "This will restore transactions, split items, accounts, categories, and rules from the selected plaintext JSON backup file. Existing records will be merged safely.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 17.sp
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { onConfirmPlaintext(state.uri) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) {
+                        Text("Restore Now", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            )
+        }
+        is BackupRestorePromptState.NeedsPassphrase -> {
+            var passphrase by remember(state.uri) { mutableStateOf("") }
+            var showPassphrase by remember(state.uri) { mutableStateOf(false) }
+
+            DisposableEffect(state.uri) {
+                onDispose { passphrase = "" }
+            }
+
+            AlertDialog(
+                onDismissRequest = {
+                    passphrase = ""
+                    onDismiss()
+                },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                title = {
+                    Text(
+                        text = "Encrypted Backup",
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Enter the passphrase used to encrypt this backup file.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = passphrase,
+                            onValueChange = { passphrase = it },
+                            label = { Text("Passphrase", fontSize = 12.sp) },
+                            singleLine = true,
+                            isError = !state.errorMessage.isNullOrBlank(),
+                            visualTransformation = if (showPassphrase) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            trailingIcon = {
+                                IconButton(onClick = { showPassphrase = !showPassphrase }) {
+                                    Icon(
+                                        imageVector = if (showPassphrase) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (showPassphrase) "Hide passphrase" else "Show passphrase",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        if (!state.errorMessage.isNullOrBlank()) {
+                            Text(
+                                text = state.errorMessage,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val submitted = passphrase
+                            passphrase = ""
+                            showPassphrase = false
+                            onSubmitPassphrase(state.uri, submitted)
+                        },
+                        enabled = passphrase.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) {
+                        Text("Decrypt & Restore", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            passphrase = ""
+                            onDismiss()
+                        }
+                    ) {
+                        Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            )
+        }
+        is BackupRestorePromptState.Importing -> {
+            AlertDialog(
+                onDismissRequest = {},
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                title = {
+                    Text(
+                        text = "Restoring Backup",
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.5.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Decrypting and importing backup...",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                confirmButton = {}
+            )
+        }
     }
 }

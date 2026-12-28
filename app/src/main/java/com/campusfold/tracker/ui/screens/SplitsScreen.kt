@@ -19,6 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -26,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.campusfold.tracker.R
 import com.campusfold.tracker.data.entity.AccountEntity
 import com.campusfold.tracker.data.entity.PersonEntity
 import com.campusfold.tracker.data.entity.SplitDirection
@@ -37,7 +42,7 @@ import com.campusfold.tracker.ui.components.FoldCard
 import com.campusfold.tracker.ui.components.MonospaceCurrencyText
 import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.theme.*
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -97,7 +102,7 @@ fun SplitsScreen(
                     Text(
                         text = "CAMPUS SPLITS",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -107,7 +112,8 @@ fun SplitsScreen(
                         fontSize = 18.sp,
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() }
                     )
                 }
 
@@ -118,8 +124,8 @@ fun SplitsScreen(
                     OutlinedButton(
                         onClick = onAddFriendPaidExpense,
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.height(38.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier.heightIn(min = 40.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.primary
                         ),
@@ -140,7 +146,7 @@ fun SplitsScreen(
 
                     FilledIconButton(
                         onClick = { showAddFriendDialog = true },
-                        modifier = Modifier.size(38.dp),
+                        modifier = Modifier.size(48.dp),
                         shape = RoundedCornerShape(10.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.secondary,
@@ -182,7 +188,7 @@ fun SplitsScreen(
                                     text = if (isRepayment) "OUTGOING REPAYMENT SUGGESTION" else "SMART CREDIT SETTLEMENT MATCH",
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     color = if (isRepayment) CampusFoldColors.warn else MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -209,7 +215,7 @@ fun SplitsScreen(
                                         contentColor = if (isRepayment) (if (CampusFoldColors.isDark) Color(0xFF1A1200) else Color.White) else MaterialTheme.colorScheme.onPrimary
                                     ),
                                     shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.height(32.dp)
+                                    modifier = Modifier.heightIn(min = 36.dp)
                                 ) {
                                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -218,7 +224,7 @@ fun SplitsScreen(
                                 OutlinedButton(
                                     onClick = { viewModel.dismissSettlementSuggestion(suggestion.id) },
                                     shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.height(32.dp),
+                                    modifier = Modifier.heightIn(min = 36.dp),
                                     border = ButtonDefaults.outlinedButtonBorder.copy(
                                         brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant)
                                     )
@@ -253,7 +259,7 @@ fun SplitsScreen(
                                     text = "BANK GMAIL CREDIT (SENDER HIDDEN)",
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.secondary
                                 )
                             }
@@ -265,7 +271,7 @@ fun SplitsScreen(
                             )
                             if (unsettledFriends.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Text("Select friend who owes you:", fontSize = 10.sp, color = CampusFoldColors.textMuted)
+                                Text("Select friend who owes you:", fontSize = 11.sp, color = CampusFoldColors.textMuted)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -295,9 +301,10 @@ fun SplitsScreen(
                     Text(
                         text = "DEBT & BALANCE SUMMARY",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CampusFoldColors.textMuted
+                        color = CampusFoldColors.textMuted,
+                        modifier = Modifier.semantics { heading() }
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -614,7 +621,7 @@ fun FriendBalanceCard(
                     )
                     Text(
                         text = netText,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         color = netColor
                     )
@@ -626,6 +633,9 @@ fun FriendBalanceCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Action row & expander
+            val expandStateDesc = stringResource(
+                if (expanded) R.string.state_expanded else R.string.state_collapsed
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -633,7 +643,11 @@ fun FriendBalanceCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { expanded = !expanded }
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .semantics { stateDescription = expandStateDesc }
+                        .clickable { expanded = !expanded }
+                        .padding(end = 8.dp)
                 ) {
                     Text(
                         text = "${unsettledBills.size} Bills",
@@ -657,10 +671,10 @@ fun FriendBalanceCard(
                             onClick = onTheyPaidMe,
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.height(28.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp)
+                            modifier = Modifier.heightIn(min = 36.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text("They paid me", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("They paid me", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(modifier = Modifier.width(4.dp))
                     }
@@ -673,20 +687,20 @@ fun FriendBalanceCard(
                                 contentColor = MaterialTheme.colorScheme.error
                             ),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.height(28.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.heightIn(min = 36.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
                         ) {
-                            Text("I paid them", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("I paid them", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(modifier = Modifier.width(4.dp))
                     }
 
-                    IconButton(onClick = onEdit, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = onEdit) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit ${personWithBalance.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete ${personWithBalance.name}", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -722,7 +736,7 @@ fun FriendBalanceCard(
                                 )
                                 Text(
                                     text = "$dateFormatted • Total: ₹${bill.transactionTotal.toInt()}",
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     color = CampusFoldColors.textMuted
                                 )
                             }
@@ -738,14 +752,14 @@ fun FriendBalanceCard(
                                         text = "Paid ₹${bill.amountPaidSoFar.toInt()} of ₹${bill.amountOwed.toInt()}",
                                         bgColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         textColor = MaterialTheme.colorScheme.secondary,
-                                        fontSize = 8.sp
+                                        fontSize = 11.sp
                                     )
                                 } else {
                                     StatusPill(
                                         text = if (isOwedByMe) "You owe" else "Owed to you",
                                         bgColor = if (isOwedByMe) CampusFoldColors.expenseContainer else CampusFoldColors.transferContainer,
                                         textColor = if (isOwedByMe) CampusFoldColors.onExpenseContainer else CampusFoldColors.onTransferContainer,
-                                        fontSize = 8.sp
+                                        fontSize = 11.sp
                                     )
                                 }
                             }
@@ -950,7 +964,7 @@ fun RepayFriendDebtDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("Payment Date", fontSize = 10.sp, color = CampusFoldColors.textMuted)
+                            Text("Payment Date", fontSize = 11.sp, color = CampusFoldColors.textMuted)
                             Text(dateFormatter.format(Date(selectedDate)), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                         Icon(Icons.Default.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))

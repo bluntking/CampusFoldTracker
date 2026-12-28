@@ -1,9 +1,8 @@
 package com.campusfold.tracker.data.resolver
 
-import com.campusfold.tracker.ai.AiFallbackService
 import com.campusfold.tracker.data.dao.*
 import com.campusfold.tracker.data.entity.*
-import com.campusfold.tracker.data.ingest.IngestBatchContext
+import com.campusfold.tracker.data.model.IngestBatchContext
 import com.campusfold.tracker.data.pref.AppPreferences
 import com.campusfold.tracker.parser.model.Direction
 import com.campusfold.tracker.parser.model.RawMessage
@@ -71,7 +70,7 @@ class DefaultEntityResolver(
     private val categoryDao: CategoryDao,
     private val ruleDao: RuleDao? = null,
     private val reviewItemDao: ReviewItemDao? = null,
-    private val aiFallbackService: AiFallbackService? = null,
+    private val fallbackAdvisor: EntityFallbackAdvisor? = null,
     private val appPreferences: AppPreferences? = null
 ) : EntityResolver {
 
@@ -143,11 +142,11 @@ class DefaultEntityResolver(
         }
 
         // Fallback: Check AI for account identification if missing
-        if (resolvedAccount == null && aiFallbackService != null && aiFallbackService.isAiAvailable() && rawMessage != null) {
-            val aiIdentified = aiFallbackService.identifyAccount(rawMessage.body)
+        if (resolvedAccount == null && fallbackAdvisor != null && fallbackAdvisor.isAiAvailable() && rawMessage != null) {
+            val aiIdentified = fallbackAdvisor.identifyAccount(rawMessage.body)
             if (aiIdentified != null) {
                 val (aiKey, aiName) = AccountNormalizer.normalizeBank(aiIdentified.bankName)
-                val aiLast4 = aiIdentified.accountLast4
+                val aiLast4 = AccountNormalizer.normalizeLast4(aiIdentified.accountLast4) ?: aiIdentified.accountLast4.trim()
                 resolvedAccount = batchContext?.accounts?.find { it.bankKey.equals(aiKey, ignoreCase = true) && it.last4 == aiLast4 }
                     ?: accountDao.findByBankKeyAndLast4(aiKey, aiLast4)
                 if (resolvedAccount == null) {
@@ -170,12 +169,12 @@ class DefaultEntityResolver(
 
         // Final Fallback: Unassigned Account & Queue Review Item
         if (resolvedAccount == null) {
-            var unassigned = batchContext?.accounts?.find { it.bankKey.equals("UNASSIGNED", ignoreCase = true) && it.last4 == "0000" }
-                ?: accountDao.findByBankKeyAndLast4("UNASSIGNED", "0000")
+            var unassigned = batchContext?.accounts?.find { it.bankKey.equals("unassigned", ignoreCase = true) && it.last4 == "0000" }
+                ?: accountDao.findByBankKeyAndLast4("unassigned", "0000")
             if (unassigned == null) {
                 val newUnassigned = AccountEntity(
                     bankName = "Unassigned",
-                    bankKey = "UNASSIGNED",
+                    bankKey = "unassigned",
                     last4 = "0000",
                     type = AccountType.UNASSIGNED,
                     displayName = "Unassigned Account",
@@ -353,11 +352,11 @@ class DefaultEntityResolver(
         }
 
         // 5. Local AI Fallback
-        if (aiFallbackService != null && aiFallbackService.isAiAvailable()) {
+        if (fallbackAdvisor != null && fallbackAdvisor.isAiAvailable()) {
             val existingNames = allCategories.map { it.name }
-            val aiCategory = aiFallbackService.categorizeVendor(cleanVendorName, existingNames)
+            val aiCategory = fallbackAdvisor.categorizeVendor(cleanVendorName, existingNames)
             if (!aiCategory.isNullOrBlank() && !aiCategory.equals("Other", ignoreCase = true)) {
-                onAiPredicted(AiFallbackService.MODEL_CONFIDENCE_CAP, aiCategory)
+                onAiPredicted(fallbackAdvisor.modelConfidenceCap, aiCategory)
                 return findOrCreateCategory(aiCategory, allCategories, batchContext)
             }
         }
@@ -395,10 +394,9 @@ class DefaultEntityResolver(
         }
         if (insertedId <= 0L) {
             val fallback = categoryDao.getCategoryByName(categoryName.trim())
-            if (fallback != null) {
-                batchContext?.categories?.add(fallback)
-                return fallback.id
-            }
+                ?: throw IllegalStateException("Failed to insert or resolve category '${newCat.name}'")
+            batchContext?.categories?.add(fallback)
+            return fallback.id
         }
         val savedCat = newCat.copy(id = insertedId)
         batchContext?.categories?.add(savedCat)

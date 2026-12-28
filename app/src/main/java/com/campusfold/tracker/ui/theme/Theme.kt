@@ -114,10 +114,24 @@ fun CampusFoldTrackerTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val colorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val baseColorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         buildTonalColorScheme(seedHex = seedColorHex, isDark = darkTheme)
+    }
+    val colorScheme = if (isAmoledMode && darkTheme) {
+        baseColorScheme.copy(
+            background = amoled_background,
+            surface = amoled_surface,
+            surfaceVariant = amoled_surfaceVariant,
+            surfaceContainerLowest = amoled_background,
+            surfaceContainerLow = Color(0xFF070709),
+            surfaceContainer = amoled_surfaceVariant,
+            surfaceContainerHigh = Color(0xFF18181E),
+            surfaceContainerHighest = Color(0xFF202028)
+        )
+    } else {
+        baseColorScheme
     }
     val semanticColors = buildSemanticColors(colorScheme = colorScheme, isDark = darkTheme)
 

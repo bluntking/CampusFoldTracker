@@ -1,4 +1,4 @@
-package com.campusfold.tracker.util
+package com.campusfold.tracker.data.ingest
 
 import android.Manifest
 import android.content.Context
@@ -11,15 +11,18 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.campusfold.tracker.CampusFoldApplication
+import com.campusfold.tracker.ai.AiFallbackService
 import com.campusfold.tracker.data.AppDatabase
+import com.campusfold.tracker.data.RoomTransactionRunner
 import com.campusfold.tracker.data.TransactionRepository
 import com.campusfold.tracker.data.entity.ScanHistoryEntity
-import com.campusfold.tracker.data.ingest.IngestResult
-import com.campusfold.tracker.data.ingest.MessageIngestor
 import com.campusfold.tracker.data.pref.AppPreferences
 import com.campusfold.tracker.data.resolver.DefaultEntityResolver
 import com.campusfold.tracker.parser.model.MessageSource
 import com.campusfold.tracker.parser.model.RawMessage
+import com.campusfold.tracker.util.DetailedIngestionLog
+import com.campusfold.tracker.util.IngestionLogEntry
 import com.campusfold.tracker.worker.SmsScanWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -64,7 +67,8 @@ object InboxSmsScanner {
         context: Context,
         startDateMillis: Long,
         endDateMillis: Long = System.currentTimeMillis(),
-        forceRescan: Boolean = false
+        forceRescan: Boolean = false,
+        scope: CoroutineScope? = null
     ): UUID {
         val workRequest = OneTimeWorkRequestBuilder<SmsScanWorker>()
             .setInputData(
@@ -84,7 +88,8 @@ object InboxSmsScanner {
         )
         val appContext = context.applicationContext ?: context
         val workId = workRequest.id.toString()
-        CoroutineScope(Dispatchers.IO).launch {
+        val targetScope = scope ?: (appContext as? CampusFoldApplication)?.applicationScope
+        targetScope?.launch {
             runCatching {
                 DetailedIngestionLog.recordLifecycle(
                     context = appContext,
@@ -208,23 +213,34 @@ object InboxSmsScanner {
             }
 
             currentStep = "DB_INIT"
-            val database = AppDatabase.getDatabase(appContext)
+            val container = CampusFoldApplication.containerOrNull(appContext)
+            val database = container?.database ?: AppDatabase.getDatabase(appContext)
             db = database
-            val prefs = AppPreferences(appContext)
-            val aiService = runCatching {
-                com.campusfold.tracker.ai.AiFallbackService(database.aiCacheDao(), prefs)
-            }.getOrNull()
-            val resolver = DefaultEntityResolver(
-                accountDao = database.accountDao(),
-                accountAliasDao = database.accountAliasDao(),
-                vendorDao = database.vendorDao(),
-                categoryDao = database.categoryDao(),
-                ruleDao = database.ruleDao(),
-                reviewItemDao = database.reviewItemDao(),
-                aiFallbackService = aiService,
-                appPreferences = prefs
-            )
-            val ingestor = MessageIngestor(database, resolver, repository, appContext, prefs, aiService)
+            val prefs = container?.preferences ?: AppPreferences(appContext)
+            val ingestor = container?.messageIngestor ?: run {
+                val aiService = runCatching {
+                    AiFallbackService(database.aiCacheDao(), prefs)
+                }.getOrNull()
+                val resolver = DefaultEntityResolver(
+                    accountDao = database.accountDao(),
+                    accountAliasDao = database.accountAliasDao(),
+                    vendorDao = database.vendorDao(),
+                    categoryDao = database.categoryDao(),
+                    ruleDao = database.ruleDao(),
+                    reviewItemDao = database.reviewItemDao(),
+                    fallbackAdvisor = aiService,
+                    appPreferences = prefs
+                )
+                MessageIngestor(
+                    db = database,
+                    entityResolver = resolver,
+                    repository = repository,
+                    context = appContext,
+                    appPreferences = prefs,
+                    aiFallbackService = aiService,
+                    transactionRunner = RoomTransactionRunner(database)
+                )
+            }
 
             currentStep = "SCAN_HISTORY_INSERT"
             scanHistoryId = runCatching {

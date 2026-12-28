@@ -1,11 +1,16 @@
 package com.campusfold.tracker
 
+import com.campusfold.tracker.data.entity.SplitDirection
+import com.campusfold.tracker.data.entity.SplitItemEntity
 import com.campusfold.tracker.data.entity.TransactionEntity
 import com.campusfold.tracker.data.entity.TransactionSource
 import com.campusfold.tracker.data.entity.TransactionType
 import com.campusfold.tracker.parser.model.Direction
+import com.campusfold.tracker.statement.ParsedStatement
 import com.campusfold.tracker.statement.ParsedStatementRow
 import com.campusfold.tracker.statement.StatementDuplicateMatcher
+import com.campusfold.tracker.statement.StatementType
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -184,5 +189,198 @@ class StatementDuplicateMatcherTest {
         val preview = StatementDuplicateMatcher.matchRows(listOf(row), listOf(existingOtherAccount), targetAccountId = 1L, zoneId = zone)
         assertNull(preview[0].duplicateOf)
         assertTrue(preview[0].isSelected)
+    }
+
+    @Test
+    fun crossAccountRefMismatchNotSuppressedWhenDirectionOrAmountDiffer() {
+        val existingDebit = TransactionEntity(
+            id = 70L,
+            amountPaise = 500_00L,
+            type = TransactionType.EXPENSE,
+            accountId = 2L,
+            timestamp = atTime(2026, 10, 22, 14, 0),
+            reference = "UTR99887766",
+            isIncoming = false
+        )
+
+        // Different account + opposite direction (credit leg) -> must NOT suppress
+        val creditRowOtherAcc = stmtRow(
+            dateMillis = startOfDay(2026, 10, 22),
+            amountPaise = 500_00L,
+            direction = Direction.CREDIT,
+            ref = "UTR99887766"
+        )
+        // Different account + different amount -> must NOT suppress
+        val diffAmountRowOtherAcc = stmtRow(
+            dateMillis = startOfDay(2026, 10, 22),
+            amountPaise = 250_00L,
+            direction = Direction.DEBIT,
+            ref = "UTR99887766"
+        )
+
+        val previewDiff = StatementDuplicateMatcher.matchRows(
+            listOf(creditRowOtherAcc, diffAmountRowOtherAcc),
+            listOf(existingDebit),
+            targetAccountId = 1L,
+            zoneId = zone
+        )
+        assertNull(previewDiff[0].duplicateOf)
+        assertTrue(previewDiff[0].isSelected)
+        assertNull(previewDiff[1].duplicateOf)
+        assertTrue(previewDiff[1].isSelected)
+
+        // Different account + SAME direction & SAME amount & SAME ref -> suppressed
+        val matchingCrossAccount = stmtRow(
+            dateMillis = startOfDay(2026, 10, 22),
+            amountPaise = 500_00L,
+            direction = Direction.DEBIT,
+            ref = "UTR99887766"
+        )
+        val previewCrossMatch = StatementDuplicateMatcher.matchRows(
+            listOf(matchingCrossAccount),
+            listOf(existingDebit),
+            targetAccountId = 1L,
+            zoneId = zone
+        )
+        assertEquals(70L, previewCrossMatch[0].duplicateOf?.id)
+        assertEquals("Same UPI/Ref", previewCrossMatch[0].duplicateMatchReason)
+        assertFalse(previewCrossMatch[0].isSelected)
+
+        // Same account + SAME ref -> suppressed even if amount/direction differ
+        val previewSameAcc = StatementDuplicateMatcher.matchRows(
+            listOf(creditRowOtherAcc),
+            listOf(existingDebit),
+            targetAccountId = 2L,
+            zoneId = zone
+        )
+        assertEquals(70L, previewSameAcc[0].duplicateOf?.id)
+        assertFalse(previewSameAcc[0].isSelected)
+    }
+
+    @Test
+    fun emitsPlusMinusOneDayFuzzyWarningWhenNoExactMatchExists() {
+        val existingYesterday = TransactionEntity(
+            id = 80L,
+            amountPaise = 350_00L,
+            type = TransactionType.EXPENSE,
+            accountId = 1L,
+            timestamp = atTime(2026, 10, 14, 23, 45),
+            isIncoming = false
+        )
+        val rowToday = stmtRow(
+            dateMillis = startOfDay(2026, 10, 15),
+            amountPaise = 350_00L,
+            direction = Direction.DEBIT,
+            fingerprint = "fp_fuzzy_80"
+        )
+
+        val previewPrevDay = StatementDuplicateMatcher.matchRows(
+            listOf(rowToday),
+            listOf(existingYesterday),
+            targetAccountId = 1L,
+            zoneId = zone
+        )
+        assertNull(previewPrevDay[0].duplicateOf)
+        assertTrue(previewPrevDay[0].isSelected)
+        assertEquals(80L, previewPrevDay[0].fuzzyDuplicateOf?.id)
+        assertEquals("Possible ±1 day duplicate", previewPrevDay[0].fuzzyDuplicateWarning)
+
+        // Exact-day match takes priority and clears fuzzy warning
+        val existingExact = existingYesterday.copy(id = 81L, timestamp = atTime(2026, 10, 15, 10, 0))
+        val previewExact = StatementDuplicateMatcher.matchRows(
+            listOf(rowToday),
+            listOf(existingYesterday, existingExact),
+            targetAccountId = 1L,
+            zoneId = zone
+        )
+        assertEquals(81L, previewExact[0].duplicateOf?.id)
+        assertNull(previewExact[0].fuzzyDuplicateOf)
+        assertNull(previewExact[0].fuzzyDuplicateWarning)
+    }
+
+    @Test
+    fun matchForAccountUsesChunkedFakeDaoQueriesAndFakeSplitBalancesAreAccurate(): Unit = runBlocking {
+        val fakeDb = TestFakeAppDatabase()
+        val txDao = fakeDb.transactionDaoInstance
+
+        // Seed 600+ transactions to verify >500 chunked findByReferences / findByUpiRefs / findByRawMessageHashes
+        for (i in 1L..550L) {
+            txDao.insertTransaction(
+                TransactionEntity(
+                    id = i,
+                    amountPaise = 100_00L + i,
+                    type = TransactionType.EXPENSE,
+                    accountId = 1L,
+                    timestamp = startOfDay(2026, 9, 1),
+                    reference = "REF_$i",
+                    upiRef = "UPI_$i",
+                    rawMessageHash = "HASH_$i",
+                    isIncoming = false
+                )
+            )
+        }
+
+        // Verify FakeBaseTransactionDao batch & updateTransactions methods directly
+        val byRefs = txDao.findByReferences(listOf("REF_1", "REF_550", "MISSING"))
+        assertEquals(2, byRefs.size)
+        val byUpi = txDao.findByUpiRefs(listOf("UPI_250", "UPI_501"))
+        assertEquals(2, byUpi.size)
+        val byHash = txDao.findByRawMessageHashes(listOf("HASH_10", "HASH_550"))
+        assertEquals(2, byHash.size)
+
+        val updatedTx = txDao.getTransactionByIdSync(1L)!!.copy(friendlyVendorName = "Updated Vendor")
+        val nonExistentTx = TransactionEntity(id = 99999L, amountPaise = 100L, type = TransactionType.EXPENSE)
+        txDao.updateTransactions(listOf(updatedTx, nonExistentTx))
+        assertEquals("Updated Vendor", txDao.getTransactionByIdSync(1L)!!.friendlyVendorName)
+        assertNull(txDao.getTransactionByIdSync(99999L))
+
+        val rows = (1..520).map { idx ->
+            stmtRow(
+                dateMillis = startOfDay(2026, 10, 25),
+                amountPaise = 100_00L + idx,
+                direction = Direction.DEBIT,
+                ref = "REF_$idx",
+                fingerprint = "NEW_HASH_$idx"
+            )
+        } + stmtRow(
+            dateMillis = startOfDay(2026, 10, 25),
+            amountPaise = 100_00L + 540,
+            direction = Direction.DEBIT,
+            ref = null,
+            fingerprint = "HASH_540"
+        ) + stmtRow(
+            dateMillis = startOfDay(2026, 10, 25),
+            amountPaise = 999_00L,
+            direction = Direction.DEBIT,
+            ref = "BRAND_NEW_REF",
+            fingerprint = "BRAND_NEW_HASH"
+        )
+
+        val statement = ParsedStatement(
+            bankName = "Axis Bank",
+            statementType = StatementType.SAVINGS,
+            rows = rows
+        )
+        val preview = StatementDuplicateMatcher.matchForAccount(txDao, statement, targetAccountId = 1L, zoneId = zone)
+        assertEquals(522, preview.size)
+        assertTrue(preview.take(520).all { it.duplicateOf != null && !it.isSelected })
+        assertEquals(540L, preview[520].duplicateOf?.id)
+        assertEquals("Already imported", preview[520].duplicateMatchReason)
+        assertNull(preview[521].duplicateOf)
+        assertTrue(preview[521].isSelected)
+
+        // Verify TestFakeSplitItemDao.getAllNetPendingBalancesSync accuracy
+        val splitDao = fakeDb.splitItemDaoInstance
+        splitDao.insertSplitItems(
+            listOf(
+                SplitItemEntity(transactionId = 1L, personId = 10L, amountOwedPaise = 500_00L, amountPaidSoFarPaise = 100_00L, direction = SplitDirection.OWED_TO_ME),
+                SplitItemEntity(transactionId = 2L, personId = 10L, amountOwedPaise = 150_00L, amountPaidSoFarPaise = 0L, direction = SplitDirection.OWED_BY_ME),
+                SplitItemEntity(transactionId = 3L, personId = 10L, amountOwedPaise = 999_00L, amountPaidSoFarPaise = 999_00L, isSettled = true, direction = SplitDirection.OWED_TO_ME),
+                SplitItemEntity(transactionId = 4L, personId = 20L, amountOwedPaise = 300_00L, amountPaidSoFarPaise = 0L, direction = SplitDirection.OWED_BY_ME)
+            )
+        )
+        val balances = splitDao.getAllNetPendingBalancesSync().associateBy { it.personId }
+        assertEquals(250_00L, balances[10L]?.netPendingPaise)
+        assertEquals(-300_00L, balances[20L]?.netPendingPaise)
     }
 }

@@ -1,5 +1,6 @@
 package com.campusfold.tracker.ui.sheets
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +33,8 @@ import com.campusfold.tracker.ui.components.FoldCard
 import com.campusfold.tracker.ui.components.MonospaceCurrencyText
 import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.theme.*
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -123,7 +125,11 @@ fun TransactionDetailBottomSheet(
         try {
             val arr = JSONArray(transaction.editedFields)
             for (i in 0 until arr.length()) set.add(arr.getString(i))
-        } catch (_: Exception) {}
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("TransactionDetailSheet", "Failed to parse editedFields JSON", e)
+        }
         set
     }
 
@@ -573,7 +579,7 @@ fun TransactionDetailBottomSheet(
                                 )
                             } else {
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(allPersons) { friend ->
+                                    items(allPersons, key = { it.id }) { friend ->
                                         val isCurrentFriend = friendlyVendor.contains(friend.name, ignoreCase = true)
                                         Box(
                                             modifier = Modifier
@@ -610,7 +616,7 @@ fun TransactionDetailBottomSheet(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(categories) { cat ->
+                                items(categories, key = { it.id }) { cat ->
                                     val isSelected = selectedCategoryId == cat.id
                                     Box(
                                         modifier = Modifier
@@ -866,7 +872,7 @@ fun TransactionDetailBottomSheet(
                     TransactionType.CC_BILL_TRANSFER to "CC bill",
                     TransactionType.SPLIT_SETTLEMENT to "Settlement"
                 )
-                items(types) { (type, label) ->
+                items(types, key = { it.first.name }) { (type, label) ->
                     val isSelected = selectedType == type
                     Box(
                         modifier = Modifier
@@ -902,7 +908,7 @@ fun TransactionDetailBottomSheet(
             }
             Spacer(modifier = Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(categories) { cat ->
+                items(categories, key = { it.id }) { cat ->
                     val isSelected = selectedCategoryId == cat.id
                     Box(
                         modifier = Modifier
@@ -1015,14 +1021,13 @@ fun TransactionDetailBottomSheet(
                                             color = CampusFoldColors.warn
                                         )
                                         IconButton(
-                                            onClick = { splitList.removeAt(index) },
-                                            modifier = Modifier.size(32.dp)
+                                            onClick = { splitList.removeAt(index) }
                                         ) {
                                             Icon(
                                                 Icons.Default.Close,
                                                 contentDescription = "Remove",
                                                 tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(15.dp)
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     }
@@ -1242,7 +1247,11 @@ fun TransactionDetailBottomSheet(
                         try {
                             val arr = JSONArray(transaction.editedFields)
                             for (i in 0 until arr.length()) editedSet.add(arr.getString(i))
-                        } catch (_: Exception) {}
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w("TransactionDetailSheet", "Failed to parse editedFields JSON", e)
+                        }
 
                         if (finalAmountPaise != transaction.amountPaise) editedSet.add("amount")
                         if (friendlyVendor.trim() != transaction.friendlyVendorName) editedSet.add("friendlyVendorName")

@@ -29,6 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -41,13 +45,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.campusfold.tracker.R
 import com.campusfold.tracker.ai.AiModelCatalog
 import com.campusfold.tracker.ai.AiModelStatus
 import com.campusfold.tracker.ai.LocalAiManager
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.components.SuggestedDuplicateCard
 import com.campusfold.tracker.ui.theme.*
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -80,15 +85,19 @@ fun OnboardingScreen(
         )
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { perms ->
         hasSmsPermission = perms[Manifest.permission.READ_SMS] == true ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            hasNotificationPermission = perms[Manifest.permission.POST_NOTIFICATIONS] == true ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted ||
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
     }
 
     // AI Model State (only Qwen 500MB offered in onboarding)
@@ -323,8 +332,8 @@ fun OnboardingScreen(
                                         )
                                         PrivacyBullet(
                                             icon = Icons.Default.CloudSync,
-                                            title = "Direct, secure connections only",
-                                            desc = "Data only leaves your phone for optional direct Gmail SSL sync and downloading AI model weights directly from HuggingFace."
+                                            title = "Local capture, optional model downloads",
+                                            desc = stringResource(R.string.onboarding_privacy_summary)
                                         )
                                     }
                                 }
@@ -378,7 +387,8 @@ fun OnboardingScreen(
                                 Text(
                                     text = "Permissions",
                                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onBackground
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.semantics { heading() }
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
@@ -397,48 +407,62 @@ fun OnboardingScreen(
                                     isGranted = hasSmsPermission
                                 )
 
-                                Spacer(modifier = Modifier.height(14.dp))
-
-                                // Notifications Permission Card
-                                PermissionCard(
-                                    icon = Icons.Default.Notifications,
-                                    title = "Notification Alerts",
-                                    reason = "Alerts you before you exceed monthly category budgets and notifies you of friend settlements.",
-                                    isGranted = hasNotificationPermission
-                                )
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (!hasSmsPermission) {
+                                    Spacer(modifier = Modifier.height(10.dp))
                                     Button(
                                         onClick = {
-                                            val permissionsToRequest = mutableListOf(
-                                                Manifest.permission.READ_SMS,
-                                                Manifest.permission.RECEIVE_SMS
+                                            smsPermissionLauncher.launch(
+                                                arrayOf(
+                                                    Manifest.permission.READ_SMS,
+                                                    Manifest.permission.RECEIVE_SMS
+                                                )
                                             )
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
-                                            }
-                                            permissionLauncher.launch(permissionsToRequest.toTypedArray())
                                         },
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(50.dp)
+                                            .heightIn(min = 48.dp)
                                     ) {
                                         Text(
-                                            "Grant Permissions",
+                                            "Grant SMS Access",
                                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                                         )
                                     }
                                 }
 
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                // Notifications Permission Card (requested separately from SMS on Android 13+)
+                                PermissionCard(
+                                    icon = Icons.Default.Notifications,
+                                    title = "Notification Alerts (Optional)",
+                                    reason = "Alerts you before you exceed monthly category budgets and notifies you of friend settlements.",
+                                    isGranted = hasNotificationPermission
+                                )
+
+                                if (!hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Enable Notification Alerts")
+                                    }
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 OutlinedButton(
                                     onClick = { currentStep = OnboardingStep.AI_OFFER },
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(50.dp)
+                                        .heightIn(min = 50.dp)
                                 ) {
                                     Text(if (hasSmsPermission) "Continue" else "Skip Permissions for Now")
                                 }
@@ -460,11 +484,12 @@ fun OnboardingScreen(
                                 Text(
                                     text = "Local AI Engine",
                                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onBackground
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.semantics { heading() }
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Optional on-device AI for categorizing messy UPI transactions and answering campus finance questions.",
+                                    text = "Optional on-device AI for categorizing messy UPI transactions and answering campus finance questions. ${stringResource(R.string.onboarding_wifi_model_note)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -489,7 +514,7 @@ fun OnboardingScreen(
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable { selectedAiModel = model }
+                                                .clickable(role = Role.RadioButton) { selectedAiModel = model }
                                         ) {
                                             Column(modifier = Modifier.padding(14.dp)) {
                                                 Row(
@@ -503,8 +528,7 @@ fun OnboardingScreen(
                                                     ) {
                                                         RadioButton(
                                                             selected = isSelected,
-                                                            onClick = { selectedAiModel = model },
-                                                            modifier = Modifier.size(20.dp)
+                                                            onClick = null
                                                         )
                                                         Text(
                                                             text = model.displayName,
@@ -738,7 +762,7 @@ fun OnboardingScreen(
                     }
 
                     // ─────────────────────────────────────────────────────────────
-                    // Step (e): OPTIONAL GMAIL CONNECTION (OAuth 2.0)
+                    // Step (e): OPTIONAL GMAIL CONNECTION (NotificationListenerService)
                     // ─────────────────────────────────────────────────────────────
                     OnboardingStep.GMAIL_SETUP -> {
                         Column(
@@ -751,11 +775,12 @@ fun OnboardingScreen(
                                 Text(
                                     text = "Connect Gmail (Optional)",
                                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onBackground
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.semantics { heading() }
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Capture bank debit & credit alerts from Gmail app notifications locally — no Google login or App Password required.",
+                                    text = "Capture bank debit and credit alerts locally from incoming Gmail notifications using Android Notification Access (no IMAP, no OAuth, no App Password required).",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

@@ -51,7 +51,7 @@ import com.campusfold.tracker.statement.StatementType
 import com.campusfold.tracker.ui.StatementImportUiState
 import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.theme.*
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -474,7 +474,7 @@ private fun ReadyPreviewContent(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onDismiss) {
                         Icon(
                             Icons.Default.Close,
                             contentDescription = "Close",
@@ -852,8 +852,7 @@ private fun ReadyPreviewContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     IconButton(
-                        onClick = { showTransactionPreview = false },
-                        modifier = Modifier.size(40.dp)
+                        onClick = { showTransactionPreview = false }
                     ) {
                         Icon(
                             Icons.Default.ArrowBack,
@@ -880,7 +879,7 @@ private fun ReadyPreviewContent(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onDismiss) {
                         Icon(
                             Icons.Default.Close,
                             contentDescription = "Close",
@@ -1465,7 +1464,7 @@ private fun ColumnMappingContent(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onDismiss) {
                 Icon(
                     Icons.Default.Close,
                     contentDescription = "Close",

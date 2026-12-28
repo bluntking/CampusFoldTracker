@@ -19,6 +19,7 @@ interface LocalAiEngine {
     suspend fun complete(
         prompt: String,
         maxTokens: Int = 1024,
-        timeoutMs: Long = 60_000L
+        timeoutMs: Long = 60_000L,
+        isStateless: Boolean = true
     ): Result<String>
 }

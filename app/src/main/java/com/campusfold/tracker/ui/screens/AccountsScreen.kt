@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -31,7 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.components.*
 import com.campusfold.tracker.ui.theme.*
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -104,14 +106,12 @@ fun AccountsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(38.dp)
-                ) {
+                IconButton(onClick = onBack) {
                     Icon(
                         Icons.Default.ArrowBack,
                         contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onBackground
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
@@ -129,7 +129,8 @@ fun AccountsScreen(
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() }
                     )
                 }
 
@@ -144,7 +145,7 @@ fun AccountsScreen(
                                 showMergeAccountsDialog = true
                             },
                             shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.height(38.dp),
+                            modifier = Modifier.heightIn(min = 40.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp)
                         ) {
                             Icon(
@@ -166,7 +167,7 @@ fun AccountsScreen(
                             accountToEdit = null
                             showAddAccountDialog = true
                         },
-                        modifier = Modifier.size(38.dp),
+                        modifier = Modifier.size(48.dp),
                         shape = RoundedCornerShape(10.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -293,7 +294,9 @@ fun AccountsScreen(
                                     letterSpacing = 0.8.sp
                                 ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                                modifier = Modifier
+                                    .padding(top = 4.dp, bottom = 2.dp)
+                                    .semantics { heading() }
                             )
                         }
 
@@ -343,7 +346,9 @@ fun AccountsScreen(
                                     letterSpacing = 0.8.sp
                                 ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                                modifier = Modifier
+                                    .padding(top = 4.dp, bottom = 2.dp)
+                                    .semantics { heading() }
                             )
                         }
 
@@ -598,14 +603,12 @@ fun AccountReferenceCard(
 
                 // 3-dot overflow menu on top right
                 Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(36.dp)
-                    ) {
+                    IconButton(onClick = { menuExpanded = true }) {
                         Icon(
                             Icons.Default.MoreVert,
                             contentDescription = "More Options",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 

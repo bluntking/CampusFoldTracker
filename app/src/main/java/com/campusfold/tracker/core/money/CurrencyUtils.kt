@@ -1,4 +1,4 @@
-package com.campusfold.tracker.util
+package com.campusfold.tracker.core.money
 
 import java.math.BigDecimal
 import java.math.RoundingMode

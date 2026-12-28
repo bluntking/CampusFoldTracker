@@ -45,7 +45,6 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
 
-        com.campusfold.tracker.ai.LocalAiManager.init(this)
         NotificationHelper.createNotificationChannel(this)
         updatePermissionStatus()
 

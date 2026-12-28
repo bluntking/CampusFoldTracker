@@ -97,9 +97,21 @@ class OneCardParser : BankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
+        // Pattern: "refund of Rs. X from MERCHANT on ..."
+        val refundMerchantPattern = Regex(
+            """\brefund\s+of\s+(?:INR|Rs\.?|₹)\s*[0-9,]+(?:\.\d{1,2})?\s+from\s+([^•\n]+?)(?:\s+on\b|\s+has\b|\s+credited\b)""",
+            RegexOption.IGNORE_CASE
+        )
+        refundMerchantPattern.find(message)?.let { match ->
+            val merchant = cleanMerchantName(match.groupValues[1].trim())
+            if (isValidMerchantName(merchant)) {
+                return merchant
+            }
+        }
+
         // Pattern: "at MERCHANT on card" - for fuel transactions
         val atMerchantOnCardPattern = Regex(
-            """at\s+([^•\n]+?)\s+on\s+card""",
+            """\bat\s+([^•\n]+?)\s+on\s+card\b""",
             RegexOption.IGNORE_CASE
         )
         atMerchantOnCardPattern.find(message)?.let { match ->
@@ -111,7 +123,7 @@ class OneCardParser : BankParser() {
 
         // Pattern: "on MERCHANT on card" - extract merchant between "on" and "on card"
         val merchantPattern = Regex(
-            """on\s+([^•\n]+?)\s+on\s+card""",
+            """\bon\s+([^•\n]+?)\s+on\s+card\b""",
             RegexOption.IGNORE_CASE
         )
         merchantPattern.find(message)?.let { match ->
@@ -123,7 +135,7 @@ class OneCardParser : BankParser() {
 
         // Alternative pattern: "at MERCHANT on"
         val atMerchantPattern = Regex(
-            """at\s+([^•\n]+?)\s+on""",
+            """\bat\s+([^•\n]+?)\s+on\b""",
             RegexOption.IGNORE_CASE
         )
         atMerchantPattern.find(message)?.let { match ->

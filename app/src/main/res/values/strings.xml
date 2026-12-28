@@ -2,4 +2,24 @@
     <string name="app_name">CampusFoldTracker</string>
     <string name="channel_name">CampusFold Tracker Notifications</string>
     <string name="channel_description">Notifications for incoming transactions detected via SMS</string>
+
+    <!-- Navigation & Accessibility -->
+    <string name="nav_home">Home</string>
+    <string name="nav_analytics">Analytics</string>
+    <string name="nav_add_transaction">Add Transaction</string>
+    <string name="nav_splits">Splits</string>
+    <string name="nav_settings">Settings</string>
+    <string name="cd_close_merge_dialog">Close merge dialog</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
+
+    <!-- Privacy, Permissions & Diagnostics -->
+    <string name="privacy_local_data_summary">Your financial data stays on your device. Gmail capture reads incoming bank alerts locally using Android Notification Access (no IMAP, OAuth, or App Password). Internet access is used only when you choose to download optional on-device AI model weights from HuggingFace (HTTPS with SHA-256 verification).</string>
+    <string name="onboarding_privacy_summary">Your financial data stays on your device. Gmail alerts are read locally through Android Notification Access (no IMAP, OAuth, or App Password). Internet access is used only to download optional on-device AI models from HuggingFace.</string>
+    <string name="onboarding_wifi_model_note">Recommended on Wi-Fi (models are ~547 MB to ~1.5 GB).</string>
+    <string name="backup_export_summary">Export transactions, accounts, categories, vendors, splits, and rules. Encrypt with a passphrase (recommended) or export plaintext JSON.</string>
+    <string name="backup_plaintext_warning">Warning: Plaintext JSON backups are unencrypted and readable by any app with file access. Store privately and do not share.</string>
+    <string name="diagnostic_logging_summary">Off by default. Automatically turns off and purges raw payloads after 24 hours. Shared reports always mask personal identifiers.</string>
+    <string name="destructive_clear_transactions_warning">This permanently deletes all transactions, splits, and balances on this device while keeping your categories, rules, and accounts.</string>
+    <string name="destructive_reset_app_warning">This permanently erases all data, accounts, rules, categories, and settings on this device.</string>
 </resources>

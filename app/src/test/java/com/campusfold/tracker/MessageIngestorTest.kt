@@ -1,6 +1,7 @@
 package com.campusfold.tracker
 
 import com.campusfold.tracker.data.AppDatabase
+import com.campusfold.tracker.data.PassthroughTransactionRunner
 import com.campusfold.tracker.data.dao.*
 import com.campusfold.tracker.data.entity.*
 import com.campusfold.tracker.data.ingest.IngestResult
@@ -75,7 +76,7 @@ class MessageIngestorTest {
                 amountPaise: Long,
                 timestamp: Long,
                 editedFields: String,
-                batchContext: com.campusfold.tracker.data.ingest.IngestBatchContext?
+                batchContext: com.campusfold.tracker.data.model.IngestBatchContext?
             ): ResolvedEntities {
                 val acc = when {
                     accountLast4 == "2003" || bankName?.contains("Axis", ignoreCase = true) == true -> testAccountAuto
@@ -92,7 +93,8 @@ class MessageIngestorTest {
 
         ingestor = MessageIngestor(
             db = fakeDb,
-            entityResolver = entityResolver
+            entityResolver = entityResolver,
+            transactionRunner = PassthroughTransactionRunner
         )
     }
 
@@ -474,7 +476,7 @@ class MessageIngestorTest {
                 amountPaise: Long,
                 timestamp: Long,
                 editedFields: String,
-                batchContext: com.campusfold.tracker.data.ingest.IngestBatchContext?
+                batchContext: com.campusfold.tracker.data.model.IngestBatchContext?
             ): ResolvedEntities {
                 resolverCalls++
                 val acc = if (accountLast4 == "2003") testAccountAuto else unassignedAccount
@@ -486,10 +488,12 @@ class MessageIngestorTest {
                 )
             }
         }
-        val localIngestor = MessageIngestor(fakeDb, trackingResolver)
+        val localIngestor = MessageIngestor(fakeDb, trackingResolver, transactionRunner = PassthroughTransactionRunner)
 
-        val t0 = java.text.SimpleDateFormat("dd-MM-yy, HH:mm:ss", java.util.Locale.US)
-            .parse("25-12-26, 14:14:00")!!.time // matches body Date & Time in default timezone
+        val t0 = java.text.SimpleDateFormat("dd-MM-yy, HH:mm:ss", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata")
+            isLenient = false
+        }.parse("25-12-26, 14:14:00")!!.time // matches body Date & Time in IST
         val completeEmail = RawMessage(
             source = MessageSource.EMAIL,
             sender = "Axis Bank Alerts <alerts@axis.bank.in>",
@@ -556,7 +560,7 @@ class MessageIngestorTest {
                 amountPaise: Long,
                 timestamp: Long,
                 editedFields: String,
-                batchContext: com.campusfold.tracker.data.ingest.IngestBatchContext?
+                batchContext: com.campusfold.tracker.data.model.IngestBatchContext?
             ): ResolvedEntities {
                 val acc = if (accountLast4 == "2003") testAccountAuto else unassignedAccount
                 return ResolvedEntities(
@@ -566,10 +570,12 @@ class MessageIngestorTest {
                 )
             }
         }
-        val localIngestor = MessageIngestor(fakeDb, localResolver)
+        val localIngestor = MessageIngestor(fakeDb, localResolver, transactionRunner = PassthroughTransactionRunner)
 
-        val t0 = java.text.SimpleDateFormat("dd-MM-yy, HH:mm:ss", java.util.Locale.US)
-            .parse("25-12-26, 14:10:00")!!.time // 3 min before complete email Date & Time (14:13:00)
+        val t0 = java.text.SimpleDateFormat("dd-MM-yy, HH:mm:ss", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata")
+            isLenient = false
+        }.parse("25-12-26, 14:10:00")!!.time // 3 min before complete email Date & Time (14:13:00 IST)
         val truncatedEmail = RawMessage(
             source = MessageSource.EMAIL,
             sender = "Axis Bank Alerts",
@@ -735,7 +741,7 @@ class FakeAccountDao : AccountDao {
     override suspend fun getAllAccountsSync(): List<AccountEntity> = accounts.values.toList()
     override suspend fun getActiveAccountsSync(): List<AccountEntity> = accounts.values.filter { !it.isArchived }
     override suspend fun getAccountById(id: Long): AccountEntity? = accounts[id]
-    override suspend fun findByBankKeyAndLast4(bankKey: String, last4: String): AccountEntity? =
+    override suspend fun findByBankKeyAndLast4Exact(bankKey: String, last4: String): AccountEntity? =
         accounts.values.find { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4 == last4 }
 
     override suspend fun getAccountCount(): Int = accounts.size
@@ -775,8 +781,9 @@ class FakeAccountAliasDao : AccountAliasDao {
     private val aliases = mutableListOf<AccountAliasEntity>()
     override fun getAliasesForAccount(accountId: Long): Flow<List<AccountAliasEntity>> = flowOf(emptyList())
     override suspend fun getAliasesForAccountSync(accountId: Long): List<AccountAliasEntity> = emptyList()
-    override suspend fun findAccountIdByAlias(bankKey: String, last4: String): Long? =
-        aliases.find { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4 == last4 }?.accountId
+    override suspend fun findAccountIdByAliasExact(bankKey: String, last4: String): Long? =
+        aliases.filter { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4 == last4 }
+            .minByOrNull { it.accountId }?.accountId
     override suspend fun getAllAliasesSync(): List<AccountAliasEntity> = aliases
     override suspend fun insertAlias(alias: AccountAliasEntity) { aliases.add(alias) }
     override suspend fun insertAliases(list: List<AccountAliasEntity>) { aliases.addAll(list) }
@@ -789,7 +796,7 @@ class FakeAccountAliasDao : AccountAliasDao {
             }
         }
     }
-    override suspend fun deleteAliasByBankKeyAndLast4(bankKey: String, last4: String) {
+    override suspend fun deleteAliasByBankKeyAndLast4Exact(bankKey: String, last4: String) {
         aliases.removeIf { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4.equals(last4, ignoreCase = true) }
     }
 }
@@ -799,7 +806,7 @@ class FakeVendorDao : VendorDao {
     override fun getAllVendors(): Flow<List<VendorEntity>> = flowOf(vendors)
     override suspend fun getAllVendorsList(): List<VendorEntity> = vendors
     override suspend fun getVendorById(id: Long): VendorEntity? = vendors.find { it.id == id }
-    override suspend fun findByNormalizedKey(key: String): VendorEntity? = vendors.find { it.normalizedKey.equals(key, ignoreCase = true) }
+    override suspend fun findByNormalizedKeyExact(key: String): VendorEntity? = vendors.find { it.normalizedKey.equals(key, ignoreCase = true) }
     override suspend fun insertVendor(vendor: VendorEntity): Long { vendors.add(vendor); return vendors.size.toLong() }
     override suspend fun insertVendors(list: List<VendorEntity>): List<Long> = list.map { insertVendor(it) }
     override suspend fun updateVendor(vendor: VendorEntity) {}
@@ -845,6 +852,7 @@ class FakePersonDao : PersonDao {
 
 class FakeSplitItemDao : SplitItemDao {
     override suspend fun getNetPendingBalanceForPersonSync(personId: Long): Long = 0L
+    override suspend fun getAllNetPendingBalancesSync(): List<PersonPendingBalance> = emptyList()
     override fun getNetPendingBalanceForPerson(personId: Long): Flow<Long> = flowOf(0L)
     override fun getSplitsForTransaction(transactionId: Long): Flow<List<SplitItemEntity>> = flowOf(emptyList())
     override suspend fun getSplitsForTransactionSync(transactionId: Long): List<SplitItemEntity> = emptyList()
@@ -852,6 +860,7 @@ class FakeSplitItemDao : SplitItemDao {
     override suspend fun getUnsettledSplitsForPersonAndDirectionSync(personId: Long, direction: SplitDirection): List<SplitItemEntity> = emptyList()
     override fun getUnsettledSplitsForPerson(personId: Long): Flow<List<SplitItemEntity>> = flowOf(emptyList())
     override fun getAllUnsettledSplits(): Flow<List<SplitItemEntity>> = flowOf(emptyList())
+    override suspend fun getAllUnsettledSplitsSync(): List<SplitItemEntity> = emptyList()
     override suspend fun getAllSplitsSync(): List<SplitItemEntity> = emptyList()
     override suspend fun getSplitById(id: Long): SplitItemEntity? = null
     override fun getUnsettledBillsForPerson(personId: Long): Flow<List<com.campusfold.tracker.data.model.UnsettledBillItem>> = flowOf(emptyList())

@@ -150,7 +150,6 @@ class AxisBankParser : BaseIndianBankParser() {
 
             // Clean up truncated merchant names by removing common truncation patterns
             merchant = merchant.replace(Regex("""\s+Limi$"""), "")  // "Swiggy Limi" -> "Swiggy"
-            merchant = merchant.replace(Regex("""\s+Pay$"""), "")   // "Amazon Pay" -> "Amazon"
             merchant = merchant.replace(Regex("""\s+SUPE$"""), "")  // "AVENUE SUPE" -> "AVENUE"
 
             merchant = cleanMerchantName(merchant)
@@ -169,7 +168,6 @@ class AxisBankParser : BaseIndianBankParser() {
 
             // Clean up truncated merchant names
             merchant = merchant.replace(Regex("""\s+Limi$"""), "")
-            merchant = merchant.replace(Regex("""\s+Pay$"""), "")
             merchant = merchant.replace(Regex("""\s+SUPE$"""), "")
 
             merchant = cleanMerchantName(merchant)
@@ -289,11 +287,16 @@ class AxisBankParser : BaseIndianBankParser() {
     override fun extractTransactionType(message: String): TransactionType? {
         val lowerMessage = message.lowercase(Locale.ROOT)
 
-        // Prioritize explicit credit phrasing before checking credit card spend keywords
-        if (lowerMessage.contains("amount credited") ||
+        // Prioritize explicit refund/reversal and credit phrasing before checking credit card spend keywords
+        if (lowerMessage.contains("refund") ||
+            lowerMessage.contains("refunded") ||
+            lowerMessage.contains("reversed") ||
+            lowerMessage.contains("reversal") ||
+            lowerMessage.contains("amount credited") ||
             lowerMessage.contains("was credited") ||
             lowerMessage.contains("credited to your") ||
             lowerMessage.contains("credited to a/c") ||
+            lowerMessage.contains("credited to card") ||
             lowerMessage.contains("credited with")
         ) {
             return TransactionType.INCOME

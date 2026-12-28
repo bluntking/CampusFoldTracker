@@ -31,7 +31,7 @@ import com.campusfold.tracker.data.entity.TransactionEntity
 import com.campusfold.tracker.ui.components.FoldCard
 import com.campusfold.tracker.ui.components.MonospaceCurrencyText
 import com.campusfold.tracker.ui.theme.*
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 import kotlin.math.round
 
 enum class SplitMode {

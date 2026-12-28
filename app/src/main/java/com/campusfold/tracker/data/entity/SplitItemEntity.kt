@@ -5,7 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 
 enum class SplitDirection {
     OWED_TO_ME,
@@ -33,7 +33,8 @@ enum class SplitDirection {
     indices = [
         Index(value = ["transactionId"]),
         Index(value = ["personId"]),
-        Index(value = ["isSettled"])
+        Index(value = ["isSettled"]),
+        Index(value = ["personId", "isSettled", "direction", "createdAt"])
     ]
 )
 data class SplitItemEntity(

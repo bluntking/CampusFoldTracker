@@ -24,6 +24,8 @@ object AccountNormalizer {
     private val WORD_PNB = Regex("""\bpnb\b""")
     private val WORD_SBI = Regex("""\bsbi\b""")
     private val WORD_IDBI = Regex("""\bidbi\b""")
+    private val CORP_SUFFIX_REGEX = Regex("(?i)\\b(ltd|limited|corporation|corp|inc)\\b")
+    private val NON_ALNUM_REGEX = Regex("[^a-z0-9]")
 
     fun normalizeBank(rawBankName: String?): Pair<String, String> {
         val s = rawBankName?.trim() ?: ""
@@ -52,8 +54,8 @@ object AccountNormalizer {
             lower.contains("airtel") -> Pair("airtel", "Airtel Payments Bank")
             lower.isBlank() -> Pair("", "")
             else -> {
-                val clean = s.replace(Regex("(?i)\\b(ltd|limited|corporation|corp|inc)\\b"), "").trim()
-                val key = clean.lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "")
+                val clean = s.replace(CORP_SUFFIX_REGEX, "").trim()
+                val key = clean.lowercase(Locale.US).replace(NON_ALNUM_REGEX, "")
                 Pair(key, clean)
             }
         }

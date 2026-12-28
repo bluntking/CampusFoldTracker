@@ -250,8 +250,8 @@ class JKBankParser : BaseIndianBankParser() {
             Regex("""by\s+([^.\n]+?)(?:\.|Available|$)""", RegexOption.IGNORE_CASE)
         simpleByPattern.find(message)?.let { match ->
             val merchant = match.groupValues[1].trim()
-            // Skip if it starts with INR (amount)
-            if (!merchant.startsWith("INR", ignoreCase = true)) {
+            // Skip if it starts with a currency prefix (INR / Rs / Rs. / ₹)
+            if (!Regex("""^(?:INR|Rs\.?|₹)(?:\s|\d|$)""", RegexOption.IGNORE_CASE).containsMatchIn(merchant)) {
                 return cleanMerchantName(merchant)
             }
         }

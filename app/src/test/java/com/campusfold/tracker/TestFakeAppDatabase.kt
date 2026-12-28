@@ -104,6 +104,16 @@ class TestFakeSplitItemDao : SplitItemDao {
             val rem = it.amountOwedPaise - it.amountPaidSoFarPaise
             if (it.direction == SplitDirection.OWED_TO_ME) rem else -rem
         }
+    override suspend fun getAllNetPendingBalancesSync(): List<PersonPendingBalance> =
+        splits.values.filter { !it.isSettled }
+            .groupBy { it.personId }
+            .map { (personId, rows) ->
+                val net = rows.sumOf {
+                    val rem = it.amountOwedPaise - it.amountPaidSoFarPaise
+                    if (it.direction == SplitDirection.OWED_TO_ME) rem else -rem
+                }
+                PersonPendingBalance(personId, net)
+            }
     override fun getNetPendingBalanceForPerson(personId: Long): Flow<Long> = flowOf(0L)
     override fun getSplitsForTransaction(transactionId: Long): Flow<List<SplitItemEntity>> =
         flowOf(splits.values.filter { it.transactionId == transactionId })
@@ -119,6 +129,8 @@ class TestFakeSplitItemDao : SplitItemDao {
         flowOf(splits.values.filter { it.personId == personId && !it.isSettled })
     override fun getAllUnsettledSplits(): Flow<List<SplitItemEntity>> =
         flowOf(splits.values.filter { !it.isSettled })
+    override suspend fun getAllUnsettledSplitsSync(): List<SplitItemEntity> =
+        splits.values.filter { !it.isSettled }.sortedBy { it.createdAt }
     override suspend fun getAllSplitsSync(): List<SplitItemEntity> = splits.values.toList()
     override suspend fun getSplitById(id: Long): SplitItemEntity? = splits[id]
     override fun getUnsettledBillsForPerson(personId: Long): Flow<List<UnsettledBillItem>> = flowOf(emptyList())
@@ -144,7 +156,8 @@ class TestFakeSplitItemDao : SplitItemDao {
     override suspend fun clearAll() { splits.clear() }
     override suspend fun recordPayment(splitId: Long, paymentAmountPaise: Long) {
         splits[splitId]?.let {
-            val newPaid = it.amountPaidSoFarPaise + paymentAmountPaise
+            val safePay = paymentAmountPaise.coerceAtLeast(0L)
+            val newPaid = minOf(it.amountOwedPaise, it.amountPaidSoFarPaise + safePay)
             splits[splitId] = it.copy(amountPaidSoFarPaise = newPaid, isSettled = newPaid >= it.amountOwedPaise)
         }
     }
@@ -153,7 +166,7 @@ class TestFakeSplitItemDao : SplitItemDao {
     }
 }
 
-class TestFakeAppDatabase : AppDatabase() {
+open class TestFakeAppDatabase : AppDatabase() {
     val processedMessageDaoInstance = FakeProcessedMessageDao()
     val unparsedMessageDaoInstance = FakeUnparsedMessageDao()
     val transactionDaoInstance = FakeTransactionDao()
@@ -205,7 +218,7 @@ class TestFakeAppDatabase : AppDatabase() {
 
     override fun processedMessageDao(): ProcessedMessageDao = processedMessageDaoInstance
     override fun unparsedMessageDao(): UnparsedMessageDao = unparsedMessageDaoInstance
-    override fun transactionDao(): TransactionDao = transactionDaoInstance
+    open override fun transactionDao(): TransactionDao = transactionDaoInstance
     override fun accountDao(): AccountDao = accountDaoInstance
     override fun accountAliasDao(): AccountAliasDao = accountAliasDaoInstance
     override fun vendorDao(): VendorDao = vendorDaoInstance

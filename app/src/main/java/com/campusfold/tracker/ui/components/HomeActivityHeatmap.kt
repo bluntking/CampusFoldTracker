@@ -20,6 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -194,6 +197,13 @@ fun HomeActivityHeatmap(
         monthTransitions.map { it.first }.filter { it > 0 }.toSet()
     }
 
+    val totalActiveDays = remember(weeks) { weeks.flatten().count { it.level > 0 } }
+    val totalSpend14w = remember(weeks) { weeks.flatten().sumOf { it.spendAmount } }
+    val recentActiveDays = remember(weeks) {
+        weeks.flatten().filter { it.level > 0 }.takeLast(5).reversed()
+    }
+    var showRecentDays by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -202,7 +212,8 @@ fun HomeActivityHeatmap(
             text = "Activity Heatmap",
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() }
         )
 
         Card(
@@ -247,6 +258,9 @@ fun HomeActivityHeatmap(
                         Canvas(
                             modifier = Modifier
                                 .size(width = canvasWidthDp, height = canvasHeightDp)
+                                .semantics {
+                                    contentDescription = "Spending activity heatmap over the last 14 weeks. $totalActiveDays active days, ₹${totalSpend14w.toInt()} total spent."
+                                }
                                 .pointerInput(weeks, selectedDay) {
                                     detectTapGestures { offset ->
                                         if (weeks.isEmpty()) return@detectTapGestures
@@ -336,28 +350,47 @@ fun HomeActivityHeatmap(
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     if (selectedDay != null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = selectedDay!!.dayLabel,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (selectedDay!!.spendAmount > 0) "₹${selectedDay!!.spendAmount.toInt()} (${selectedDay!!.count} txns)" else "₹0 (No spend)",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selectedDay!!.spendAmount > 0) accentLabelColor else mutedColor,
-                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                            )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = selectedDay!!.dayLabel,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (selectedDay!!.spendAmount > 0) "₹${selectedDay!!.spendAmount.toInt()} (${selectedDay!!.count} txns)" else "₹0 (No spend)",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selectedDay!!.spendAmount > 0) accentLabelColor else mutedColor,
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Last 14 Weeks Activity",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = mutedColor
+                                )
+                                Text(
+                                    text = "$totalActiveDays active days • ₹${totalSpend14w.toInt()} spent",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = accentLabelColor,
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                )
+                            }
                         }
                     } else {
-                        val activeDays = weeks.flatten().count { it.level > 0 }
-                        val totalSpend14w = weeks.flatten().sumOf { it.spendAmount }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -370,12 +403,56 @@ fun HomeActivityHeatmap(
                                 color = mutedColor
                             )
                             Text(
-                                text = "$activeDays active days • ₹${totalSpend14w.toInt()} spent",
+                                text = "$totalActiveDays active days • ₹${totalSpend14w.toInt()} spent",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = accentLabelColor,
                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                             )
+                        }
+                    }
+                }
+
+                if (recentActiveDays.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    TextButton(
+                        onClick = { showRecentDays = !showRecentDays },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (showRecentDays) "Hide recent active days" else "Recent active days (${recentActiveDays.size})",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = accentLabelColor
+                        )
+                    }
+                    if (showRecentDays) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            recentActiveDays.forEach { day ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = day.dayLabel,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "₹${day.spendAmount.toInt()} (${day.count} txns)",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                    )
+                                }
+                            }
                         }
                     }
                 }

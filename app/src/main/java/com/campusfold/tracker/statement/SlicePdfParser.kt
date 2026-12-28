@@ -4,6 +4,7 @@
  */
 package com.campusfold.tracker.statement
 
+import android.util.Log
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
@@ -32,7 +33,9 @@ class SlicePdfParser : PdfStatementParser {
             Regex("""^\d{1,2} [A-Z][a-z]{2} '\d{2} ?- ?\d{1,2} [A-Z][a-z]{2} '\d{2}$""")
 
         private const val BANK_NAME = "Slice"
-        private val MAX_AMOUNT = BigDecimal(10_000_000)
+        private const val TAG = "SlicePdfParser"
+        private val MAX_AMOUNT = BigDecimal(100_000_000)
+        private val WHITESPACE_COLLAPSE = Regex("""\s+""")
 
         private val MONTHS = mapOf(
             "jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4,
@@ -99,12 +102,16 @@ class SlicePdfParser : PdfStatementParser {
         val reference = tail.groupValues[1]
         val isDebit = tail.groupValues[2] == "-"
         val amount = tail.groupValues[3].replace(",", "").toBigDecimalOrNull() ?: return null
-        if (amount.signum() <= 0 || amount > MAX_AMOUNT) return null
+        if (amount.signum() <= 0) return null
+        if (amount > MAX_AMOUNT) {
+            Log.w(TAG, "Skipping Slice PDF block with amount exceeding MAX_AMOUNT ($MAX_AMOUNT): $amount")
+            return null
+        }
         val balance = tail.groupValues[4].replace(",", "").toBigDecimalOrNull()
 
         val details = block
             .substring(start.range.last + 1, tail.range.first)
-            .replace(Regex("""\s+"""), " ")
+            .replace(WHITESPACE_COLLAPSE, " ")
             .trim()
         if (details.isEmpty()) return null
 

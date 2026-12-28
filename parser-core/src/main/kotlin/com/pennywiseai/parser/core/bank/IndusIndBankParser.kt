@@ -45,12 +45,11 @@ class IndusIndBankParser : BaseIndianBankParser() {
             // "credited to your ... Card" but carry no "Avl Lmt", so they fall through to
             // INCOME via super. (#486)
             lower.contains("card") && lower.contains("avl lmt") -> TransactionType.CREDIT
+            lower.contains("fixed deposit") || lower.contains("fd opened") || lower.contains("fd no") -> TransactionType.INVESTMENT
             lower.contains("spent") -> TransactionType.EXPENSE
             lower.contains("debited") -> TransactionType.EXPENSE
             lower.contains("purchase") -> TransactionType.EXPENSE
-            lower.contains("deposit") -> TransactionType.INVESTMENT
-            lower.contains("fd") -> TransactionType.INVESTMENT
-            lower.contains("ach") -> TransactionType.INVESTMENT
+            ACH_WORD_PATTERN.containsMatchIn(lower) -> TransactionType.INVESTMENT
             else -> super.extractTransactionType(message)
         }
     }
@@ -342,5 +341,7 @@ class IndusIndBankParser : BaseIndianBankParser() {
             """\s+(?:Limited|Ltd\.?|Pvt\.?|Private).*$""",
             RegexOption.IGNORE_CASE
         )
+
+        private val ACH_WORD_PATTERN = Regex("""\bach\b""", RegexOption.IGNORE_CASE)
     }
 }

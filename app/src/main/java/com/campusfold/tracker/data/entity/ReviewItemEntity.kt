@@ -8,7 +8,8 @@ import androidx.room.PrimaryKey
     tableName = "review_items",
     indices = [
         Index(value = ["status"]),
-        Index(value = ["createdAt"])
+        Index(value = ["createdAt"]),
+        Index(value = ["status", "createdAt"])
     ]
 )
 data class ReviewItemEntity(

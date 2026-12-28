@@ -4,9 +4,14 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.campusfold.tracker.CampusFoldApplication
+import com.campusfold.tracker.core.money.CurrencyUtils
 import com.campusfold.tracker.data.AppDatabase
 import com.campusfold.tracker.data.TransactionRepository
+import com.campusfold.tracker.data.backup.BackupInvalidPassphraseException
+import com.campusfold.tracker.data.backup.BackupPassphraseRequiredException
 import com.campusfold.tracker.data.entity.*
+import com.campusfold.tracker.data.ingest.InboxSmsScanner
 import com.campusfold.tracker.data.model.*
 import com.campusfold.tracker.data.pref.AppPreferences
 import com.campusfold.tracker.data.resolver.AccountNormalizer
@@ -56,6 +61,13 @@ sealed class StatementImportUiState {
     data class Importing(val fileName: String, val count: Int) : StatementImportUiState()
     data class Completed(val summary: StatementImportSummary) : StatementImportUiState()
     data class Error(val message: String) : StatementImportUiState()
+}
+
+sealed class BackupRestorePromptState {
+    object Hidden : BackupRestorePromptState()
+    data class ConfirmPlaintext(val uri: Uri) : BackupRestorePromptState()
+    data class NeedsPassphrase(val uri: Uri, val errorMessage: String? = null) : BackupRestorePromptState()
+    data class Importing(val uri: Uri) : BackupRestorePromptState()
 }
 
 class TransactionViewModel(application: Application) : AndroidViewModel(application) {
@@ -124,6 +136,9 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     private var pendingStatementUri: Uri? = null
     private val _statementImportState = MutableStateFlow<StatementImportUiState>(StatementImportUiState.Idle)
     val statementImportState = _statementImportState.asStateFlow()
+
+    private val _backupRestorePrompt = MutableStateFlow<BackupRestorePromptState>(BackupRestorePromptState.Hidden)
+    val backupRestorePrompt = _backupRestorePrompt.asStateFlow()
 
     private val _isGmailSyncing = MutableStateFlow(false)
     val isGmailSyncing = _isGmailSyncing.asStateFlow()
@@ -206,9 +221,10 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     val unallocatedHiddenSenderCredits: StateFlow<List<TransactionEntity>>
 
     init {
-        db = AppDatabase.getDatabase(application)
-        prefs = AppPreferences(application)
-        repository = TransactionRepository(db, prefs, application)
+        val container = CampusFoldApplication.containerOrNull(application)
+        db = container?.database ?: AppDatabase.getDatabase(application)
+        prefs = container?.preferences ?: AppPreferences(application)
+        repository = container?.repository ?: TransactionRepository(db, prefs, application)
 
         listenerDiagnostics = prefs.gmailListenerDiagnostics.stateIn(
             viewModelScope,
@@ -219,7 +235,7 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         detailedDebugLoggingEnabled = prefs.detailedDebugLoggingEnabled.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
-            true
+            false
         )
 
         // Ensure default pre-seeded categories & mappings exist and deduplicate rules
@@ -227,9 +243,6 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             repository.ensurePreseededData()
             repository.deduplicateExistingRules()
         }
-
-        // Initialize Local On-Device AI Manager
-        com.campusfold.tracker.ai.LocalAiManager.init(application)
 
         allTransactions = repository.allTransactions.stateIn(
             viewModelScope,
@@ -802,14 +815,26 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    // ─── 1-Tap JSON Backup & Restore ──────────────────────────────────────────
+    // ─── Backup & Restore (Encrypted or Plaintext JSON) ──────────────────────
 
-    fun exportBackup(context: android.content.Context, uri: android.net.Uri) {
+    fun exportBackup(
+        context: android.content.Context,
+        uri: android.net.Uri,
+        passphrase: String? = null,
+        includeRawSms: Boolean = false
+    ) {
         viewModelScope.launch {
-            _statusMessage.value = "Exporting data to JSON..."
-            val result = repository.exportBackup(context, uri)
+            val isEncrypted = !passphrase.isNullOrBlank()
+            _statusMessage.value = if (isEncrypted) "Encrypting and exporting backup..." else "Exporting plaintext JSON backup..."
+            val result = repository.exportBackup(
+                context = context,
+                uri = uri,
+                passphrase = passphrase,
+                includeRawSms = includeRawSms
+            )
             result.onSuccess { stats ->
-                _statusMessage.value = "Backup saved! (${stats.transactionCount} txns, ${stats.splitCount} splits, ${stats.accountCount} accounts)"
+                val label = if (isEncrypted) "Encrypted backup saved!" else "Backup saved!"
+                _statusMessage.value = "$label (${stats.transactionCount} txns, ${stats.splitCount} splits, ${stats.accountCount} accounts)"
             }.onFailure { e ->
                 viewModelScope.launch(Dispatchers.IO) {
                     DetailedIngestionLog.recordError(
@@ -825,23 +850,67 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun importBackup(context: android.content.Context, uri: android.net.Uri) {
+    fun prepareImportBackup(context: android.content.Context, uri: android.net.Uri) {
         viewModelScope.launch {
-            _statusMessage.value = "Restoring data from JSON..."
-            val result = repository.importBackup(context, uri)
+            val isEncrypted = try {
+                repository.isEncryptedBackup(context, uri)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            _backupRestorePrompt.value = if (isEncrypted) {
+                BackupRestorePromptState.NeedsPassphrase(uri)
+            } else {
+                BackupRestorePromptState.ConfirmPlaintext(uri)
+            }
+        }
+    }
+
+    fun dismissBackupRestorePrompt() {
+        _backupRestorePrompt.value = BackupRestorePromptState.Hidden
+    }
+
+    fun importBackup(
+        context: android.content.Context,
+        uri: android.net.Uri,
+        passphrase: String? = null
+    ) {
+        viewModelScope.launch {
+            _backupRestorePrompt.value = BackupRestorePromptState.Importing(uri)
+            _statusMessage.value = "Restoring backup..."
+            val result = repository.importBackup(context, uri, passphrase = passphrase)
             result.onSuccess { stats ->
+                _backupRestorePrompt.value = BackupRestorePromptState.Hidden
                 _statusMessage.value = "Backup restored! (${stats.transactionCount} txns, ${stats.splitCount} splits, ${stats.accountCount} accounts)"
             }.onFailure { e ->
-                viewModelScope.launch(Dispatchers.IO) {
-                    DetailedIngestionLog.recordError(
-                        context = getApplication(),
-                        source = DetailedIngestionLog.SOURCE_APP_ERROR,
-                        step = "IMPORT_BACKUP",
-                        throwable = e,
-                        summary = "Backup restore failed"
-                    )
+                when (e) {
+                    is BackupPassphraseRequiredException -> {
+                        _backupRestorePrompt.value = BackupRestorePromptState.NeedsPassphrase(
+                            uri = uri,
+                            errorMessage = "Passphrase required to decrypt this backup."
+                        )
+                    }
+                    is BackupInvalidPassphraseException -> {
+                        _backupRestorePrompt.value = BackupRestorePromptState.NeedsPassphrase(
+                            uri = uri,
+                            errorMessage = "Incorrect passphrase or corrupted encrypted backup."
+                        )
+                    }
+                    else -> {
+                        _backupRestorePrompt.value = BackupRestorePromptState.Hidden
+                        viewModelScope.launch(Dispatchers.IO) {
+                            DetailedIngestionLog.recordError(
+                                context = getApplication(),
+                                source = DetailedIngestionLog.SOURCE_APP_ERROR,
+                                step = "IMPORT_BACKUP",
+                                throwable = e,
+                                summary = "Backup restore failed"
+                            )
+                        }
+                        reportError("Import failed. Please check the backup file.", e)
+                    }
                 }
-                reportError("Import failed. Please check the backup file.", e)
             }
         }
     }
@@ -890,7 +959,7 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
                 _statusMessage.value = "Transaction not found."
                 return@launch
             }
-            val amountPaiseVal = com.campusfold.tracker.util.CurrencyUtils.rupeesToPaise(amount)
+            val amountPaiseVal = CurrencyUtils.rupeesToPaise(amount)
             val updated = existing.copy(
                 amountPaise = amountPaiseVal,
                 friendlyVendorName = vendorName,
@@ -1239,7 +1308,7 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             _smsScanStatus.value = "Scanning SMS from $dateStr..."
             _statusMessage.value = "Started SMS scan from $dateStr..."
             try {
-                val res = com.campusfold.tracker.util.InboxSmsScanner.scanInboxFromDate(
+                val res = InboxSmsScanner.scanInboxFromDate(
                     context = getApplication(),
                     repository = repository,
                     startDateMillis = startDateMillis,
@@ -1361,9 +1430,9 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             prefs.setDetailedDebugLoggingEnabled(enabled)
             _statusMessage.value = if (enabled) {
-                "Detailed debug logging enabled."
+                "Detailed debug logging enabled for 24 hours."
             } else {
-                "Detailed debug logging paused."
+                "Detailed debug logging turned off."
             }
         }
     }
@@ -1667,7 +1736,9 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             try {
                 val summary = withContext(Dispatchers.IO) {
-                    StatementImporter(db).import(
+                    val importer = CampusFoldApplication.containerOrNull(getApplication())?.createStatementImporter()
+                        ?: StatementImporter(db, context = getApplication())
+                    importer.import(
                         statement = current.statement,
                         selectedRows = selectedRows,
                         targetAccountId = targetAccountId,
@@ -2200,7 +2271,7 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun setAccountBalanceManually(accountId: Long, balanceRupees: Double) {
-        setAccountBalanceManually(accountId, com.campusfold.tracker.util.CurrencyUtils.rupeesToPaise(balanceRupees))
+        setAccountBalanceManually(accountId, CurrencyUtils.rupeesToPaise(balanceRupees))
     }
 
     fun clearManualBalanceOverride(accountId: Long) {

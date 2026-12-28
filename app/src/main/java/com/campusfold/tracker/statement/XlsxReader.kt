@@ -11,6 +11,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.zip.ZipInputStream
+import javax.xml.XMLConstants
 import javax.xml.parsers.SAXParserFactory
 
 /**
@@ -194,9 +195,14 @@ object XlsxReader {
             throw IllegalArgumentException("This spreadsheet can't be read safely")
         }
         val factory = SAXParserFactory.newInstance().apply { isNamespaceAware = true }
+        runCatching { factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
         runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-        runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) }
-        runCatching { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        try {
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        } catch (e: Exception) {
+            throw IllegalArgumentException("This spreadsheet can't be read safely", e)
+        }
         factory.newSAXParser().xmlReader.apply {
             contentHandler = handler
             parse(InputSource(ByteArrayInputStream(bytes)))
@@ -204,10 +210,19 @@ object XlsxReader {
     }
 
     internal fun isWideText(bytes: ByteArray): Boolean {
-        if (bytes.size >= 2 && (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ||
-                bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte())
+        if (bytes.size >= 4 && (
+                (bytes[0] == 0x00.toByte() && bytes[1] == 0x00.toByte() &&
+                    bytes[2] == 0xFE.toByte() && bytes[3] == 0xFF.toByte()) ||
+                (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() &&
+                    bytes[2] == 0x00.toByte() && bytes[3] == 0x00.toByte())
+            )
         ) return true
-        return (0 until minOf(bytes.size, 4096)).any { bytes[it] == 0.toByte() }
+        if (bytes.size >= 2 && (
+                (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) ||
+                (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte())
+            )
+        ) return true
+        return bytes.any { it == 0.toByte() }
     }
 
     internal fun containsDoctype(bytes: ByteArray): Boolean {

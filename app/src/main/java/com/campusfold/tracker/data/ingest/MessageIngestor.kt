@@ -1,15 +1,18 @@
 package com.campusfold.tracker.data.ingest
 
 import android.content.Context
-import androidx.room.withTransaction
+import com.campusfold.tracker.core.money.CurrencyUtils
 import com.campusfold.tracker.data.AppDatabase
+import com.campusfold.tracker.data.RoomTransactionRunner
 import com.campusfold.tracker.data.TransactionRepository
+import com.campusfold.tracker.data.TransactionRunner
 import com.campusfold.tracker.data.entity.*
+import com.campusfold.tracker.data.model.IngestBatchContext
 import com.campusfold.tracker.data.pref.AppPreferences
 import com.campusfold.tracker.data.resolver.EntityResolver
+import com.campusfold.tracker.domain.budget.BudgetAlertEvaluator
 import com.campusfold.tracker.parser.MessageExtractor
 import com.campusfold.tracker.parser.model.*
-import com.campusfold.tracker.util.BudgetAlertEvaluator
 import com.campusfold.tracker.util.DedupCandidateLog
 import com.campusfold.tracker.util.DetailedIngestionLog
 import com.campusfold.tracker.util.ExtractionLog
@@ -38,7 +41,7 @@ class MessageIngestor(
     private val context: Context? = null,
     private val appPreferences: AppPreferences? = null,
     private val aiFallbackService: com.campusfold.tracker.ai.AiFallbackService? = null,
-    private val transactionRunner: (suspend (suspend () -> Any?) -> Any?)? = null
+    private val transactionRunner: TransactionRunner = RoomTransactionRunner(db)
 ) {
     companion object {
         private const val CROSS_UNASSIGNED_WINDOW_MILLIS = 15L * 60L * 1000L // ±15 minutes
@@ -96,29 +99,13 @@ class MessageIngestor(
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private suspend fun <T> runInTransaction(block: suspend () -> T): T {
-        if (transactionRunner != null) {
-            return transactionRunner.invoke { block() } as T
-        }
-        val hasOpenHelper = try {
-            db.openHelper
-            true
-        } catch (_: Throwable) {
-            false
-        }
-        return if (hasOpenHelper) {
-            db.withTransaction { block() }
-        } else {
-            // Test-only FakeAppDatabase without an initialized Room openHelper
-            block()
-        }
-    }
+    private suspend fun <T> runInTransaction(block: suspend () -> T): T = transactionRunner.run(block)
 
     private fun IngestBatchContext.snapshot(): IngestBatchContext = copy(
         accounts = accounts.toMutableList(),
         vendors = vendors.toMutableList(),
-        categories = categories.toMutableList()
+        categories = categories.toMutableList(),
+        netPendingBalancesByPerson = netPendingBalancesByPerson.toMap()
     )
 
     private fun IngestBatchContext.applyFrom(other: IngestBatchContext) {
@@ -129,6 +116,30 @@ class MessageIngestor(
         vendors.addAll(other.vendors)
         categories.clear()
         categories.addAll(other.categories)
+        netPendingBalancesByPerson = other.netPendingBalancesByPerson
+    }
+
+    suspend fun prepareBatchContext(
+        activeRules: List<RuleEntity>? = null,
+        autoAcceptAi: Boolean? = null
+    ): IngestBatchContext {
+        val persons = db.personDao().getAllPersonsList()
+        val netPendingBalancesByPerson = db.splitItemDao().getAllNetPendingBalancesSync()
+            .associate { it.personId to it.netPendingPaise }
+        val unsettledOwedByMeSplitsByPerson = db.splitItemDao().getAllUnsettledSplitsSync()
+            .filter { it.direction == SplitDirection.OWED_BY_ME }
+            .groupBy { it.personId }
+        return IngestBatchContext(
+            accounts = db.accountDao().getAllAccountsSync().toMutableList(),
+            recentTransactions = db.transactionDao().getRecentTransactionsSync(20),
+            vendors = db.vendorDao().getAllVendorsList().toMutableList(),
+            categories = db.categoryDao().getAllCategoriesList().toMutableList(),
+            activeRules = activeRules ?: db.ruleDao().getActiveRulesSync(),
+            autoAcceptAi = autoAcceptAi ?: (appPreferences?.isAutoAcceptAiResultsSync() ?: false),
+            persons = persons,
+            netPendingBalancesByPerson = netPendingBalancesByPerson,
+            unsettledOwedByMeSplitsByPerson = unsettledOwedByMeSplitsByPerson
+        )
     }
 
     suspend fun ingest(
@@ -149,14 +160,7 @@ class MessageIngestor(
         traceSource: String = DetailedIngestionLog.SOURCE_SMS_SCAN
     ): List<IngestResult> {
         val results = mutableListOf<IngestResult>()
-        val batchContext = IngestBatchContext(
-            accounts = db.accountDao().getAllAccountsSync().toMutableList(),
-            recentTransactions = db.transactionDao().getRecentTransactionsSync(20),
-            vendors = db.vendorDao().getAllVendorsList().toMutableList(),
-            categories = db.categoryDao().getAllCategoriesList().toMutableList(),
-            activeRules = db.ruleDao().getActiveRulesSync(),
-            autoAcceptAi = appPreferences?.isAutoAcceptAiResultsSync() ?: false
-        )
+        val batchContext = prepareBatchContext()
         val chunkSize = 50
         messages.chunked(chunkSize).forEach { chunk ->
             val workingContext = batchContext.snapshot()
@@ -215,11 +219,7 @@ class MessageIngestor(
                     }
                 }
                 batchContext.applyFrom(
-                    IngestBatchContext(
-                        accounts = db.accountDao().getAllAccountsSync().toMutableList(),
-                        recentTransactions = db.transactionDao().getRecentTransactionsSync(20),
-                        vendors = db.vendorDao().getAllVendorsList().toMutableList(),
-                        categories = db.categoryDao().getAllCategoriesList().toMutableList(),
+                    prepareBatchContext(
                         activeRules = batchContext.activeRules,
                         autoAcceptAi = batchContext.autoAcceptAi
                     )
@@ -367,7 +367,7 @@ class MessageIngestor(
                     if (aiTx != null) {
                         val autoAccept = batchContext?.autoAcceptAi ?: (appPreferences?.isAutoAcceptAiResultsSync() ?: false)
                         if (autoAccept) {
-                            val amountPaise = com.campusfold.tracker.util.CurrencyUtils.rupeesToPaise(aiTx.amount)
+                            val amountPaise = CurrencyUtils.rupeesToPaise(aiTx.amount)
                             val resolved = entityResolver.resolve(
                                 bankName = aiTx.bankName,
                                 bankKey = null,
@@ -511,7 +511,8 @@ class MessageIngestor(
                             vendorName = null,
                             accountsById = accountsById,
                             matchedBy = "CROSS_UNASSIGNED_AMOUNT_TIME",
-                            trace = trace
+                            trace = trace,
+                            batchContext = batchContext
                         )
                     }
                 }
@@ -642,7 +643,8 @@ class MessageIngestor(
                         vendorName = vendorName,
                         accountsById = updatedAccountsById,
                         matchedBy = matchedBy,
-                        trace = trace
+                        trace = trace,
+                        batchContext = batchContext
                     )
                 } else {
                     // New transaction
@@ -695,9 +697,9 @@ class MessageIngestor(
 
                     // Income / Friend Split Settlement handling
                     if (resolvedType == TransactionType.INCOME) {
-                        handleIncomeSettlement(insertedTxId, newTx)
+                        handleIncomeSettlement(insertedTxId, newTx, batchContext)
                     } else if (resolvedType == TransactionType.EXPENSE) {
-                        handleOutgoingRepaymentSuggestion(insertedTxId, newTx)
+                        handleOutgoingRepaymentSuggestion(insertedTxId, newTx, batchContext)
                     }
 
                     // Bank reported balance handling (Part 6)
@@ -803,7 +805,8 @@ class MessageIngestor(
         vendorName: String?,
         accountsById: Map<Long, AccountEntity>,
         matchedBy: String,
-        trace: IngestionTraceBuilder?
+        trace: IngestionTraceBuilder?,
+        batchContext: IngestBatchContext? = null
     ): IngestResult.Enriched {
         val editedSet = TransactionRepository.parseEditedFields(existingTx.editedFields)
 
@@ -897,7 +900,7 @@ class MessageIngestor(
         db.transactionDao().updateTransaction(enriched)
 
         if (isOppositeDirection && newType == TransactionType.INCOME) {
-            handleIncomeSettlement(existingTx.id, enriched)
+            handleIncomeSettlement(existingTx.id, enriched, batchContext)
         }
 
         if (extracted.balancePaise != null && resolvedAccount != null) {
@@ -960,13 +963,20 @@ class MessageIngestor(
         return null
     }
 
-    private suspend fun handleIncomeSettlement(txId: Long, tx: TransactionEntity) {
-        val persons = db.personDao().getAllPersonsList()
+    private suspend fun handleIncomeSettlement(
+        txId: Long,
+        tx: TransactionEntity,
+        batchContext: IngestBatchContext? = null
+    ) {
+        val persons = batchContext?.persons ?: db.personDao().getAllPersonsList()
+        if (persons.isEmpty()) return
+        val balancesByPerson = batchContext?.netPendingBalancesByPerson
+            ?: db.splitItemDao().getAllNetPendingBalancesSync().associate { it.personId to it.netPendingPaise }
         val senderClean = tx.rawMerchant.trim()
         var handledExact = false
 
         for (person in persons) {
-            val pending = db.splitItemDao().getNetPendingBalanceForPersonSync(person.id)
+            val pending = balancesByPerson[person.id] ?: 0L
             if (pending <= 0L) continue
 
             val aliases = person.exactSmsAliases.split(",")
@@ -987,6 +997,16 @@ class MessageIngestor(
                         isIncoming = true
                     )
                 )
+                if (batchContext != null) {
+                    val owedByMe = batchContext.unsettledOwedByMeSplitsByPerson[person.id]
+                        ?.sumOf { it.amountOwedPaise - it.amountPaidSoFarPaise }
+                        ?: 0L
+                    val owedToMe = (pending + owedByMe).coerceAtLeast(0L)
+                    val settled = minOf(tx.amountPaise, owedToMe)
+                    val updatedBalances = balancesByPerson.toMutableMap()
+                    updatedBalances[person.id] = pending - settled
+                    batchContext.netPendingBalancesByPerson = updatedBalances
+                }
                 handledExact = true
                 break
             }
@@ -994,7 +1014,7 @@ class MessageIngestor(
 
         if (!handledExact) {
             for (person in persons) {
-                val pending = db.splitItemDao().getNetPendingBalanceForPersonSync(person.id)
+                val pending = balancesByPerson[person.id] ?: 0L
                 if (pending <= 0L) continue
 
                 val firstName = person.name.split(" ").firstOrNull()?.trim()?.lowercase(Locale.US) ?: ""
@@ -1043,14 +1063,25 @@ class MessageIngestor(
         }
     }
 
-    private suspend fun handleOutgoingRepaymentSuggestion(txId: Long, tx: TransactionEntity) {
-        val persons = db.personDao().getAllPersonsList()
+    private suspend fun handleOutgoingRepaymentSuggestion(
+        txId: Long,
+        tx: TransactionEntity,
+        batchContext: IngestBatchContext? = null
+    ) {
         val counterpartyClean = tx.rawMerchant.trim()
         val lowerCounterparty = counterpartyClean.lowercase(Locale.US)
         if (counterpartyClean.isEmpty()) return
 
+        val persons = batchContext?.persons ?: db.personDao().getAllPersonsList()
+        if (persons.isEmpty()) return
+
+        val owedByMeSplitsByPerson = batchContext?.unsettledOwedByMeSplitsByPerson
+            ?: db.splitItemDao().getAllUnsettledSplitsSync()
+                .filter { it.direction == SplitDirection.OWED_BY_ME }
+                .groupBy { it.personId }
+
         for (person in persons) {
-            val unsettledSplits = db.splitItemDao().getUnsettledSplitsForPersonAndDirectionSync(person.id, SplitDirection.OWED_BY_ME)
+            val unsettledSplits = owedByMeSplitsByPerson[person.id].orEmpty()
             val pendingOwedByMe = unsettledSplits.sumOf { it.amountOwedPaise - it.amountPaidSoFarPaise }
             if (pendingOwedByMe <= 0L) continue
 

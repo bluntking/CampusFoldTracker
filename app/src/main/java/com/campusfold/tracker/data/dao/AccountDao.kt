@@ -4,6 +4,7 @@ import androidx.room.*
 import com.campusfold.tracker.data.entity.AccountEntity
 import com.campusfold.tracker.data.entity.BalanceSource
 import kotlinx.coroutines.flow.Flow
+import java.util.Locale
 
 @Dao
 interface AccountDao {
@@ -23,8 +24,11 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE id = :id LIMIT 1")
     suspend fun getAccountById(id: Long): AccountEntity?
 
-    @Query("SELECT * FROM accounts WHERE LOWER(bankKey) = LOWER(:bankKey) AND last4 = :last4 LIMIT 1")
-    suspend fun findByBankKeyAndLast4(bankKey: String, last4: String): AccountEntity?
+    @Query("SELECT * FROM accounts WHERE bankKey = :bankKey AND last4 = :last4 LIMIT 1")
+    suspend fun findByBankKeyAndLast4Exact(bankKey: String, last4: String): AccountEntity?
+
+    suspend fun findByBankKeyAndLast4(bankKey: String, last4: String): AccountEntity? =
+        findByBankKeyAndLast4Exact(bankKey.trim().lowercase(Locale.US), last4.trim())
 
     @Query("SELECT COUNT(*) FROM accounts WHERE isArchived = 0")
     suspend fun getAccountCount(): Int

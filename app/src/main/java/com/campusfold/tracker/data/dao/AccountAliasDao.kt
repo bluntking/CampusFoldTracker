@@ -3,6 +3,7 @@ package com.campusfold.tracker.data.dao
 import androidx.room.*
 import com.campusfold.tracker.data.entity.AccountAliasEntity
 import kotlinx.coroutines.flow.Flow
+import java.util.Locale
 
 @Dao
 interface AccountAliasDao {
@@ -13,8 +14,11 @@ interface AccountAliasDao {
     @Query("SELECT * FROM account_aliases WHERE accountId = :accountId")
     suspend fun getAliasesForAccountSync(accountId: Long): List<AccountAliasEntity>
 
-    @Query("SELECT accountId FROM account_aliases WHERE LOWER(bankKey) = LOWER(:bankKey) AND last4 = :last4 LIMIT 1")
-    suspend fun findAccountIdByAlias(bankKey: String, last4: String): Long?
+    @Query("SELECT accountId FROM account_aliases WHERE bankKey = :bankKey AND last4 = :last4 ORDER BY accountId ASC LIMIT 1")
+    suspend fun findAccountIdByAliasExact(bankKey: String, last4: String): Long?
+
+    suspend fun findAccountIdByAlias(bankKey: String, last4: String): Long? =
+        findAccountIdByAliasExact(bankKey.trim().lowercase(Locale.US), last4.trim())
 
     @Query("SELECT * FROM account_aliases")
     suspend fun getAllAliasesSync(): List<AccountAliasEntity>
@@ -34,6 +38,9 @@ interface AccountAliasDao {
     @Query("UPDATE account_aliases SET accountId = :newAccountId WHERE accountId = :oldAccountId")
     suspend fun reassignAliases(oldAccountId: Long, newAccountId: Long)
 
-    @Query("DELETE FROM account_aliases WHERE LOWER(bankKey) = LOWER(:bankKey) AND last4 = :last4")
-    suspend fun deleteAliasByBankKeyAndLast4(bankKey: String, last4: String)
+    @Query("DELETE FROM account_aliases WHERE bankKey = :bankKey AND last4 = :last4")
+    suspend fun deleteAliasByBankKeyAndLast4Exact(bankKey: String, last4: String)
+
+    suspend fun deleteAliasByBankKeyAndLast4(bankKey: String, last4: String) =
+        deleteAliasByBankKeyAndLast4Exact(bankKey.trim().lowercase(Locale.US), last4.trim())
 }

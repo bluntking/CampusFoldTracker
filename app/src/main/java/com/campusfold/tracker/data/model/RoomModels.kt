@@ -7,7 +7,7 @@ import com.campusfold.tracker.data.entity.PersonEntity
 import com.campusfold.tracker.data.entity.SplitDirection
 import com.campusfold.tracker.data.entity.SplitItemEntity
 import com.campusfold.tracker.data.entity.TransactionEntity
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 
 /**
  * Calculated projection for a Person and their dynamic balance owed to me / owed by me.

@@ -2,6 +2,7 @@ package com.campusfold.tracker
 
 import com.campusfold.tracker.ai.AiFallbackService
 import com.campusfold.tracker.data.AppDatabase
+import com.campusfold.tracker.data.PassthroughTransactionRunner
 import com.campusfold.tracker.data.dao.*
 import com.campusfold.tracker.data.entity.*
 import com.campusfold.tracker.data.merge.AccountMergeManager
@@ -43,7 +44,7 @@ class AccountMergeTest {
             mergeLogDao = fakeDb.mergeLogDao(),
             notSamePairDao = fakeDb.notSamePairDao(),
             transactionDao = fakeDb.transactionDao(),
-            transactionRunner = { block -> block() }
+            transactionRunner = PassthroughTransactionRunner
         )
     }
 
@@ -285,8 +286,8 @@ class AccountMergeTest {
             mergeLogDao = fakeDb.mergeLogDao(),
             notSamePairDao = fakeDb.notSamePairDao(),
             transactionDao = fakeDb.transactionDao(),
-            aiFallbackService = fakeAiService,
-            transactionRunner = { block -> block() }
+            mergeAdvisor = fakeAiService,
+            transactionRunner = PassthroughTransactionRunner
         )
 
         val (autoPairs, suggestedPairs) = aiMergeManager.detectDuplicates()
@@ -836,7 +837,7 @@ class FakeMergeAccountDao : AccountDao {
     override suspend fun getAllAccountsSync(): List<AccountEntity> = accounts.values.toList()
     override suspend fun getActiveAccountsSync(): List<AccountEntity> = accounts.values.filter { !it.isArchived }
     override suspend fun getAccountById(id: Long): AccountEntity? = accounts[id]
-    override suspend fun findByBankKeyAndLast4(bankKey: String, last4: String): AccountEntity? =
+    override suspend fun findByBankKeyAndLast4Exact(bankKey: String, last4: String): AccountEntity? =
         accounts.values.find { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4 == last4 }
 
     override suspend fun getAccountCount(): Int = accounts.values.count { !it.isArchived }
@@ -881,8 +882,9 @@ class FakeMergeAccountAliasDao : AccountAliasDao {
     override suspend fun getAliasesForAccountSync(accountId: Long): List<AccountAliasEntity> =
         aliases.filter { it.accountId == accountId }
 
-    override suspend fun findAccountIdByAlias(bankKey: String, last4: String): Long? =
-        aliases.find { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4.equals(last4, ignoreCase = true) }?.accountId
+    override suspend fun findAccountIdByAliasExact(bankKey: String, last4: String): Long? =
+        aliases.filter { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4.equals(last4, ignoreCase = true) }
+            .minByOrNull { it.accountId }?.accountId
 
     override suspend fun getAllAliasesSync(): List<AccountAliasEntity> = aliases.toList()
 
@@ -911,7 +913,7 @@ class FakeMergeAccountAliasDao : AccountAliasDao {
         }
     }
 
-    override suspend fun deleteAliasByBankKeyAndLast4(bankKey: String, last4: String) {
+    override suspend fun deleteAliasByBankKeyAndLast4Exact(bankKey: String, last4: String) {
         aliases.removeAll { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4.equals(last4, ignoreCase = true) }
     }
 }

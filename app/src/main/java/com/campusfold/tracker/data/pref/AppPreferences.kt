@@ -4,14 +4,17 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import com.campusfold.tracker.core.money.CurrencyUtils
 import com.campusfold.tracker.data.model.GmailSyncStats
 import com.campusfold.tracker.data.model.ListenerDiagnosticEvent
-import com.campusfold.tracker.util.KeystoreHelper
+import com.campusfold.tracker.data.security.KeystoreHelper
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "campus_fold_prefs")
 
@@ -44,6 +47,9 @@ class AppPreferences(private val context: Context) {
         private val CUSTOM_BANK_SENDERS = stringSetPreferencesKey("custom_bank_senders")
         private val SCAN_ALL_SENDERS = booleanPreferencesKey("scan_all_senders")
         private val DETAILED_DEBUG_LOGGING_ENABLED = booleanPreferencesKey("detailed_debug_logging_enabled")
+        private val DETAILED_DEBUG_LOGGING_EXPIRES_AT = longPreferencesKey("detailed_debug_logging_expires_at")
+        const val DETAILED_DEBUG_LOG_TTL_MS = 24L * 60L * 60L * 1000L
+        private val NEWLINE_REGEX = Regex("[\\r\\n]+")
         private val STATEMENT_COLUMN_MAPPINGS_JSON = stringPreferencesKey("statement_column_mappings_json")
         private val GMAIL_LAST_SYNC_STATS_JSON = stringPreferencesKey("gmail_last_sync_stats_json")
         private val GMAIL_LISTENER_DIAGNOSTICS_JSON = stringPreferencesKey("gmail_listener_diagnostics_json")
@@ -55,6 +61,9 @@ class AppPreferences(private val context: Context) {
         private val GMAIL_HISTORY_ID = stringPreferencesKey("gmail_history_id")
         private val GMAIL_PKCE_VERIFIER = stringPreferencesKey("gmail_pkce_verifier")
         private val GMAIL_PKCE_STATE = stringPreferencesKey("gmail_pkce_state")
+
+        @Volatile
+        var onDetailedDebugLoggingExpired: (suspend (Context) -> Unit)? = null
     }
 
     // ─── Onboarding & Appearance Preferences ──────────────────────────────────
@@ -86,17 +95,64 @@ class AppPreferences(private val context: Context) {
         return when {
             stored.startsWith("ENC:") -> KeystoreHelper.decrypt(stored.removePrefix("ENC:"))
             stored.startsWith("PLAIN:") -> null
-            else -> stored // Legacy unencrypted preference before upgrade
+            else -> stored
         }
     }
 
-    val userName: Flow<String> = context.dataStore.data.map { preferences ->
-        decryptPrefValue(preferences[USER_NAME]) ?: ""
+    private suspend fun decryptAndMigratePrefValue(
+        key: Preferences.Key<String>,
+        stored: String?
+    ): String? {
+        if (stored.isNullOrBlank()) return null
+        return when {
+            stored.startsWith("ENC:") -> KeystoreHelper.decrypt(stored.removePrefix("ENC:"))
+            stored.startsWith("PLAIN:") -> null
+            else -> {
+                // Migrate legacy unprefixed plaintext into ENC: format once on read.
+                runCatching {
+                    val encrypted = encryptPrefValue(stored)
+                    context.dataStore.edit { preferences ->
+                        if (preferences[key] == stored) {
+                            preferences[key] = encrypted
+                        }
+                    }
+                }
+                stored
+            }
+        }
     }
+
+    suspend fun migrateLegacyPlaintextPrefs() {
+        val legacyKeys = listOf(USER_NAME, GMAIL_SYNC_EMAIL, GMAIL_OAUTH_CLIENT_ID)
+        val prefs = context.dataStore.data.first()
+        val toMigrate = LinkedHashMap<Preferences.Key<String>, Pair<String, String>>()
+        for (key in legacyKeys) {
+            val raw = prefs[key]
+            if (!raw.isNullOrBlank() && !raw.startsWith("ENC:") && !raw.startsWith("PLAIN:")) {
+                val encrypted = runCatching { encryptPrefValue(raw) }.getOrNull() ?: continue
+                toMigrate[key] = raw to encrypted
+            }
+        }
+        if (toMigrate.isEmpty()) return
+        context.dataStore.edit { mutablePrefs ->
+            for ((key, pair) in toMigrate) {
+                val (expectedRaw, encrypted) = pair
+                if (mutablePrefs[key] == expectedRaw) {
+                    mutablePrefs[key] = encrypted
+                }
+            }
+        }
+    }
+
+    val userName: Flow<String> = context.dataStore.data
+        .onStart { runCatching { migrateLegacyPlaintextPrefs() } }
+        .map { preferences ->
+            decryptPrefValue(preferences[USER_NAME]) ?: ""
+        }
 
     suspend fun getUserNameSync(): String {
         val prefs = context.dataStore.data.first()
-        return decryptPrefValue(prefs[USER_NAME]) ?: ""
+        return decryptAndMigratePrefValue(USER_NAME, prefs[USER_NAME]) ?: ""
     }
 
     suspend fun setUserName(name: String) {
@@ -207,9 +263,11 @@ class AppPreferences(private val context: Context) {
         }
     }
 
-    val gmailSyncEmail: Flow<String?> = context.dataStore.data.map { preferences ->
-        decryptPrefValue(preferences[GMAIL_SYNC_EMAIL])
-    }
+    val gmailSyncEmail: Flow<String?> = context.dataStore.data
+        .onStart { runCatching { migrateLegacyPlaintextPrefs() } }
+        .map { preferences ->
+            decryptPrefValue(preferences[GMAIL_SYNC_EMAIL])
+        }
 
     /**
      * Decrypts the Gmail app password with Android Keystore on flow emissions.
@@ -286,7 +344,7 @@ class AppPreferences(private val context: Context) {
         val sanitized = ListenerDiagnosticEvent(
             timestamp = event.timestamp,
             outcome = event.outcome.trim().take(32),
-            detail = event.detail.replace(Regex("[\\r\\n]+"), " ").trim().take(80)
+            detail = event.detail.replace(NEWLINE_REGEX, " ").trim().take(80)
         )
         context.dataStore.edit { preferences ->
             val current = parseListenerDiagnostics(preferences[GMAIL_LISTENER_DIAGNOSTICS_JSON]).toMutableList()
@@ -338,7 +396,7 @@ class AppPreferences(private val context: Context) {
         val rawPassword = prefs[GMAIL_SYNC_APP_PASSWORD]
         val decryptedPassword = if (rawPassword.isNullOrBlank() || rawPassword.startsWith("PLAIN:")) null
         else KeystoreHelper.decrypt(rawPassword)
-        return Pair(decryptPrefValue(prefs[GMAIL_SYNC_EMAIL]), decryptedPassword)
+        return Pair(decryptAndMigratePrefValue(GMAIL_SYNC_EMAIL, prefs[GMAIL_SYNC_EMAIL]), decryptedPassword)
     }
 
     suspend fun saveGmailCredentials(email: String, appPassword: String) {
@@ -410,12 +468,15 @@ class AppPreferences(private val context: Context) {
         !preferences[GMAIL_OAUTH_REFRESH_TOKEN].isNullOrBlank()
     }
 
-    val gmailOAuthClientId: Flow<String?> = context.dataStore.data.map { preferences ->
-        decryptPrefValue(preferences[GMAIL_OAUTH_CLIENT_ID])
-    }
+    val gmailOAuthClientId: Flow<String?> = context.dataStore.data
+        .onStart { runCatching { migrateLegacyPlaintextPrefs() } }
+        .map { preferences ->
+            decryptPrefValue(preferences[GMAIL_OAUTH_CLIENT_ID])
+        }
 
     suspend fun getGmailOAuthClientIdSync(): String? {
-        return decryptPrefValue(context.dataStore.data.first()[GMAIL_OAUTH_CLIENT_ID])?.trim()?.takeIf { it.isNotBlank() }
+        val raw = context.dataStore.data.first()[GMAIL_OAUTH_CLIENT_ID]
+        return decryptAndMigratePrefValue(GMAIL_OAUTH_CLIENT_ID, raw)?.trim()?.takeIf { it.isNotBlank() }
     }
 
     suspend fun setGmailOAuthClientId(clientId: String) {
@@ -515,12 +576,12 @@ class AppPreferences(private val context: Context) {
 
     val overallMonthlyBudgetPaise: Flow<Long> = context.dataStore.data.map { preferences ->
         preferences[OVERALL_MONTHLY_BUDGET_PAISE]
-            ?: preferences[OVERALL_MONTHLY_BUDGET]?.let { com.campusfold.tracker.util.CurrencyUtils.rupeesToPaise(it) }
+            ?: preferences[OVERALL_MONTHLY_BUDGET]?.let { com.campusfold.tracker.core.money.CurrencyUtils.rupeesToPaise(it) }
             ?: 2_000_000L
     }
 
     val overallMonthlyBudget: Flow<Double> = overallMonthlyBudgetPaise.map { paise ->
-        com.campusfold.tracker.util.CurrencyUtils.paiseToRupees(paise)
+        com.campusfold.tracker.core.money.CurrencyUtils.paiseToRupees(paise)
     }
 
     suspend fun setLastSmsSyncTimestamp(timestamp: Long) {
@@ -532,23 +593,23 @@ class AppPreferences(private val context: Context) {
     suspend fun setOverallMonthlyBudgetPaise(budgetPaise: Long) {
         context.dataStore.edit { preferences ->
             preferences[OVERALL_MONTHLY_BUDGET_PAISE] = budgetPaise
-            preferences[OVERALL_MONTHLY_BUDGET] = com.campusfold.tracker.util.CurrencyUtils.paiseToRupees(budgetPaise)
+            preferences[OVERALL_MONTHLY_BUDGET] = com.campusfold.tracker.core.money.CurrencyUtils.paiseToRupees(budgetPaise)
         }
     }
 
     suspend fun setOverallMonthlyBudget(budget: Double) {
-        setOverallMonthlyBudgetPaise(com.campusfold.tracker.util.CurrencyUtils.rupeesToPaise(budget))
+        setOverallMonthlyBudgetPaise(com.campusfold.tracker.core.money.CurrencyUtils.rupeesToPaise(budget))
     }
 
     suspend fun getOverallMonthlyBudgetPaiseSync(): Long {
         val prefs = context.dataStore.data.first()
         return prefs[OVERALL_MONTHLY_BUDGET_PAISE]
-            ?: prefs[OVERALL_MONTHLY_BUDGET]?.let { com.campusfold.tracker.util.CurrencyUtils.rupeesToPaise(it) }
+            ?: prefs[OVERALL_MONTHLY_BUDGET]?.let { com.campusfold.tracker.core.money.CurrencyUtils.rupeesToPaise(it) }
             ?: 2_000_000L
     }
 
     suspend fun getOverallMonthlyBudgetSync(): Double {
-        return com.campusfold.tracker.util.CurrencyUtils.paiseToRupees(getOverallMonthlyBudgetPaiseSync())
+        return com.campusfold.tracker.core.money.CurrencyUtils.paiseToRupees(getOverallMonthlyBudgetPaiseSync())
     }
 
     // ─── Budget Alert Threshold Tracking (50, 70, 90, 100) ───────────────────
@@ -652,17 +713,55 @@ class AppPreferences(private val context: Context) {
     }
 
     val detailedDebugLoggingEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[DETAILED_DEBUG_LOGGING_ENABLED] ?: true
+        val enabled = preferences[DETAILED_DEBUG_LOGGING_ENABLED] ?: false
+        val expiresAt = preferences[DETAILED_DEBUG_LOGGING_EXPIRES_AT] ?: 0L
+        enabled && (expiresAt == 0L || System.currentTimeMillis() < expiresAt)
+    }
+
+    val detailedDebugLoggingExpiresAt: Flow<Long> = context.dataStore.data.map { preferences ->
+        preferences[DETAILED_DEBUG_LOGGING_EXPIRES_AT] ?: 0L
+    }
+
+    suspend fun getDetailedDebugLoggingExpiresAtSync(): Long {
+        val prefs = context.dataStore.data.first()
+        return prefs[DETAILED_DEBUG_LOGGING_EXPIRES_AT] ?: 0L
     }
 
     suspend fun isDetailedDebugLoggingEnabledSync(): Boolean {
         val prefs = context.dataStore.data.first()
-        return prefs[DETAILED_DEBUG_LOGGING_ENABLED] ?: true
+        val enabled = prefs[DETAILED_DEBUG_LOGGING_ENABLED] ?: false
+        if (!enabled) return false
+        val expiresAt = prefs[DETAILED_DEBUG_LOGGING_EXPIRES_AT] ?: 0L
+        if (expiresAt > 0L && System.currentTimeMillis() >= expiresAt) {
+            context.dataStore.edit { mutablePrefs ->
+                mutablePrefs[DETAILED_DEBUG_LOGGING_ENABLED] = false
+                mutablePrefs[DETAILED_DEBUG_LOGGING_EXPIRES_AT] = 0L
+            }
+            val expiredCallback = onDetailedDebugLoggingExpired
+            if (expiredCallback != null) {
+                expiredCallback.invoke(context)
+            } else {
+                runCatching {
+                    val logFile = File(context.filesDir, "debug_logs/ingestion_log.jsonl")
+                    if (logFile.exists()) {
+                        logFile.delete()
+                    }
+                }
+            }
+            return false
+        }
+        return true
     }
 
     suspend fun setDetailedDebugLoggingEnabled(enabled: Boolean) {
+        val now = System.currentTimeMillis()
         context.dataStore.edit { preferences ->
             preferences[DETAILED_DEBUG_LOGGING_ENABLED] = enabled
+            preferences[DETAILED_DEBUG_LOGGING_EXPIRES_AT] = if (enabled) {
+                now + DETAILED_DEBUG_LOG_TTL_MS
+            } else {
+                0L
+            }
         }
     }
 

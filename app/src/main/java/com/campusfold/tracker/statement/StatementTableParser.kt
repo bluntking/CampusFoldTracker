@@ -16,6 +16,10 @@ import java.io.ByteArrayInputStream
 import java.io.StringReader
 import java.math.BigDecimal
 import java.math.MathContext
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 import java.text.ParsePosition
 import java.time.Instant
 import java.time.LocalDate
@@ -90,6 +94,8 @@ object StatementTableParser {
     private val CHANNELS = setOf("UPI", "IMPS", "NEFT", "RTGS", "POS", "ACH", "NACH", "BIL", "VIN", "MMT", "CMS", "INF")
     private val IFSC = Regex("""[A-Z]{4}0[A-Z0-9]{6}""")
     private val LEADING_MINUS = Regex("""^[^\d]*-""")
+    private val TRAILING_DR_CR = Regex("""(?i)(?<![a-z])(dr|cr)\.?(?:\s*\(\d+\))*\s*$""")
+    private val FIRST_NUMERIC_TOKEN = Regex("""\d[\d.,]*|\.\d+""")
     private val PLAIN_NUMBER = Regex("""[+-]?\d{1,20}(\.\d{1,20})?([eE][+-]?\d{1,2})?""")
     private val EXPONENT = Regex("""\d[eE][+-]?\d""")
     private const val MAX_INTEGER_DIGITS = 13
@@ -103,7 +109,25 @@ object StatementTableParser {
     fun readTable(bytes: ByteArray): List<List<String>> = when {
         bytes.startsWith(0x50, 0x4B, 0x03, 0x04) -> XlsxReader.readRows(ByteArrayInputStream(bytes))
         bytes.startsWith(0xD0, 0xCF, 0x11, 0xE0) -> throw LegacyXlsException()
-        else -> readCsv(String(bytes, Charsets.UTF_8).removePrefix("\uFEFF"))
+        else -> readCsv(decodeCsvText(bytes))
+    }
+
+    internal fun decodeCsvText(bytes: ByteArray): String {
+        if (bytes.startsWith(0xFF, 0xFE)) {
+            return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE).removePrefix("\uFEFF")
+        }
+        if (bytes.startsWith(0xFE, 0xFF)) {
+            return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE).removePrefix("\uFEFF")
+        }
+        val offset = if (bytes.startsWith(0xEF, 0xBB, 0xBF)) 3 else 0
+        return try {
+            val decoder = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            decoder.decode(ByteBuffer.wrap(bytes, offset, bytes.size - offset)).toString().removePrefix("\uFEFF")
+        } catch (_: CharacterCodingException) {
+            String(bytes, offset, bytes.size - offset, Charset.forName("windows-1252")).removePrefix("\uFEFF")
+        }
     }
 
     fun readCsv(text: String): List<List<String>> {
@@ -282,17 +306,17 @@ object StatementTableParser {
         }
         if (EXPONENT.containsMatchIn(s)) return null
         var negative: Boolean? = null
-        val lower = s.lowercase(Locale.ROOT).trimEnd('.')
-        when {
-            lower.endsWith("dr") -> { negative = true; s = s.substring(0, lower.length - 2) }
-            lower.endsWith("cr") -> { negative = false; s = s.substring(0, lower.length - 2) }
+        TRAILING_DR_CR.find(s)?.let { match ->
+            negative = match.groupValues[1].equals("dr", ignoreCase = true)
+            s = s.substring(0, match.range.first)
         }
         s = s.trim()
-        if (s.startsWith("(") && s.endsWith(")")) negative = true
-        if (LEADING_MINUS.containsMatchIn(s) || s.endsWith("-")) negative = true
-        if (s.startsWith("+")) negative = false
-        var digits = s.dropWhile { !it.isDigit() }.dropLastWhile { !it.isDigit() }
-            .filter { it.isDigit() || it == '.' || it == ',' }
+        if (negative == null) {
+            if (s.startsWith("(") && s.endsWith(")")) negative = true
+            else if (LEADING_MINUS.containsMatchIn(s) || s.endsWith("-")) negative = true
+            else if (s.startsWith("+")) negative = false
+        }
+        var digits = FIRST_NUMERIC_TOKEN.find(s)?.value?.trimEnd('.', ',') ?: return null
         if (digits.none { it.isDigit() }) return null
         val lastComma = digits.lastIndexOf(',')
         val lastDot = digits.lastIndexOf('.')
@@ -439,10 +463,7 @@ object StatementTableParser {
         val cell = parseAmount(row.cell(mapping.amountColumn)) ?: return null
         if (cell.value.signum() == 0) return null
         val typed = directionWord(row.cell(mapping.typeColumn))
-            ?: if (cell.negative == null && mapping.typeColumn != StatementColumnMapping.NONE) {
-                row.firstNotNullOfOrNull { c -> directionWord(c).takeIf { c.trim().length > 1 } }
-            } else null
-        val debit = typed ?: (cell.negative == true)
+        val debit = typed ?: cell.negative ?: return null
         val type = if (debit) TransactionType.EXPENSE else TransactionType.INCOME
         return cell.value.abs() to type
     }

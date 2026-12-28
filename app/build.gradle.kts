@@ -12,8 +12,8 @@ android {
         applicationId = "com.campusfold.tracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 241
-        versionName = "2.4.1"
+        versionCode = 250
+        versionName = "2.5.0"
         manifestPlaceholders["appName"] = "CampusFold"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -30,6 +30,16 @@ android {
         !releaseKeystorePassword.isNullOrBlank() &&
         !releaseKeyAlias.isNullOrBlank() &&
         !releaseKeyPassword.isNullOrBlank()
+    val allowUnsignedRelease =
+        project.findProperty("allowUnsignedRelease")?.toString()?.toBoolean() == true
+    val isReleaseTaskRequested =
+        gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+    if (isReleaseTaskRequested && !hasReleaseSigning && !allowUnsignedRelease) {
+        throw org.gradle.api.GradleException(
+            "Release signing env vars (KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) " +
+                "are required unless -PallowUnsignedRelease=true is passed."
+        )
+    }
 
     signingConfigs {
         if (hasReleaseSigning) {

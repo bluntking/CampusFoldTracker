@@ -29,7 +29,7 @@ import com.campusfold.tracker.data.entity.AccountType
 import com.campusfold.tracker.data.entity.TransactionType
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.theme.*
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar

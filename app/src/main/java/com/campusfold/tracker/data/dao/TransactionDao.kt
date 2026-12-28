@@ -5,7 +5,7 @@ import com.campusfold.tracker.data.entity.TransactionEntity
 import com.campusfold.tracker.data.entity.TransactionType
 import com.campusfold.tracker.data.model.TransactionWithSplits
 import com.campusfold.tracker.data.model.VendorSpendingItem
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -43,6 +43,15 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE rawMessageHash = :hash LIMIT 1")
     suspend fun findByRawMessageHash(hash: String): TransactionEntity?
+
+    @Query("SELECT * FROM transactions WHERE reference IN (:refs)")
+    suspend fun findByReferences(refs: List<String>): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE upiRef IN (:upiRefs)")
+    suspend fun findByUpiRefs(upiRefs: List<String>): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE rawMessageHash IN (:hashes)")
+    suspend fun findByRawMessageHashes(hashes: List<String>): List<TransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE amountPaise = :amountPaise AND paymentMode = :paymentMode AND timestamp >= :minTime AND timestamp <= :maxTime LIMIT 1")
     suspend fun findPotentialDuplicate(amountPaise: Long, paymentMode: String, minTime: Long, maxTime: Long): TransactionEntity?
@@ -83,6 +92,9 @@ interface TransactionDao {
 
     @Update
     suspend fun updateTransaction(transaction: TransactionEntity)
+
+    @Update
+    suspend fun updateTransactions(transactions: List<TransactionEntity>)
 
     @Delete
     suspend fun deleteTransaction(transaction: TransactionEntity)

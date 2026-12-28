@@ -1,5 +1,6 @@
 package com.campusfold.tracker.ui.components
 
+import android.provider.Settings
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,6 +17,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -26,12 +28,32 @@ import java.text.NumberFormat
 import java.util.Locale
 
 /**
+ * Checks whether the user has disabled system animator scale (reduced motion).
+ */
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        } catch (_: Exception) {
+            false
+        }
+    }
+}
+
+/**
  * Tactile spring press scale (GPU-only via graphicsLayer).
  */
 fun Modifier.springPress(
     interactionSource: MutableInteractionSource,
     pressedScale: Float = 0.965f
 ): Modifier = composed {
+    if (rememberReducedMotion()) return@composed this
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) pressedScale else 1f,
@@ -100,6 +122,12 @@ fun StaggeredEntrance(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    if (rememberReducedMotion()) {
+        Box(modifier = modifier) {
+            content()
+        }
+        return
+    }
     var visible by remember { mutableStateOf(false) }
     val clampedIndex = index.coerceIn(0, 7)
 
@@ -150,6 +178,15 @@ fun LivePulseDot(
     size: Dp = 7.dp,
     modifier: Modifier = Modifier
 ) {
+    if (rememberReducedMotion()) {
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(color)
+        )
+        return
+    }
     val transition = rememberInfiniteTransition(label = "livePulse")
     val scale by transition.animateFloat(
         initialValue = 0.8f,

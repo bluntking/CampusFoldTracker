@@ -23,7 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -58,10 +58,13 @@ class AiService : Service() {
         const val KEY_REQUEST_ID = "key_request_id"
         const val KEY_PROMPT = "key_prompt"
         const val KEY_MAX_TOKENS = "key_max_tokens"
+        const val KEY_IS_STATELESS = "key_is_stateless"
         const val KEY_RESULT_TEXT = "key_result_text"
         const val KEY_ERROR_MESSAGE = "key_error_message"
         const val KEY_STATUS_CODE = "key_status_code"
         const val KEY_STATUS_MESSAGE = "key_status_message"
+
+        const val MAX_IPC_PAYLOAD_BYTES = 256 * 1024
 
         // Status codes
         const val STATUS_NOT_LOADED = 0
@@ -74,7 +77,7 @@ class AiService : Service() {
     private val lifecycleMutex = Mutex()
 
     private var engine: Engine? = null
-    private var conversation: Conversation? = null
+    private var coachConversation: Conversation? = null
     private var currentModelPath: String? = null
     private var currentModelName: String? = null
 
@@ -107,7 +110,8 @@ class AiService : Service() {
                     val reqId = data?.getString(KEY_REQUEST_ID) ?: ""
                     val prompt = data?.getString(KEY_PROMPT) ?: ""
                     val maxTokens = data?.getInt(KEY_MAX_TOKENS, 1024) ?: 1024
-                    handleComplete(reqId, prompt, maxTokens, replyTo)
+                    val isStateless = data?.getBoolean(KEY_IS_STATELESS, true) ?: true
+                    handleComplete(reqId, prompt, maxTokens, isStateless, replyTo)
                 }
                 MSG_CANCEL -> {
                     val reqId = msg.data?.getString(KEY_REQUEST_ID) ?: ""
@@ -138,7 +142,7 @@ class AiService : Service() {
                     }
 
                     // If already loaded with the same model, report ready immediately
-                    if (engine != null && currentModelPath == modelPath && conversation != null) {
+                    if (engine != null && currentModelPath == modelPath && coachConversation != null) {
                         Log.i(TAG, "Model already loaded: $modelName")
                         sendReply(replyTo, MSG_STATUS_UPDATE) {
                             putInt(KEY_STATUS_CODE, STATUS_READY)
@@ -166,7 +170,7 @@ class AiService : Service() {
                     val newEngine = Engine(engineConfig)
                     newEngine.initialize()
 
-                    val conversationConfig = ConversationConfig(
+                    val coachConfig = ConversationConfig(
                         systemInstruction = Contents.of("You are CampusFold AI, an intelligent campus financial assistant."),
                         samplerConfig = SamplerConfig(
                             topK = 40,
@@ -175,7 +179,7 @@ class AiService : Service() {
                         )
                     )
 
-                    conversation = newEngine.createConversation(conversationConfig)
+                    coachConversation = newEngine.createConversation(coachConfig)
                     engine = newEngine
                     currentModelPath = modelPath
                     currentModelName = modelName
@@ -200,18 +204,57 @@ class AiService : Service() {
         }
     }
 
-    private fun handleComplete(reqId: String, prompt: String, maxTokens: Int, replyTo: Messenger?) {
+    private fun handleComplete(
+        reqId: String,
+        prompt: String,
+        maxTokens: Int,
+        isStateless: Boolean,
+        replyTo: Messenger?
+    ) {
+        if (prompt.toByteArray(Charsets.UTF_8).size >= MAX_IPC_PAYLOAD_BYTES) {
+            sendReply(replyTo, MSG_COMPLETE_ERROR) {
+                putString(KEY_REQUEST_ID, reqId)
+                putString(KEY_ERROR_MESSAGE, "Prompt exceeds 256 KB IPC limit")
+            }
+            return
+        }
+
+        val effectiveMaxTokens = maxTokens.coerceIn(1, 4096)
+        val maxOutputChars = (effectiveMaxTokens.toLong() * 6L)
+            .coerceIn(64L, (MAX_IPC_PAYLOAD_BYTES / 2).toLong())
+            .toInt()
+
         val job = serviceScope.launch {
             try {
                 val resultText = lifecycleMutex.withLock {
-                    val conv = conversation
-                    if (conv == null || engine == null) {
+                    val currentEngine = engine
+                    if (currentEngine == null) {
                         null
+                    } else if (isStateless) {
+                        val statelessConfig = ConversationConfig(
+                            systemInstruction = Contents.of(
+                                "You are a strict data extraction and classification assistant. Follow the requested output format precisely."
+                            ),
+                            samplerConfig = SamplerConfig(
+                                topK = 20,
+                                topP = 0.9,
+                                temperature = 0.1
+                            )
+                        )
+                        val statelessConv = currentEngine.createConversation(statelessConfig)
+                        try {
+                            Log.d(TAG, "Generating stateless response for reqId: $reqId (maxTokens=$effectiveMaxTokens)")
+                            collectCappedResponse(statelessConv, prompt, maxOutputChars)
+                        } finally {
+                            runCatching { statelessConv.close() }
+                        }
                     } else {
-                        Log.d(TAG, "Generating response for reqId: $reqId (maxTokens=$maxTokens)")
-                        val chunks = conv.sendMessageAsync(prompt).toList()
-                        chunks.joinToString("") { m ->
-                            m.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+                        val conv = coachConversation
+                        if (conv == null) {
+                            null
+                        } else {
+                            Log.d(TAG, "Generating coach response for reqId: $reqId (maxTokens=$effectiveMaxTokens)")
+                            collectCappedResponse(conv, prompt, maxOutputChars)
                         }
                     }
                 }
@@ -224,9 +267,10 @@ class AiService : Service() {
                     return@launch
                 }
 
+                val boundedResult = truncateToMaxUtf8Bytes(resultText, MAX_IPC_PAYLOAD_BYTES)
                 sendReply(replyTo, MSG_COMPLETE_SUCCESS) {
                     putString(KEY_REQUEST_ID, reqId)
-                    putString(KEY_RESULT_TEXT, resultText)
+                    putString(KEY_RESULT_TEXT, boundedResult)
                 }
 
             } catch (e: Throwable) {
@@ -241,6 +285,46 @@ class AiService : Service() {
         }
 
         activeJobs[reqId] = job
+    }
+
+    private suspend fun collectCappedResponse(
+        conv: Conversation,
+        prompt: String,
+        maxChars: Int
+    ): String {
+        val sb = StringBuilder()
+        conv.sendMessageAsync(prompt)
+            .takeWhile { sb.length < maxChars }
+            .collect { msg ->
+                val piece = msg.contents.contents
+                    .filterIsInstance<Content.Text>()
+                    .joinToString("") { it.text }
+                if (piece.isNotEmpty() && sb.length < maxChars) {
+                    val remaining = maxChars - sb.length
+                    sb.append(if (piece.length <= remaining) piece else piece.take(remaining))
+                }
+            }
+        return sb.toString()
+    }
+
+    private fun truncateToMaxUtf8Bytes(text: String, maxBytesExclusive: Int): String {
+        if (text.toByteArray(Charsets.UTF_8).size < maxBytesExclusive) return text
+        var low = 0
+        var high = text.length.coerceAtMost(maxBytesExclusive - 1)
+        while (low < high) {
+            val mid = (low + high + 1) ushr 1
+            val byteLen = text.substring(0, mid).toByteArray(Charsets.UTF_8).size
+            if (byteLen < maxBytesExclusive) {
+                low = mid
+            } else {
+                high = mid - 1
+            }
+        }
+        var end = low
+        if (end > 0 && Character.isHighSurrogate(text[end - 1])) {
+            end--
+        }
+        return text.substring(0, end)
     }
 
     private fun handleCancel(reqId: String) {
@@ -260,8 +344,8 @@ class AiService : Service() {
     private fun resetLockedQuietly() {
         activeJobs.values.forEach { it.cancel() }
         activeJobs.clear()
-        runCatching { conversation?.close() }
-        conversation = null
+        runCatching { coachConversation?.close() }
+        coachConversation = null
         runCatching { engine?.close() }
         engine = null
         currentModelPath = null
@@ -271,7 +355,7 @@ class AiService : Service() {
     private fun sendStatus(replyTo: Messenger?) {
         sendReply(replyTo, MSG_STATUS_UPDATE) {
             when {
-                engine != null && conversation != null -> {
+                engine != null && coachConversation != null -> {
                     putInt(KEY_STATUS_CODE, STATUS_READY)
                     putString(KEY_MODEL_NAME, currentModelName ?: "Model")
                     putString(KEY_MODEL_PATH, currentModelPath ?: "")

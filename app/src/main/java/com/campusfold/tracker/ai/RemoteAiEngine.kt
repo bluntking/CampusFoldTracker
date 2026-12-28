@@ -15,16 +15,21 @@ import android.util.Log
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
@@ -37,6 +42,7 @@ class RemoteAiEngine(
     companion object {
         private const val TAG = "RemoteAiEngine"
         private const val LOAD_MODEL_TIMEOUT_MS = 60_000L
+        private const val RECOVERY_GRACE_WINDOW_MS = 2_000L
     }
 
     private val _state = MutableStateFlow<AiState>(AiState.NotLoaded)
@@ -44,6 +50,7 @@ class RemoteAiEngine(
 
     // Single queue lock: ensures inference requests are queued sequentially and never run concurrently
     private val executionQueueMutex = Mutex()
+    private val recoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var serviceMessenger: Messenger? = null
     private var isBound = false
@@ -175,8 +182,13 @@ class RemoteAiEngine(
         } catch (e: TimeoutCancellationException) {
             loadModelContinuation.getAndSet(null)
             val msg = "Timed out waiting for AI service to load model"
-            _state.value = AiState.Error(msg)
+            Log.w(TAG, msg, e)
+            triggerRecovery(msg, asError = true)
             Result.failure(e)
+        } catch (e: CancellationException) {
+            loadModelContinuation.getAndSet(null)
+            triggerRecovery("Model load cancelled", asError = false)
+            throw e
         }
     }
 
@@ -203,8 +215,15 @@ class RemoteAiEngine(
     override suspend fun complete(
         prompt: String,
         maxTokens: Int,
-        timeoutMs: Long
+        timeoutMs: Long,
+        isStateless: Boolean
     ): Result<String> = withContext(Dispatchers.IO) {
+        if (prompt.toByteArray(Charsets.UTF_8).size >= AiService.MAX_IPC_PAYLOAD_BYTES) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Prompt exceeds 256 KB IPC limit")
+            )
+        }
+
         val currentState = _state.value
         if (currentState !is AiState.Ready) {
             return@withContext Result.failure(IllegalStateException("AI Engine not ready (current state: $currentState)"))
@@ -227,6 +246,7 @@ class RemoteAiEngine(
                     putString(AiService.KEY_REQUEST_ID, reqId)
                     putString(AiService.KEY_PROMPT, prompt)
                     putInt(AiService.KEY_MAX_TOKENS, maxTokens)
+                    putBoolean(AiService.KEY_IS_STATELESS, isStateless)
                 }
                 messenger.send(msg)
 
@@ -236,13 +256,37 @@ class RemoteAiEngine(
                 }
                 Result.success(result)
 
+            } catch (e: TimeoutCancellationException) {
+                cancelRemoteRequest(reqId)
+                val settledInGrace = withContext(NonCancellable) {
+                    withTimeoutOrNull(RECOVERY_GRACE_WINDOW_MS) {
+                        runCatching { deferred.await() }
+                        true
+                    } ?: false
+                }
+                pendingCompletions.remove(reqId)
+                if (!settledInGrace) {
+                    Log.w(TAG, "AI inference $reqId did not abort within grace window; resetting service")
+                    triggerRecovery("AI engine timed out and was reset", asError = false)
+                }
+                Result.failure(e)
+            } catch (e: CancellationException) {
+                cancelRemoteRequest(reqId)
+                recoveryScope.launch {
+                    val settledInGrace = withTimeoutOrNull(RECOVERY_GRACE_WINDOW_MS) {
+                        runCatching { deferred.await() }
+                        true
+                    } ?: false
+                    pendingCompletions.remove(reqId)
+                    if (!settledInGrace) {
+                        Log.w(TAG, "Cancelled AI request $reqId exceeded grace window; resetting service")
+                        triggerRecovery("AI engine cancel exceeded grace window", asError = false)
+                    }
+                }
+                throw e
             } catch (e: Throwable) {
-                // If cancelled or timed out, instruct service to abort ongoing generation
                 cancelRemoteRequest(reqId)
                 pendingCompletions.remove(reqId)
-                if (e is CancellationException && e !is TimeoutCancellationException) {
-                    throw e
-                }
                 Result.failure(e)
             }
         }
@@ -298,11 +342,30 @@ class RemoteAiEngine(
         }
     }
 
+    private fun triggerRecovery(reason: String, asError: Boolean) {
+        val messenger = serviceMessenger
+        if (messenger != null) {
+            try {
+                val msg = Message.obtain(null, AiService.MSG_RESET)
+                msg.replyTo = clientMessenger
+                messenger.send(msg)
+            } catch (e: RemoteException) {
+                Log.w(TAG, "Failed to send MSG_RESET during recovery", e)
+            }
+        }
+        failAllPending(reason)
+        unbind()
+        serviceMessenger = null
+        _state.value = if (asError) AiState.Error(reason) else AiState.Stopped(reason)
+    }
+
     fun unbind() {
         if (isBound) {
             try {
                 context.unbindService(serviceConnection)
-            } catch (ignored: Exception) {}
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to unbind AiService", e)
+            }
             isBound = false
         }
     }

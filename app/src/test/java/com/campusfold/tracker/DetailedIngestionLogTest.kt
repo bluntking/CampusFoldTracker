@@ -1,21 +1,33 @@
 package com.campusfold.tracker
 
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import com.campusfold.tracker.data.pref.AppPreferences
+import com.campusfold.tracker.data.pref.dataStore
 import com.campusfold.tracker.util.ClassificationLog
 import com.campusfold.tracker.util.DedupCandidateLog
 import com.campusfold.tracker.util.DetailedIngestionLog
+import com.campusfold.tracker.util.DetailedIngestionLogCodec
 import com.campusfold.tracker.util.ExtractionLog
 import com.campusfold.tracker.util.IngestionLogEntry
 import com.campusfold.tracker.util.IngestionTraceBuilder
 import com.campusfold.tracker.util.NotificationMetaLog
 import com.campusfold.tracker.util.RawMessageLog
 import com.campusfold.tracker.util.ResolutionLog
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 
 class DetailedIngestionLogTest {
 
@@ -263,5 +275,193 @@ class DetailedIngestionLogTest {
         assertEquals(true, json.getBoolean("notifListenerEnabled"))
         assertEquals(false, json.getBoolean("notifListenerConnected"))
         assertEquals(true, json.getBoolean("detailedLoggingEnabled"))
+    }
+
+    private class FakeFilesContext(private val rootDir: File) : ContextWrapper(null) {
+        override fun getApplicationContext(): Context = this
+        override fun getFilesDir(): File = rootDir
+    }
+
+    @Test
+    fun detailedDebugLoggingIsOffByDefaultAndDoesNotPersistWhenUnset(): Unit = runBlocking {
+        val tempDir = Files.createTempDirectory("dil_default_off").toFile()
+        try {
+            val ctx = FakeFilesContext(tempDir)
+            DetailedIngestionLog.clear(ctx)
+            val prefs = AppPreferences(ctx)
+
+            assertFalse(prefs.isDetailedDebugLoggingEnabledSync())
+            assertFalse(prefs.detailedDebugLoggingEnabled.first())
+
+            val entry = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_SMS_REALTIME).apply {
+                rawMessage = RawMessageLog(
+                    sender = "AX-AXISBK",
+                    body = "INR 500.00 debited from A/c XX2003",
+                    timestamp = 1766650000000L
+                )
+            }.build(stage = "IMPORTED", summary = "Imported")
+
+            DetailedIngestionLog.record(ctx, entry)
+
+            val stats = DetailedIngestionLog.getLogStats(ctx)
+            assertEquals(0, stats.entryCount)
+            assertFalse(DetailedIngestionLog.logFile(ctx).exists())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun redactEntryHashesAndStripsRawPayloadsByDefault() {
+        val entry = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_STATEMENT_IMPORT).apply {
+            rawExtras = linkedMapOf("bigText" to "INR 1,234.50 debited from XX2003 at Swiggy")
+            rawMessage = RawMessageLog(
+                sender = "Burgundy Alerts",
+                subject = "Debit alert",
+                body = "Sensitive raw SMS body with account XX2003 and ref 123456789012",
+                timestamp = 1766650000000L
+            )
+            metadata["pdfTextSnippet"] = "Raw PDF snippet containing balance INR 50,000.00"
+            metadata["step"] = "PDF_EXTRACT"
+        }.build(stage = "IMPORTED", summary = "Statement imported")
+
+        val redacted = DetailedIngestionLogCodec.redactEntry(entry, includeRawPayloads = false)
+        assertTrue(redacted.rawMessage!!.body.startsWith("[sha256:"))
+        assertFalse(redacted.rawMessage!!.body.contains("XX2003"))
+        assertTrue(redacted.rawExtras!!["bigText"]!!.startsWith("[sha256:"))
+        assertFalse(redacted.rawExtras!!["bigText"]!!.contains("1,234.50"))
+        assertTrue(redacted.metadata!!["pdfTextSnippet"]!!.startsWith("[sha256:"))
+        assertFalse(redacted.metadata!!["pdfTextSnippet"]!!.contains("50,000.00"))
+        assertEquals("PDF_EXTRACT", redacted.metadata!!["step"])
+
+        val unredacted = DetailedIngestionLogCodec.redactEntry(entry, includeRawPayloads = true)
+        assertEquals(entry.rawMessage!!.body, unredacted.rawMessage!!.body)
+        assertEquals(entry.rawExtras!!["bigText"], unredacted.rawExtras!!["bigText"])
+        assertEquals(entry.metadata!!["pdfTextSnippet"], unredacted.metadata!!["pdfTextSnippet"])
+    }
+
+    @Test
+    fun twentyFourHourExpiryDisablesLoggingAndClearsLogFile(): Unit = runBlocking {
+        val tempDir = Files.createTempDirectory("dil_expiry").toFile()
+        try {
+            val ctx = FakeFilesContext(tempDir)
+            DetailedIngestionLog.clear(ctx)
+            val prefs = AppPreferences(ctx)
+
+            prefs.setDetailedDebugLoggingEnabled(true)
+            assertTrue(prefs.isDetailedDebugLoggingEnabledSync())
+            val expiresAt = prefs.getDetailedDebugLoggingExpiresAtSync()
+            assertTrue(expiresAt > System.currentTimeMillis())
+
+            val entry = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_SMS_SCAN).apply {
+                rawMessage = RawMessageLog(sender = "HDFCBK", body = "Rs. 999 spent at Amazon")
+            }.build(stage = "IMPORTED", summary = "Amazon spend")
+
+            DetailedIngestionLog.record(ctx, entry)
+            assertEquals(1, DetailedIngestionLog.getLogStats(ctx).entryCount)
+            assertTrue(DetailedIngestionLog.logFile(ctx).exists())
+
+            // Simulate 24h TTL expiration
+            ctx.dataStore.edit { mutable ->
+                mutable[longPreferencesKey("detailed_debug_logging_expires_at")] = System.currentTimeMillis() - 5_000L
+            }
+
+            assertFalse(prefs.isDetailedDebugLoggingEnabledSync())
+            assertEquals(0L, prefs.getDetailedDebugLoggingExpiresAtSync())
+            assertFalse(DetailedIngestionLog.logFile(ctx).exists())
+            assertEquals(0, DetailedIngestionLog.getLogStats(ctx).entryCount)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun scrubPiiAndBuildShareableReportMaskLegacyUnredactedEntries(): Unit = runBlocking {
+        val tempDir = Files.createTempDirectory("dil_legacy_scrub").toFile()
+        try {
+            val ctx = FakeFilesContext(tempDir)
+            DetailedIngestionLog.clear(ctx)
+
+            val scrubbed = DetailedIngestionLog.scrubPii(
+                "Paid Rs. 1,499.50 from A/c no. XX2003 to alice@okaxis ref 987654321012; notify bob@gmail.com"
+            )
+            assertFalse(scrubbed.contains("1,499.50"))
+            assertFalse(scrubbed.contains("XX2003"))
+            assertFalse(scrubbed.contains("alice@okaxis"))
+            assertFalse(scrubbed.contains("987654321012"))
+            assertFalse(scrubbed.contains("bob@gmail.com"))
+            assertTrue(scrubbed.contains("[REDACTED_AMOUNT]"))
+            assertTrue(scrubbed.contains("[REDACTED_UPI]"))
+            assertTrue(scrubbed.contains("[REDACTED_EMAIL]"))
+            assertTrue(scrubbed.contains("[REDACTED_NUM]"))
+
+            // Simulate legacy v2.4.0 unredacted log entry persisted directly on disk
+            val legacyEntry = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION).apply {
+                rawExtras = linkedMapOf("bigText" to "Secret email body Rs. 4,500.00")
+                rawMessage = RawMessageLog(
+                    sender = "alerts@axisbank.com",
+                    subject = "INR 4,500.00 debited from A/c XX2003",
+                    body = "Full raw body Rs. 4,500.00 to charlie@okicici RRN 666113532290",
+                    timestamp = 1766650000000L
+                )
+                extraction = ExtractionLog(
+                    resultType = "Transaction",
+                    amountPaise = 450000L,
+                    accountLast4 = "2003",
+                    merchantRaw = "charlie@okicici",
+                    reference = "666113532290"
+                )
+                resolution = ResolutionLog(
+                    accountId = 1L,
+                    accountDisplayName = "Axis ••2003",
+                    accountLast4 = "2003",
+                    vendorDisplayName = "charlie@okicici"
+                )
+                dedupCandidates.add(
+                    DedupCandidateLog(
+                        txId = 7L,
+                        amountPaise = 450000L,
+                        merchant = "charlie@okicici",
+                        ref = "666113532290",
+                        matchDecision = "EXACT"
+                    )
+                )
+                metadata["pdfTextSnippet"] = "Sensitive PDF dump 4,500.00"
+            }.build(
+                stage = "IMPORTED",
+                summary = "Debited ₹4,500.00 from A/c XX2003 to charlie@okicici"
+            )
+
+            val file = DetailedIngestionLog.logFile(ctx)
+            file.parentFile?.mkdirs()
+            file.writeText(legacyEntry.toJsonLine() + "\n", StandardCharsets.UTF_8)
+
+            val report = DetailedIngestionLog.buildShareableReport(ctx)
+            assertFalse(report.contains("Full raw body"))
+            assertFalse(report.contains("Secret email body"))
+            assertFalse(report.contains("Sensitive PDF dump"))
+            assertFalse(report.contains("alerts@axisbank.com"))
+            assertFalse(report.contains("charlie@okicici"))
+            assertFalse(report.contains("666113532290"))
+            assertFalse(report.contains("2003"))
+            assertFalse(report.contains("450000"))
+            assertFalse(report.contains("4,500.00"))
+            assertTrue(report.contains("[sha256:"))
+            assertTrue(report.contains("[REDACTED_"))
+            assertTrue(report.contains("XXXX"))
+        } finally {
+            DetailedIngestionLog.clear(FakeFilesContext(tempDir))
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun scrubPiiMasksCardEndingDigitsAndRefNumber() {
+        val scrubbed = DetailedIngestionLogCodec.scrubPii(
+            "INR 500.50 debited from card ending in 9876 ref no: ABC123456"
+        )
+        assertFalse("Card last 4 digits must be masked", scrubbed.contains("9876"))
+        assertFalse("Amount must be masked", scrubbed.contains("500.50"))
+        assertFalse("Reference number must be masked", scrubbed.contains("ABC123456"))
     }
 }

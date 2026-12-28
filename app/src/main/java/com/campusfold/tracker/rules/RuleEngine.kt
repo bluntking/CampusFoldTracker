@@ -22,6 +22,7 @@ object RuleEngine {
 
     private const val MAX_REGEX_LENGTH = 256
     private const val MAX_REGEX_CACHE_SIZE = 64
+    private val NESTED_QUANTIFIER_REGEX = Regex("""\([^)]*[+*][^)]*\)[+*{]""")
     private val regexCache = object : LinkedHashMap<String, Regex>(MAX_REGEX_CACHE_SIZE + 1, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>?): Boolean {
             return size > MAX_REGEX_CACHE_SIZE
@@ -31,7 +32,7 @@ object RuleEngine {
     private fun getCachedRegex(pattern: String): Regex? {
         if (pattern.length > MAX_REGEX_LENGTH) return null
         // Reject obvious nested quantifiers such as (.+)+, (.*)*, (a+)+
-        if (Regex("""\([^)]*[+*][^)]*\)[+*{]""").containsMatchIn(pattern)) return null
+        if (NESTED_QUANTIFIER_REGEX.containsMatchIn(pattern)) return null
         synchronized(regexCache) {
             regexCache[pattern]?.let { return it }
             val compiled = runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull() ?: return null
@@ -248,14 +249,29 @@ object RuleEngine {
     ): Boolean {
         if (conditions.isEmpty()) return true
 
-        var result = evaluateCondition(transaction, rawSms, account, conditions[0], categoryNameLookup)
+        // Standard boolean precedence: AND binds tighter than OR.
+        // Split into OR-separated groups of AND terms.
+        val orGroups = mutableListOf<MutableList<RuleCondition>>()
+        var currentGroup = mutableListOf(conditions[0])
+        orGroups.add(currentGroup)
+
         for (i in 1 until conditions.size) {
             val cond = conditions[i]
-            val condResult = evaluateCondition(transaction, rawSms, account, cond, categoryNameLookup)
-            val isOr = conditions[i - 1].logicalOperator == LogicalOperator.OR || cond.logicalOperator == LogicalOperator.OR
-            result = if (isOr) (result || condResult) else (result && condResult)
+            val startsNewOrGroup = cond.logicalOperator == LogicalOperator.OR ||
+                (i == 1 && conditions[0].logicalOperator == LogicalOperator.OR)
+            if (startsNewOrGroup) {
+                currentGroup = mutableListOf(cond)
+                orGroups.add(currentGroup)
+            } else {
+                currentGroup.add(cond)
+            }
         }
-        return result
+
+        return orGroups.any { andGroup ->
+            andGroup.all { cond ->
+                evaluateCondition(transaction, rawSms, account, cond, categoryNameLookup)
+            }
+        }
     }
 
     fun evaluateCondition(
@@ -269,25 +285,24 @@ object RuleEngine {
         val targetValue = condition.value.trim()
 
         val isAmount = condition.field == TransactionField.AMOUNT
-        val isNumericComparison = isAmount && targetValue.toBigDecimalOrNull() != null && fieldValue.toBigDecimalOrNull() != null
 
         return when (condition.operator) {
             ConditionOperator.EQUALS -> {
-                if (isNumericComparison) compareNumeric(fieldValue, targetValue) == 0
+                if (isAmount) compareNumeric(fieldValue, targetValue)?.let { it == 0 } ?: false
                 else fieldValue.equals(targetValue, ignoreCase = true)
             }
             ConditionOperator.NOT_EQUALS -> {
-                if (isNumericComparison) compareNumeric(fieldValue, targetValue) != 0
+                if (isAmount) compareNumeric(fieldValue, targetValue)?.let { it != 0 } ?: false
                 else !fieldValue.equals(targetValue, ignoreCase = true)
             }
             ConditionOperator.CONTAINS -> fieldValue.contains(targetValue, ignoreCase = true)
             ConditionOperator.NOT_CONTAINS -> !fieldValue.contains(targetValue, ignoreCase = true)
             ConditionOperator.STARTS_WITH -> fieldValue.startsWith(targetValue, ignoreCase = true)
             ConditionOperator.ENDS_WITH -> fieldValue.endsWith(targetValue, ignoreCase = true)
-            ConditionOperator.LESS_THAN -> compareNumeric(fieldValue, targetValue) < 0
-            ConditionOperator.GREATER_THAN -> compareNumeric(fieldValue, targetValue) > 0
-            ConditionOperator.LESS_THAN_OR_EQUAL -> compareNumeric(fieldValue, targetValue) <= 0
-            ConditionOperator.GREATER_THAN_OR_EQUAL -> compareNumeric(fieldValue, targetValue) >= 0
+            ConditionOperator.LESS_THAN -> compareNumeric(fieldValue, targetValue)?.let { it < 0 } ?: false
+            ConditionOperator.GREATER_THAN -> compareNumeric(fieldValue, targetValue)?.let { it > 0 } ?: false
+            ConditionOperator.LESS_THAN_OR_EQUAL -> compareNumeric(fieldValue, targetValue)?.let { it <= 0 } ?: false
+            ConditionOperator.GREATER_THAN_OR_EQUAL -> compareNumeric(fieldValue, targetValue)?.let { it >= 0 } ?: false
             ConditionOperator.IN -> targetValue.split(",").map { it.trim() }.any { fieldValue.equals(it, ignoreCase = true) }
             ConditionOperator.NOT_IN -> !targetValue.split(",").map { it.trim() }.any { fieldValue.equals(it, ignoreCase = true) }
             ConditionOperator.REGEX_MATCHES -> {
@@ -342,12 +357,10 @@ object RuleEngine {
         }
     }
 
-    private fun compareNumeric(val1: String, val2: String): Int {
-        return try {
-            BigDecimal(val1).compareTo(BigDecimal(val2))
-        } catch (_: Exception) {
-            val1.compareTo(val2, ignoreCase = true)
-        }
+    private fun compareNumeric(val1: String, val2: String): Int? {
+        val b1 = val1.trim().toBigDecimalOrNull() ?: return null
+        val b2 = val2.trim().toBigDecimalOrNull() ?: return null
+        return b1.compareTo(b2)
     }
 
     private fun parseEditedFields(editedFieldsJson: String): Set<String> {

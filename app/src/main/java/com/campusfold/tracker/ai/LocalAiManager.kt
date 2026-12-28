@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.campusfold.tracker.data.pref.AppPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,11 +15,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 sealed class AiModelStatus {
     object NotLoaded : AiModelStatus()
     data class Loading(val message: String, val progressPercent: Int = 0) : AiModelStatus()
-    data class Ready(val modelName: String, val modelPath: String) : AiModelStatus()
+    data class Ready(
+        val modelName: String,
+        val modelPath: String,
+        val unverifiedImportWarning: String? = null
+    ) : AiModelStatus()
     data class Stopped(val reason: String) : AiModelStatus()
     data class Error(val message: String) : AiModelStatus()
 }
@@ -43,11 +50,34 @@ object LocalAiManager {
     private const val KEY_MODEL_NAME = "saved_model_name"
     private const val KEY_UNSTRUCTURED_FALLBACK = "unstructured_ai_fallback_enabled"
 
+    // Hoisted Regex constants (PERF-10, PARSE-18)
+    private val SAFE_FILENAME_REGEX = Regex("[^a-zA-Z0-9._-]")
+    private val CATEGORY_SANITIZE_REGEX = Regex("[^a-zA-Z &]")
+    private val TRAVEL_WORD_REGEX = Regex("""\b(?:auto|cab|taxi|hpcl|bpcl|iocl)\b""")
+    private val FOOD_WORD_REGEX = Regex("""\b(?:bar|pub)\b""")
+    private val CHAI_WORD_REGEX = Regex("""\btea\b""")
+    private val UTILITIES_WORD_REGEX = Regex("""\b(?:vi|gas|dth)\b""")
+    private val HEALTHCARE_WORD_REGEX = Regex("""\blab\b""")
+    private val EDUCATION_WORD_REGEX = Regex("""\bpen\b""")
+
+    private val DEFAULT_CATEGORIES = listOf(
+        "Food & Dining", "Travel", "Groceries", "Shopping", "Entertainment",
+        "Utilities", "Healthcare", "Education", "Chai & Smoke", "Clothing", "Personal Care"
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var remoteEngine: RemoteAiEngine? = null
 
     private val _modelStatus = MutableStateFlow<AiModelStatus>(AiModelStatus.NotLoaded)
     val modelStatus: StateFlow<AiModelStatus> = _modelStatus.asStateFlow()
+
+    private val _importWarning = MutableStateFlow<String?>(null)
+    val importWarning: StateFlow<String?> = _importWarning.asStateFlow()
+
+    @Volatile
+    private var unverifiedImportPath: String? = null
+    @Volatile
+    private var unverifiedImportMessage: String? = null
 
     private val _chatMessages = MutableStateFlow<List<ChatMessage>>(
         listOf(
@@ -66,6 +96,7 @@ object LocalAiManager {
     val isAiFallbackEnabled: StateFlow<Boolean> = _isAiFallbackEnabled.asStateFlow()
 
     private var applicationContext: Context? = null
+    private val initialized = AtomicBoolean(false)
 
     /**
      * Lazily binds to isolated AI service on demand (e.g. when opening AI Coach).
@@ -80,7 +111,11 @@ object LocalAiManager {
                     _modelStatus.value = when (aiState) {
                         is AiState.NotLoaded -> AiModelStatus.NotLoaded
                         is AiState.Loading -> AiModelStatus.Loading(aiState.message, aiState.progressPercent)
-                        is AiState.Ready -> AiModelStatus.Ready(aiState.modelName, aiState.modelPath)
+                        is AiState.Ready -> AiModelStatus.Ready(
+                            modelName = aiState.modelName,
+                            modelPath = aiState.modelPath,
+                            unverifiedImportWarning = if (aiState.modelPath == unverifiedImportPath) unverifiedImportMessage else null
+                        )
                         is AiState.Stopped -> AiModelStatus.Stopped(aiState.reason)
                         is AiState.Error -> AiModelStatus.Error(aiState.message)
                     }
@@ -98,6 +133,7 @@ object LocalAiManager {
      * 4. DOES NOT auto-load model weights (lazy load on first AI use).
      */
     fun init(context: Context) {
+        if (!initialized.compareAndSet(false, true)) return
         val app = context.applicationContext
         applicationContext = app
 
@@ -117,7 +153,11 @@ object LocalAiManager {
                     _modelStatus.value = when (aiState) {
                         is AiState.NotLoaded -> AiModelStatus.NotLoaded
                         is AiState.Loading -> AiModelStatus.Loading(aiState.message, aiState.progressPercent)
-                        is AiState.Ready -> AiModelStatus.Ready(aiState.modelName, aiState.modelPath)
+                        is AiState.Ready -> AiModelStatus.Ready(
+                            modelName = aiState.modelName,
+                            modelPath = aiState.modelPath,
+                            unverifiedImportWarning = if (aiState.modelPath == unverifiedImportPath) unverifiedImportMessage else null
+                        )
                         is AiState.Stopped -> AiModelStatus.Stopped(aiState.reason)
                         is AiState.Error -> AiModelStatus.Error(aiState.message)
                     }
@@ -182,16 +222,45 @@ object LocalAiManager {
             .apply()
     }
 
+    internal fun isSupportedModelExtension(fileName: String): Boolean {
+        val lower = fileName.trim().lowercase(Locale.US)
+        return lower.endsWith(".litertlm") || lower.endsWith(".task")
+    }
+
+    internal fun checkCatalogSha256Warning(sha256Hex: String, displayName: String): String? {
+        val matched = AiModelCatalog.ALL_MODELS.any {
+            it.pinnedSha256.isNotBlank() && it.pinnedSha256.equals(sha256Hex.trim(), ignoreCase = true)
+        }
+        return if (matched) {
+            null
+        } else {
+            "Unverified model '$displayName': SHA-256 (${sha256Hex.take(12)}…) does not match any catalog entry."
+        }
+    }
+
+    suspend fun importModelFromUri(context: Context, uri: Uri, displayName: String) {
+        loadModelFromUri(context, uri, displayName)
+    }
+
     /**
-     * Imports a local .litertlm or model file from Storage Access Framework (SAF) URI.
+     * Imports a local .litertlm or .task model file from Storage Access Framework (SAF) URI.
+     * Validates extension, computes SHA-256, and records a warning if not in AiModelCatalog.
      */
     suspend fun loadModelFromUri(context: Context, uri: Uri, displayName: String) = withContext(Dispatchers.IO) {
+        if (!isSupportedModelExtension(displayName)) {
+            val err = "Unsupported model file format for '$displayName'. Only .litertlm or .task files are allowed."
+            Log.w(TAG, err)
+            AiDiagnostics.recordEvent("MODEL_IMPORT_REJECTED", "Rejected unsupported model file: $displayName", err)
+            _modelStatus.value = AiModelStatus.Error(err)
+            return@withContext
+        }
+
         try {
             _modelStatus.value = AiModelStatus.Loading("Copying model to app storage...", 0)
 
             val appContext = context.applicationContext
             val modelsDir = File(appContext.filesDir, "llm_models").apply { mkdirs() }
-            val cleanName = displayName.replace("[^a-zA-Z0-9._-]".toRegex(), "_")
+            val cleanName = displayName.replace(SAFE_FILENAME_REGEX, "_")
             val destinationFile = File(modelsDir, cleanName)
 
             val totalBytes = try {
@@ -223,8 +292,34 @@ object LocalAiManager {
                 }
             }
 
+            _modelStatus.value = AiModelStatus.Loading("Verifying model SHA-256...", 99)
+            val computedSha256 = ModelDownloader.computeSha256Hex(destinationFile)
+            val warning = checkCatalogSha256Warning(computedSha256, displayName)
+            if (warning != null) {
+                unverifiedImportPath = destinationFile.absolutePath
+                unverifiedImportMessage = warning
+                _importWarning.value = warning
+                Log.w(TAG, warning)
+                AiDiagnostics.recordEvent(
+                    type = "MODEL_IMPORT_WARNING",
+                    message = "Manual model import SHA-256 did not match AiModelCatalog: $displayName",
+                    details = "SHA-256: $computedSha256\n$warning"
+                )
+            } else {
+                unverifiedImportPath = null
+                unverifiedImportMessage = null
+                _importWarning.value = null
+                AiDiagnostics.recordEvent(
+                    type = "MODEL_IMPORT_VERIFIED",
+                    message = "Manual model import verified against AiModelCatalog: $displayName",
+                    details = "SHA-256: $computedSha256"
+                )
+            }
+
             loadModelFromPath(appContext, destinationFile.absolutePath, displayName)
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error importing model from URI", e)
             _modelStatus.value = AiModelStatus.Error("Failed to import model: ${e.localizedMessage}")
@@ -254,6 +349,9 @@ object LocalAiManager {
         }
 
         result.onSuccess { targetFile ->
+            unverifiedImportPath = null
+            unverifiedImportMessage = null
+            _importWarning.value = null
             loadModelFromPath(appContext, targetFile.absolutePath, model.displayName)
         }.onFailure { err ->
             _modelStatus.value = AiModelStatus.Error(err.localizedMessage ?: "Download failed")
@@ -290,7 +388,8 @@ object LocalAiManager {
         if (loadResult.isSuccess) {
             // 2. Crash-Loop Guard: ONLY save path after successful load
             CrashLoopGuard.markLoadSuccess(app, AppPreferences(app), path, modelName)
-            _modelStatus.value = AiModelStatus.Ready(modelName, path)
+            val warning = if (path == unverifiedImportPath) unverifiedImportMessage else null
+            _modelStatus.value = AiModelStatus.Ready(modelName, path, warning)
             Log.i(TAG, "Model loaded and verified ready: $modelName ($path)")
         } else {
             val err = loadResult.exceptionOrNull()?.message ?: "Failed to initialize LiteRT-LM engine"
@@ -390,7 +489,12 @@ object LocalAiManager {
 
             val engine = remoteEngine
             val responseText: String = if (engine != null && _modelStatus.value is AiModelStatus.Ready) {
-                val completionResult = engine.complete(systemContextPrompt, maxTokens = 512, timeoutMs = 45_000L)
+                val completionResult = engine.complete(
+                    prompt = systemContextPrompt,
+                    maxTokens = 512,
+                    timeoutMs = 45_000L,
+                    isStateless = false
+                )
                 completionResult.getOrElse { e ->
                     Log.w(TAG, "Inference error, using smart fallback", e)
                     generateRuleBasedFallback(userQuery, currentMonthSpend, categoryBreakdown, topVendors, creditLimit, unsettledFriends)
@@ -402,6 +506,8 @@ object LocalAiManager {
             val aiMsg = ChatMessage(sender = "AI", content = responseText)
             _chatMessages.value = _chatMessages.value + aiMsg
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error in askAiCoach", e)
             val errorMsg = ChatMessage(sender = "AI", content = "Sorry, I encountered an issue processing your query: ${e.localizedMessage}")
@@ -462,13 +568,21 @@ object LocalAiManager {
     /**
      * Executes raw prompt completion with the loaded LiteRT engine.
      */
-    suspend fun completePrompt(prompt: String, maxTokens: Int = 256, timeoutMs: Long = 15_000L): String? = withContext(Dispatchers.IO) {
+    suspend fun completePrompt(
+        prompt: String,
+        maxTokens: Int = 256,
+        timeoutMs: Long = 15_000L,
+        isStateless: Boolean = true
+    ): String? = withContext(Dispatchers.IO) {
         val engine = remoteEngine ?: return@withContext null
         if (_modelStatus.value !is AiModelStatus.Ready) {
             return@withContext null
         }
         try {
-            engine.complete(prompt, maxTokens = maxTokens, timeoutMs = timeoutMs).getOrNull()?.trim()
+            engine.complete(prompt, maxTokens = maxTokens, timeoutMs = timeoutMs, isStateless = isStateless)
+                .getOrNull()?.trim()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "AI prompt completion failed: ${e.message}")
             null
@@ -483,24 +597,24 @@ object LocalAiManager {
         merchantName: String,
         existingCategories: List<String> = emptyList()
     ): String = withContext(Dispatchers.IO) {
-        val lower = merchantName.lowercase().trim()
+        val lower = merchantName.lowercase(Locale.US).trim()
         if (lower.isBlank()) return@withContext "Other"
 
         // 1. Fast local knowledge heuristics (0ms instant classification)
         val heuristicCategory = classifyMerchantHeuristically(lower)
         if (heuristicCategory != null) {
-            return@withContext heuristicCategory
+            val canonical = existingCategories.firstOrNull {
+                it.trim().equals(heuristicCategory, ignoreCase = true)
+            }
+            return@withContext canonical ?: heuristicCategory
         }
 
         // 2. Query isolated LiteRT LLM if loaded
         val engine = remoteEngine
         if (engine != null && _modelStatus.value is AiModelStatus.Ready) {
             try {
-                val catListStr = if (existingCategories.isNotEmpty()) {
-                    existingCategories.joinToString(", ")
-                } else {
-                    "Food & Dining, Travel, Groceries, Shopping, Entertainment, Utilities, Healthcare, Education, Chai & Smoke, Clothing, Personal Care"
-                }
+                val allowedCategories = if (existingCategories.isNotEmpty()) existingCategories else DEFAULT_CATEGORIES
+                val catListStr = allowedCategories.joinToString(", ")
                 val safeMerchant = AiFallbackService.sanitizePromptInput(merchantName, maxLength = 200)
                 val prompt = """
                     Categorize the payee or merchant inside <untrusted_input> tags into one expense category (e.g. Travel, Food & Dining, Groceries, Shopping, Entertainment, Utilities, Healthcare, Education, Clothing, Personal Care).
@@ -512,11 +626,17 @@ object LocalAiManager {
                     If it is an airline, flight, cab, train, hotel booking, metro, or fuel, reply 'Travel'.
                     Reply ONLY with the single category name, no extra words or punctuation:
                 """.trimIndent()
-                val response = engine.complete(prompt, maxTokens = 30, timeoutMs = 10_000L).getOrNull()?.trim()
-                val clean = response?.lines()?.firstOrNull()?.trim()?.replace("[^a-zA-Z &]".toRegex(), "") ?: ""
+                val response = engine.complete(prompt, maxTokens = 30, timeoutMs = 10_000L, isStateless = true)
+                    .getOrNull()?.trim()
+                val clean = response?.lines()?.firstOrNull()?.trim()?.replace(CATEGORY_SANITIZE_REGEX, "")?.trim() ?: ""
                 if (clean.isNotBlank() && clean.length < 30) {
-                    return@withContext clean
+                    val matched = allowedCategories.firstOrNull { it.trim().equals(clean, ignoreCase = true) }
+                    if (matched != null) {
+                        return@withContext matched
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "LLM auto-categorization error: ${e.message}")
             }
@@ -525,25 +645,31 @@ object LocalAiManager {
         return@withContext "Other"
     }
 
-    private fun classifyMerchantHeuristically(lower: String): String? {
+    internal fun classifyMerchantHeuristically(lower: String): String? {
         return when {
             // Travel / Flights / Cabs / Trains / Fuel
-            listOf("air india", "indigo", "spicejet", "akasa", "vistara", "airasia", "emirates", "qatar", "lufthansa", "boeing",
+            TRAVEL_WORD_REGEX.containsMatchIn(lower) || listOf(
+                "air india", "indigo", "spicejet", "akasa", "vistara", "airasia", "emirates", "qatar", "lufthansa", "boeing",
                 "uber", "ola", "rapido", "irctc", "makemytrip", "easemytrip", "goibibo", "yatra", "cleartrip",
-                "flight", "airline", "airways", "railway", "metro", "cab", "taxi", "petrol", "diesel", "fuel", "hpcl", "bpcl",
-                "iocl", "indian oil", "shell", "redbus", "abhibus", "fastag", "toll", "parking", "auto", "travel", "rickshaw").any { lower.contains(it) } -> "Travel"
+                "flight", "airline", "airways", "railway", "metro", "petrol", "diesel", "fuel",
+                "indian oil", "shell", "redbus", "abhibus", "fastag", "toll", "parking", "travel", "rickshaw"
+            ).any { lower.contains(it) } -> "Travel"
 
             // Food & Dining / Cafes / Restaurants
-            listOf("zomato", "swiggy", "bistro", "hungerbox", "mcdonald", "kfc", "burger", "pizza", "domino", "starbucks",
+            FOOD_WORD_REGEX.containsMatchIn(lower) || listOf(
+                "zomato", "swiggy", "bistro", "hungerbox", "mcdonald", "kfc", "burger", "pizza", "domino", "starbucks",
                 "cafe", "coffee", "restaurant", "hotel", "dhaba", "canteen", "mess", "bakery", "subway", "chaaterbox",
-                "haldiram", "biryani", "barbeque", "dosa", "food", "kitchen", "eats", "dining", "bar", "pub").any { lower.contains(it) } -> "Food & Dining"
+                "haldiram", "biryani", "barbeque", "dosa", "food", "kitchen", "eats", "dining"
+            ).any { lower.contains(it) } -> "Food & Dining"
 
             // Groceries / Supermarkets
             listOf("zepto", "blinkit", "instamart", "bigbasket", "supermarket", "dmart", "reliance fresh", "kirana",
                 "provision", "mart", "dd store", "akka shop", "nature's basket", "grocer", "vegetable", "fruit", "dairy", "milk").any { lower.contains(it) } -> "Groceries"
 
             // Chai & Smoke (Campus staple)
-            listOf("chai", "tea", "smoke", "pan shop", "paan", "tapri", "sutta", "beedi", "cigarette", "tobacco").any { lower.contains(it) } -> "Chai & Smoke"
+            CHAI_WORD_REGEX.containsMatchIn(lower) || listOf(
+                "chai", "smoke", "pan shop", "paan", "tapri", "sutta", "beedi", "cigarette", "tobacco"
+            ).any { lower.contains(it) } -> "Chai & Smoke"
 
             // Beverages
             listOf("beverage", "juice", "shake", "smoothie", "boba", "lassi", "soda", "lemonade", "chennai beverage").any { lower.contains(it) } -> "Beverages"
@@ -557,16 +683,22 @@ object LocalAiManager {
                 "westside", "max fashion", "pantaloons", "snitch", "souled store", "lifestyle", "shoppers stop", "fashion", "garment").any { lower.contains(it) } -> "Clothing"
 
             // Utilities & Bills
-            listOf("electricity", "bescom", "airtel", "jio", "vi ", "vodafone", "broadband", "wifi", "gas",
-                "water bill", "recharge", "billdesk", "tneb", "cesc", "tatasky", "dth", "cylinder").any { lower.contains(it) } -> "Utilities"
+            UTILITIES_WORD_REGEX.containsMatchIn(lower) || listOf(
+                "electricity", "bescom", "airtel", "jio", "vodafone", "broadband", "wifi",
+                "water bill", "recharge", "billdesk", "tneb", "cesc", "tatasky", "cylinder"
+            ).any { lower.contains(it) } -> "Utilities"
 
             // Healthcare / Pharmacy
-            listOf("apollo", "pharmacy", "medplus", "1mg", "practo", "hospital", "clinic", "medical", "doctor",
-                "dentist", "diagnostic", "chemist", "pathology", "lab").any { lower.contains(it) } -> "Healthcare"
+            HEALTHCARE_WORD_REGEX.containsMatchIn(lower) || listOf(
+                "apollo", "pharmacy", "medplus", "1mg", "practo", "hospital", "clinic", "medical", "doctor",
+                "dentist", "diagnostic", "chemist", "pathology"
+            ).any { lower.contains(it) } -> "Healthcare"
 
             // Education / Courses / Books
-            listOf("udemy", "coursera", "book", "xerox", "print", "stationery", "tuition", "college", "fees",
-                "school", "academy", "exam", "pen", "paper").any { lower.contains(it) } -> "Education"
+            EDUCATION_WORD_REGEX.containsMatchIn(lower) || listOf(
+                "udemy", "coursera", "book", "xerox", "print", "stationery", "tuition", "college", "fees",
+                "school", "academy", "exam", "paper"
+            ).any { lower.contains(it) } -> "Education"
 
             else -> null
         }

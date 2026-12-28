@@ -62,3 +62,18 @@
 -dontwarn java.awt.**
 -dontwarn javax.imageio.**
 -dontwarn org.slf4j.impl.StaticLoggerBinder
+
+# OpenCSV (CSV/TSV statement parsing via CSVReaderBuilder & RFC4180ParserBuilder)
+-keep class com.opencsv.CSVReader { *; }
+-keep class com.opencsv.CSVReaderBuilder { *; }
+-keep class com.opencsv.CSVParser { *; }
+-keep class com.opencsv.CSVParserBuilder { *; }
+-keep class com.opencsv.RFC4180Parser { *; }
+-keep class com.opencsv.RFC4180ParserBuilder { *; }
+-keep class com.opencsv.ICSVParser { *; }
+-keep class com.opencsv.enums.** { *; }
+-keep class com.opencsv.exceptions.** { *; }
+-dontwarn com.opencsv.bean.**
+-dontwarn org.apache.commons.beanutils.**
+-dontwarn org.apache.commons.logging.**
+-dontwarn java.beans.**

@@ -1,6 +1,7 @@
 # Git ignore for Android / CampusFoldTracker
 *.iml
 .gradle
+.kotlin/
 /local.properties
 /.idea/caches
 /.idea/libraries
@@ -14,7 +15,6 @@ build/
 /captures
 .externalNativeBuild
 .cxx
-local.properties
 
 # Reference repos
 reference_repos/

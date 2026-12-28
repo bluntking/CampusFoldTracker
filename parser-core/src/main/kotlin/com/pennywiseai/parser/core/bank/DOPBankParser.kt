@@ -26,7 +26,7 @@ class DOPBankParser : BaseIndianBankParser() {
 
     private fun normalizeUnicodeText(text: String): String {
         return Normalizer.normalize(text, Normalizer.Form.NFKD)
-            .replace(Regex("[^\\p{ASCII}]"), " ")
+            .replace(Regex("[^\\p{ASCII}₹]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
     }

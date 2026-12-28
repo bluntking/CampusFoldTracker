@@ -5,7 +5,7 @@ import android.content.ContextWrapper
 import com.campusfold.tracker.ai.AiModelCatalog
 import com.campusfold.tracker.ai.AiModelInfo
 import com.campusfold.tracker.ai.ModelDownloader
-import com.campusfold.tracker.util.KeystoreHelper
+import com.campusfold.tracker.data.security.KeystoreHelper
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

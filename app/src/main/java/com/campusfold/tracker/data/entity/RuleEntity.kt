@@ -8,7 +8,8 @@ import androidx.room.PrimaryKey
     tableName = "rules",
     indices = [
         Index(value = ["priority"]),
-        Index(value = ["enabled"])
+        Index(value = ["enabled"]),
+        Index(value = ["enabled", "priority"])
     ]
 )
 data class RuleEntity(

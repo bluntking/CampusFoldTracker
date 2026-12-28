@@ -1,7 +1,7 @@
 package com.campusfold.tracker
 
 import com.campusfold.tracker.data.entity.TransactionType
-import com.campusfold.tracker.util.CampusSmsParser
+import com.campusfold.tracker.parser.CampusSmsParser
 import org.junit.Assert.*
 import org.junit.Test
 

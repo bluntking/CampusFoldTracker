@@ -7,9 +7,12 @@ import android.content.pm.ApplicationInfo
 import android.os.PowerManager
 import android.provider.Telephony
 import android.util.Log
+import com.campusfold.tracker.CampusFoldApplication
 import com.campusfold.tracker.data.AppDatabase
+import com.campusfold.tracker.data.RoomTransactionRunner
 import com.campusfold.tracker.data.TransactionRepository
 import com.campusfold.tracker.data.entity.TransactionType
+import com.campusfold.tracker.data.ingest.InboxSmsScanner
 import com.campusfold.tracker.data.ingest.IngestResult
 import com.campusfold.tracker.data.ingest.MessageIngestor
 import com.campusfold.tracker.data.pref.AppPreferences
@@ -77,12 +80,15 @@ class SmsReceiver : BroadcastReceiver() {
 
         ingestScope.launch {
             var completed = false
+            var pendingTraceEntry: com.campusfold.tracker.util.IngestionLogEntry? = null
             try {
                 withTimeout(8_500L) {
                     ingestMutex.withLock {
-                        val db = AppDatabase.getDatabase(appContext)
-                        val prefs = AppPreferences(appContext)
-                        val repository = TransactionRepository(db, prefs, appContext)
+                        val container = CampusFoldApplication.containerOrNull(appContext)
+                        val db = container?.database ?: AppDatabase.getDatabase(appContext)
+                        val prefs = container?.preferences ?: AppPreferences(appContext)
+                        val repository = container?.repository ?: TransactionRepository(db, prefs, appContext)
+                        val transactionRunner = container?.transactionRunner ?: RoomTransactionRunner(db)
                         // Fast deterministic ingest inside broadcast window; unparsed messages are deferred to SmsScanWorker
                         val resolver = DefaultEntityResolver(
                             accountDao = db.accountDao(),
@@ -91,10 +97,18 @@ class SmsReceiver : BroadcastReceiver() {
                             categoryDao = db.categoryDao(),
                             ruleDao = db.ruleDao(),
                             reviewItemDao = db.reviewItemDao(),
-                            aiFallbackService = null,
+                            fallbackAdvisor = null,
                             appPreferences = prefs
                         )
-                        val ingestor = MessageIngestor(db, resolver, repository, appContext, prefs, null)
+                        val ingestor = MessageIngestor(
+                            db = db,
+                            entityResolver = resolver,
+                            repository = repository,
+                            context = appContext,
+                            appPreferences = prefs,
+                            aiFallbackService = null,
+                            transactionRunner = transactionRunner
+                        )
 
                         val rawMessage = RawMessage(
                             source = MessageSource.SMS,
@@ -116,12 +130,9 @@ class SmsReceiver : BroadcastReceiver() {
                             is IngestResult.Unparsed -> "UNPARSED"
                             is IngestResult.BalanceUpdated -> "PARSED"
                         }
-                        DetailedIngestionLog.record(
-                            appContext,
-                            trace.build(
-                                stage = traceStage,
-                                summary = "SMS $sender -> $traceStage"
-                            )
+                        pendingTraceEntry = trace.build(
+                            stage = traceStage,
+                            summary = "SMS $sender -> $traceStage"
                         )
 
                         when (result) {
@@ -137,7 +148,7 @@ class SmsReceiver : BroadcastReceiver() {
                             }
                             is IngestResult.Unparsed -> {
                                 // Hand off unparsed SMS to WorkManager for background/AI processing without hitting goAsync() timeout
-                                com.campusfold.tracker.util.InboxSmsScanner.enqueueRealtimeFallbackWorker(
+                                InboxSmsScanner.enqueueRealtimeFallbackWorker(
                                     context = appContext,
                                     startDateMillis = (timestamp - 60_000L).coerceAtLeast(0L),
                                     endDateMillis = timestamp + 60_000L
@@ -146,6 +157,9 @@ class SmsReceiver : BroadcastReceiver() {
                             else -> {}
                         }
                         completed = true
+                    }
+                    pendingTraceEntry?.let { entry ->
+                        DetailedIngestionLog.record(appContext, entry)
                     }
                 }
             } catch (e: Exception) {
@@ -179,7 +193,7 @@ class SmsReceiver : BroadcastReceiver() {
                 }
                 if (!completed) {
                     runCatching {
-                        com.campusfold.tracker.util.InboxSmsScanner.enqueueRealtimeFallbackWorker(
+                        InboxSmsScanner.enqueueRealtimeFallbackWorker(
                             context = appContext,
                             startDateMillis = (timestamp - 60_000L).coerceAtLeast(0L),
                             endDateMillis = timestamp + 60_000L

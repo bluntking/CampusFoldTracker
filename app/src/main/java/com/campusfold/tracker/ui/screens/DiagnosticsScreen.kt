@@ -26,17 +26,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.campusfold.tracker.CampusFoldApplication
+import com.campusfold.tracker.R
 import com.campusfold.tracker.ai.AiDiagnostics
 import com.campusfold.tracker.ai.AiModelCatalog
 import com.campusfold.tracker.ai.DiagnosticEvent
 import com.campusfold.tracker.ai.LocalAiManager
 import com.campusfold.tracker.ai.AiModelStatus
+import com.campusfold.tracker.data.pref.AppPreferences
 import com.campusfold.tracker.ui.components.FoldCard
 import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.theme.*
@@ -63,6 +70,11 @@ fun DiagnosticsScreen(
 
     val ingestionEntries by DetailedIngestionLog.recentEntriesFlow.collectAsStateWithLifecycle()
     val ingestionStats by DetailedIngestionLog.statsFlow.collectAsStateWithLifecycle()
+    val appPrefs = remember(context) {
+        CampusFoldApplication.containerOrNull(context)?.preferences ?: AppPreferences(context)
+    }
+    val detailedDebugLoggingEnabled by appPrefs.detailedDebugLoggingEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val detailedDebugLoggingExpiresAt by appPrefs.detailedDebugLoggingExpiresAt.collectAsStateWithLifecycle(initialValue = 0L)
     var showIngestionPreview by remember { mutableStateOf(false) }
     var ingestionActionNote by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val ingestionTimeFmt = remember { SimpleDateFormat("dd MMM, HH:mm:ss", Locale.ROOT) }
@@ -103,7 +115,7 @@ fun DiagnosticsScreen(
                         Text(
                             text = "DIAGNOSTICS & LOGS",
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.tertiary
                         )
@@ -111,7 +123,8 @@ fun DiagnosticsScreen(
                             text = "AI Engine Health",
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { heading() }
                         )
                     }
                 },
@@ -178,7 +191,7 @@ fun DiagnosticsScreen(
                                 Text(
                                     text = crashTrace ?: "",
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
@@ -197,9 +210,10 @@ fun DiagnosticsScreen(
                         Text(
                             text = "SYSTEM HARDWARE & MEMORY",
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = CampusFoldColors.textMuted
+                            color = CampusFoldColors.textMuted,
+                            modifier = Modifier.semantics { heading() }
                         )
 
                         Row(
@@ -272,24 +286,40 @@ fun DiagnosticsScreen(
                             Text(
                                 text = "INGESTION & NOTIFICATION LOG",
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.semantics { heading() }
                             )
                             Text(
                                 text = "${ingestionStats.entryCount} entr${if (ingestionStats.entryCount == 1) "y" else "ies"} · ${formatLogBytes(ingestionStats.sizeBytes)}",
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 color = CampusFoldColors.textMuted
                             )
                         }
 
                         Text(
-                            text = "Full local trace of raw notifications, SMS, emails, parser choices, and dedup decisions (max 500 / 5 MB, excluded from backups).",
+                            text = stringResource(R.string.diagnostic_logging_summary),
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 15.sp
                         )
+
+                        if (detailedDebugLoggingEnabled) {
+                            val expiryStatusText = if (detailedDebugLoggingExpiresAt > 0L) {
+                                "Detailed logging active · ${formatRemainingDebugTime(detailedDebugLoggingExpiresAt)}"
+                            } else {
+                                "Detailed logging active · 24h auto-expiry"
+                            }
+                            Text(
+                                text = expiryStatusText,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CampusFoldColors.income
+                            )
+                        }
 
                         IngestionLogActionRow(
                             hasEntries = ingestionStats.entryCount > 0 || ingestionEntries.isNotEmpty(),
@@ -339,10 +369,15 @@ fun DiagnosticsScreen(
                             )
                         }
 
+                        val previewStateDesc = stringResource(
+                            if (showIngestionPreview) R.string.state_expanded else R.string.state_collapsed
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
+                                .semantics { stateDescription = previewStateDesc }
                                 .clickable { showIngestionPreview = !showIngestionPreview }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -408,7 +443,7 @@ fun DiagnosticsScreen(
                             contentColor = MaterialTheme.colorScheme.onSecondary
                         ),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(40.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 40.dp)
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -420,7 +455,7 @@ fun DiagnosticsScreen(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(40.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 40.dp)
                     ) {
                         Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -441,7 +476,8 @@ fun DiagnosticsScreen(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CampusFoldColors.textMuted
+                        color = CampusFoldColors.textMuted,
+                        modifier = Modifier.semantics { heading() }
                     )
                 }
             }
@@ -495,7 +531,7 @@ fun DiagnosticEventItem(event: DiagnosticEvent) {
                     Text(
                         text = event.type,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = badgeTextColor
                     )
@@ -504,7 +540,7 @@ fun DiagnosticEventItem(event: DiagnosticEvent) {
                 Text(
                     text = event.formattedTime(),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = CampusFoldColors.textMuted
                 )
             }
@@ -521,7 +557,7 @@ fun DiagnosticEventItem(event: DiagnosticEvent) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = event.details,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     color = CampusFoldColors.textMuted
                 )
@@ -573,10 +609,10 @@ internal fun IngestionLogActionRow(
                 containerColor = MaterialTheme.colorScheme.secondary,
                 contentColor = MaterialTheme.colorScheme.onSecondary
             ),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             modifier = Modifier
                 .weight(1.4f)
-                .height(38.dp)
+                .heightIn(min = 38.dp)
         ) {
             Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(15.dp))
             Spacer(modifier = Modifier.width(4.dp))
@@ -591,10 +627,10 @@ internal fun IngestionLogActionRow(
                 1.dp,
                 if (hasEntries) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             ),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             modifier = Modifier
                 .weight(0.95f)
-                .height(38.dp)
+                .heightIn(min = 38.dp)
         ) {
             Icon(
                 Icons.Default.Share,
@@ -619,10 +655,10 @@ internal fun IngestionLogActionRow(
                 1.dp,
                 if (hasEntries) MaterialTheme.colorScheme.error.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             ),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             modifier = Modifier
                 .weight(0.8f)
-                .height(38.dp)
+                .heightIn(min = 38.dp)
         ) {
             Text(
                 "Clear",
@@ -649,9 +685,13 @@ internal fun DetailedLogPreviewRow(
         else -> entry.source.take(10)
     }
 
+    val rowStateDesc = stringResource(if (expanded) R.string.state_expanded else R.string.state_collapsed)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .semantics { stateDescription = rowStateDesc }
             .clickable { expanded = !expanded }
             .padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -665,26 +705,26 @@ internal fun DetailedLogPreviewRow(
                 text = shortSource,
                 bgColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 8.sp
+                fontSize = 11.sp
             )
             StatusPill(
                 text = entry.stage.replace("SKIPPED_GROUP_SUMMARY", "SKIP GRP"),
                 bgColor = stageBg,
                 textColor = stageText,
-                fontSize = 8.sp
+                fontSize = 11.sp
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
                 text = timeFormatter.format(Date(entry.timestamp)),
                 fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 color = CampusFoldColors.textMuted
             )
             Icon(
                 if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                 contentDescription = null,
                 tint = CampusFoldColors.textMuted,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
 
@@ -722,9 +762,9 @@ internal fun DetailedLogPreviewRow(
                 Text(
                     text = formattedJson,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 14.sp
+                    lineHeight = 15.sp
                 )
             }
         }

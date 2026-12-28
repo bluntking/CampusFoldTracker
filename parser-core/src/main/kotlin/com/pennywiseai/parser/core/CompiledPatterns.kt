@@ -54,12 +54,13 @@ object CompiledPatterns {
 
     object Merchant {
         val TO_PATTERN =
-            Regex("""to\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref|\s+UPI)""", RegexOption.IGNORE_CASE)
+            Regex("""\bto\s+([^\.\n]+?)(?:\s+on\b|\s+at\b|\s+Ref\b|\s+UPI\b)""", RegexOption.IGNORE_CASE)
         val FROM_PATTERN =
-            Regex("""from\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref|\s+UPI)""", RegexOption.IGNORE_CASE)
-        val AT_PATTERN = Regex("""at\s+([^\.\n]+?)(?:\s+on|\s+Ref)""", RegexOption.IGNORE_CASE)
+            Regex("""\bfrom\s+([^\.\n]+?)(?:\s+on\b|\s+at\b|\s+Ref\b|\s+UPI\b)""", RegexOption.IGNORE_CASE)
+        val AT_PATTERN =
+            Regex("""\bat\s+([^\.\n]+?)(?:\s+on\b|\s+Ref\b)""", RegexOption.IGNORE_CASE)
         val FOR_PATTERN =
-            Regex("""for\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref)""", RegexOption.IGNORE_CASE)
+            Regex("""\bfor\s+([^\.\n]+?)(?:\s+on\b|\s+at\b|\s+Ref\b)""", RegexOption.IGNORE_CASE)
         val ALL_PATTERNS = listOf(TO_PATTERN, FROM_PATTERN, AT_PATTERN, FOR_PATTERN)
     }
 

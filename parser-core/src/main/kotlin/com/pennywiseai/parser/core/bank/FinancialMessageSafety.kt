@@ -21,9 +21,10 @@ internal object FinancialMessageSafety {
     }
 
     private val GENERIC_FAILURES = listOf(
-        "declined", "decline", "failed", "failure", "not successful",
-        "was not completed", "could not be completed", "rejected",
-        "cancelled", "canceled", "reversed due to error"
+        "declined", "decline", "failed", "failure", "unsuccessful", "not successful",
+        "was not completed", "could not be completed", "could not be processed",
+        "rejected", "cancelled", "canceled", "insufficient balance", "insufficient funds",
+        "reversed due to error"
     )
     private val SECURITY_PHRASES = listOf(
         "your code is", "verification code", "one time password",

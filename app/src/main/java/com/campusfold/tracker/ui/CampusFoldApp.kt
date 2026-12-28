@@ -16,6 +16,7 @@ import com.campusfold.tracker.data.entity.*
 import com.campusfold.tracker.ui.components.FloatingPillBottomBar
 import com.campusfold.tracker.ui.screens.AccountsScreen
 import com.campusfold.tracker.ui.screens.AnalyticsScreen
+import com.campusfold.tracker.ui.screens.DiagnosticsScreen
 import com.campusfold.tracker.ui.screens.HomeScreen
 import com.campusfold.tracker.ui.screens.SettingsScreen
 import com.campusfold.tracker.ui.screens.SplitsScreen
@@ -64,7 +65,22 @@ fun CampusFoldApp(
     var showAddTransactionSheet by remember { mutableStateOf(false) }
     var preselectFriendPaid by remember { mutableStateOf(false) }
     var showAiCoachSheet by remember { mutableStateOf(false) }
+    var showDiagnosticsScreen by remember { mutableStateOf(false) }
     var isBottomBarVisible by remember { mutableStateOf(true) }
+
+    if (showDiagnosticsScreen) {
+        BackHandler {
+            showDiagnosticsScreen = false
+            showAiCoachSheet = true
+        }
+        DiagnosticsScreen(
+            onDismiss = {
+                showDiagnosticsScreen = false
+                showAiCoachSheet = true
+            }
+        )
+        return
+    }
 
     LaunchedEffect(currentScreen, pushedScreen) {
         isBottomBarVisible = true
@@ -244,7 +260,11 @@ fun CampusFoldApp(
     if (showAiCoachSheet) {
         AiCoachSheet(
             viewModel = viewModel,
-            onDismiss = { showAiCoachSheet = false }
+            onDismiss = { showAiCoachSheet = false },
+            onOpenDiagnostics = {
+                showAiCoachSheet = false
+                showDiagnosticsScreen = true
+            }
         )
     }
 

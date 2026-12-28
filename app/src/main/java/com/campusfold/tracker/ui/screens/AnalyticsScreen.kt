@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -322,7 +324,8 @@ fun AnalyticsScreen(
                                 text = "True Spend Matrix",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.semantics { heading() }
                             )
                         }
 
@@ -390,8 +393,7 @@ fun AnalyticsScreen(
                         IconButton(
                             onClick = {
                                 if (dateViewMode == DateViewMode.MONTH) monthOffset-- else weekOffset--
-                            },
-                            modifier = Modifier.size(28.dp)
+                            }
                         ) {
                             Icon(Icons.Default.ChevronLeft, contentDescription = "Previous", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
@@ -419,8 +421,7 @@ fun AnalyticsScreen(
                                         if (weekOffset < 0) weekOffset++
                                     }
                                 },
-                                enabled = (if (dateViewMode == DateViewMode.MONTH) monthOffset < 0 else weekOffset < 0),
-                                modifier = Modifier.size(28.dp)
+                                enabled = (if (dateViewMode == DateViewMode.MONTH) monthOffset < 0 else weekOffset < 0)
                             ) {
                                 Icon(
                                     Icons.Default.ChevronRight,
@@ -433,10 +434,9 @@ fun AnalyticsScreen(
                             Spacer(modifier = Modifier.width(4.dp))
 
                             IconButton(
-                                onClick = { showPeriodPickerSheet = true },
-                                modifier = Modifier.size(28.dp)
+                                onClick = { showPeriodPickerSheet = true }
                             ) {
-                                Icon(Icons.Default.DateRange, contentDescription = "Select Period", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.DateRange, contentDescription = "Select Period", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -793,7 +793,8 @@ fun AnalyticsScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             letterSpacing = 1.sp,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { heading() }
                         )
                     }
 
@@ -842,7 +843,8 @@ fun AnalyticsScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             letterSpacing = 1.sp,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { heading() }
                         )
                     }
 
@@ -1511,7 +1513,8 @@ fun ExpenseComparisonAreaChartCard(transactions: List<TransactionEntity>) {
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                             letterSpacing = 1.sp,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { heading() }
                         )
                         Text(
                             text = if (period == ComparisonPeriod.WEEK_OVER_WEEK) "Week-over-Week Area" else "Month-over-Month Area",
@@ -2324,7 +2327,7 @@ fun PeriodPickerContent(
                 .fillMaxWidth()
                 .heightIn(max = 280.dp)
         ) {
-            items(options) { (off, label) ->
+            items(options, key = { "${mode.name}_${it.first}" }) { (off, label) ->
                 val isSelected = if (mode == DateViewMode.MONTH) off == monthOffset else off == weekOffset
                 Row(
                     modifier = Modifier

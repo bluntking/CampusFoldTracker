@@ -505,6 +505,13 @@ class HDFCBankParser : BaseIndianBankParser() {
             return false
         }
 
+        // Shared skip-list (OTP, promos, payment requests, reminders, failures, IPO
+        // blocking, e-vouchers). Checked before "payment alert" so non-transaction alerts
+        // containing "payment alert" cannot bypass the guard.
+        if (isNonTransactionMessage(message) || FinancialMessageSafety.hasExplicitFailure(message)) {
+            return false
+        }
+
         // Check for payment alerts (current transactions)
         if (lowerMessage.contains("payment alert")) {
             // Make sure it's not a future debit
@@ -533,12 +540,6 @@ class HDFCBankParser : BaseIndianBankParser() {
         if (lowerMessage.contains("payment") &&
             lowerMessage.contains("credited to your card")
         ) {
-            return false
-        }
-
-        // Shared skip-list (OTP, promos, payment requests, reminders, IPO
-        // blocking, e-vouchers). This used to be a local copy that drifted.
-        if (isNonTransactionMessage(message)) {
             return false
         }
 

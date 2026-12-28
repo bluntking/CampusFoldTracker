@@ -1,11 +1,13 @@
-package com.campusfold.tracker.util
+package com.campusfold.tracker.parser
 
+import android.util.Log
 import com.campusfold.tracker.data.entity.AccountEntity
 import com.campusfold.tracker.data.entity.TransactionEntity
 import com.campusfold.tracker.data.entity.TransactionType
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.regex.Pattern
 
 data class ParsedEmailTransaction(
@@ -20,12 +22,41 @@ private enum class SignalDirection { CREDIT, DEBIT, CONFLICT, NONE }
 
 object AxisBankEmailParser {
 
+    private const val TAG = "AxisBankEmailParser"
+
     // Amount patterns
     private val AMOUNT_DEBITED_PATTERN = Pattern.compile("Amount\\s+Debited:?\\s*(?:INR|Rs\\.?|₹)?\\s*([0-9,]+(?:\\.[0-9]{1,2})?)", Pattern.CASE_INSENSITIVE)
     private val AMOUNT_CREDITED_PATTERN = Pattern.compile("Amount\\s+Credited:?\\s*(?:INR|Rs\\.?|₹)?\\s*([0-9,]+(?:\\.[0-9]{1,2})?)", Pattern.CASE_INSENSITIVE)
     private val SUBJECT_DEBIT_PATTERN = Pattern.compile("(?:INR|Rs\\.?|₹)?\\s*([0-9,]+(?:\\.[0-9]{1,2})?)?\\s*was\\s+debited", Pattern.CASE_INSENSITIVE)
     private val SUBJECT_CREDIT_PATTERN = Pattern.compile("(?:INR|Rs\\.?|₹)?\\s*([0-9,]+(?:\\.[0-9]{1,2})?)?\\s*was\\s+credited", Pattern.CASE_INSENSITIVE)
     private val GENERIC_AMOUNT_PATTERN = Pattern.compile("(?:INR|Rs\\.?|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)", Pattern.CASE_INSENSITIVE)
+
+    // Hoisted Regex constants (PERF-10, PARSE-17)
+    private val LABEL_CREDIT_REGEX = Regex("""(?i)\b(?:Amount|Amt\.?)\s+(?:Credited|Credit)\b|\b(?:Credited|Credit)\s+Amount\b|\bAmount\s+Credited\b""")
+    private val LABEL_DEBIT_REGEX = Regex("""(?i)\b(?:Amount|Amt\.?)\s+(?:Debited|Debit)\b|\b(?:Debited|Debit)\s+Amount\b|\bAmount\s+Debited\b""")
+    private val SUBJ_CREDIT_REGEX = Regex("""(?i)\b(?:INR|Rs\.?|₹)?\s*[\d,]+(?:\.\d{1,2})?\s*(?:was\s+|is\s+|has been\s+)?credited\b""")
+    private val SUBJ_DEBIT_REGEX = Regex("""(?i)\b(?:INR|Rs\.?|₹)?\s*[\d,]+(?:\.\d{1,2})?\s*(?:was\s+|is\s+|has been\s+)?debited\b""")
+    private val FOOTER_CUTOFF_REGEX = Regex(
+        """(?i)(?:\bCall us at:|\bTo block UPI:|\bFeel free to connect|\bFooterimg|\*\*\*\*This is a system generated|\bReach us at:|\bCHAT\s+WEB\s+Support|\bPlease do not share your Internet Banking|\bRBI never deals|\bDo\s+not\s+click\s+on\s+Links\s+from\s+unknown|\bThis\s+email\s+is\s+confidential|\bInternet\s+communications\s+cannot\s+be\s+guaranteed|\bThe\s+sender\s+does\s+not\s+accept\s+liability|\bWe\s+maintain\s+strict\s+security\s+standards|\bIf this transaction was not initiated by you|\bIn case you did not initiate|\bMake UPI spends rewarding|\bTerms & Conditions apply|\bCopyright\s+Axis\s+Bank)"""
+    )
+    private val HTML_BR_REGEX = Regex("(?i)<br\\s*/?>")
+    private val HTML_P_CLOSE_REGEX = Regex("(?i)</p>")
+    private val HTML_TD_CLOSE_REGEX = Regex("(?i)</td>")
+    private val HTML_TR_CLOSE_REGEX = Regex("(?i)</tr>")
+    private val HTML_TAG_REGEX = Regex("<[^>]+>")
+    private val MIME_ENCODED_WORD_PATTERN = Pattern.compile("=\\?([^?]+)\\?([BQbq])\\?([^?]+)\\?=")
+    private val IST_ZONE: TimeZone = TimeZone.getTimeZone("Asia/Kolkata")
+    private val IST_DATE_FORMATS = object : ThreadLocal<List<SimpleDateFormat>>() {
+        override fun initialValue(): List<SimpleDateFormat> = listOf(
+            SimpleDateFormat("dd-MM-yy, HH:mm:ss", Locale.US),
+            SimpleDateFormat("dd-MM-yyyy, HH:mm:ss", Locale.US),
+            SimpleDateFormat("dd-MM-yy HH:mm:ss", Locale.US),
+            SimpleDateFormat("dd-MM-yyyy", Locale.US)
+        ).onEach {
+            it.timeZone = IST_ZONE
+            it.isLenient = false
+        }
+    }
 
     // Account patterns
     private val ACCOUNT_NUMBER_PATTERN = Pattern.compile("Account\\s+Number:?\\s*(?:XX|X+|\\*+)?(\\d{3,4})", Pattern.CASE_INSENSITIVE)
@@ -77,26 +108,26 @@ object AxisBankEmailParser {
         val cleanBody = stripHtmlAndNormalize(body)
         val primaryBody = removeBoilerplateAndFooter(cleanBody)
         val combined = "$cleanSubject\n$cleanBody"
-        if (com.campusfold.tracker.parser.MessageExtractor.classifyIgnored(combined) != null) return null
+        if (MessageExtractor.classifyIgnored(combined) != null) return null
 
         // Primary Signal Evaluation (in order of priority):
         // 1. Labelled field: "Amount Credited" vs "Amount Debited"
         val hasLabelCredit = AMOUNT_CREDITED_PATTERN.matcher(cleanBody).find() ||
-                Regex("""(?i)\b(?:Amount|Amt\.?)\s+(?:Credited|Credit)\b|\b(?:Credited|Credit)\s+Amount\b|\bAmount\s+Credited\b""").containsMatchIn(cleanBody)
+                LABEL_CREDIT_REGEX.containsMatchIn(cleanBody)
         val hasLabelDebit = AMOUNT_DEBITED_PATTERN.matcher(cleanBody).find() ||
-                Regex("""(?i)\b(?:Amount|Amt\.?)\s+(?:Debited|Debit)\b|\b(?:Debited|Debit)\s+Amount\b|\bAmount\s+Debited\b""").containsMatchIn(cleanBody)
+                LABEL_DEBIT_REGEX.containsMatchIn(cleanBody)
 
         // 2. Subject sentence: "was credited" / "credited to your" vs "was debited" / "debited from your"
         val hasSubjCredit = cleanSubject.contains("was credited", ignoreCase = true) ||
                 cleanSubject.contains("credited to your", ignoreCase = true) ||
                 cleanSubject.contains("has been credited", ignoreCase = true) ||
                 cleanSubject.contains("credited with", ignoreCase = true) ||
-                Regex("""(?i)\b(?:INR|Rs\.?|₹)?\s*[\d,]+(?:\.\d{1,2})?\s*(?:was\s+|is\s+|has been\s+)?credited\b""").containsMatchIn(cleanSubject)
+                SUBJ_CREDIT_REGEX.containsMatchIn(cleanSubject)
         val hasSubjDebit = cleanSubject.contains("was debited", ignoreCase = true) ||
                 cleanSubject.contains("debited from your", ignoreCase = true) ||
                 cleanSubject.contains("has been debited", ignoreCase = true) ||
                 cleanSubject.contains("debited with", ignoreCase = true) ||
-                Regex("""(?i)\b(?:INR|Rs\.?|₹)?\s*[\d,]+(?:\.\d{1,2})?\s*(?:was\s+|is\s+|has been\s+)?debited\b""").containsMatchIn(cleanSubject)
+                SUBJ_DEBIT_REGEX.containsMatchIn(cleanSubject)
 
         // 3. Body sentence in primary body (excluding boilerplate/footer)
         val hasBodyCredit = primaryBody.contains("was credited", ignoreCase = true) ||
@@ -213,10 +244,16 @@ object AxisBankEmailParser {
             }
         }
 
-        // Match against database accounts
-        val matchedAccount = accounts.find {
-            accountTail != null && it.last4.isNotBlank() && accountTail.endsWith(it.last4)
-        }
+        // Match against database accounts: prefer bankKey/bankName + last4 before last4-only fallback (PARSE-17)
+        val matchedAccount = if (accountTail != null) {
+            accounts.find {
+                it.last4.isNotBlank() &&
+                    accountTail.endsWith(it.last4) &&
+                    (it.bankKey.equals("axis", ignoreCase = true) || it.bankName.contains("axis", ignoreCase = true))
+            } ?: accounts.find {
+                it.last4.isNotBlank() && accountTail.endsWith(it.last4)
+            }
+        } else null
         val paymentMode = matchedAccount?.displayName ?: matchedAccount?.name
             ?: if (accountTail != null) "$detectedBank XX$accountTail" else "$detectedBank Account"
         val categoryId: Long? = null
@@ -312,10 +349,7 @@ object AxisBankEmailParser {
     }
 
     fun removeBoilerplateAndFooter(body: String): String {
-        val cutoffRegex = Regex(
-            """(?i)(?:\bCall us at:|\bTo block UPI:|\bFeel free to connect|\bFooterimg|\*\*\*\*This is a system generated|\bReach us at:|\bCHAT\s+WEB\s+Support|\bPlease do not share your Internet Banking|\bRBI never deals|\bDo\s+not\s+click\s+on\s+Links\s+from\s+unknown|\bThis\s+email\s+is\s+confidential|\bInternet\s+communications\s+cannot\s+be\s+guaranteed|\bThe\s+sender\s+does\s+not\s+accept\s+liability|\bWe\s+maintain\s+strict\s+security\s+standards|\bIf this transaction was not initiated by you|\bIn case you did not initiate|\bMake UPI spends rewarding|\bTerms & Conditions apply|\bCopyright\s+Axis\s+Bank)"""
-        )
-        val match = cutoffRegex.find(body)
+        val match = FOOTER_CUTOFF_REGEX.find(body)
         return if (match != null) body.substring(0, match.range.first) else body
     }
 
@@ -333,29 +367,27 @@ object AxisBankEmailParser {
     private fun parseDateTimeString(raw: String?): Long? {
         if (raw == null) return null
         val clean = raw.replace("IST", "").trim()
-        val formats = listOf(
-            SimpleDateFormat("dd-MM-yy, HH:mm:ss", Locale.US),
-            SimpleDateFormat("dd-MM-yyyy, HH:mm:ss", Locale.US),
-            SimpleDateFormat("dd-MM-yy HH:mm:ss", Locale.US),
-            SimpleDateFormat("dd-MM-yyyy", Locale.US)
-        )
+        val formats = IST_DATE_FORMATS.get() ?: return null
         for (fmt in formats) {
             try {
                 val d = fmt.parse(clean)
                 if (d != null) return d.time
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+                // Try next format
+            }
         }
+        Log.w(TAG, "Failed to parse Axis email timestamp")
         return null
     }
 
     fun stripHtmlAndNormalize(input: String): String {
         val decoded = decodeQuotedPrintable(input)
         return decoded
-            .replace(Regex("(?i)<br\\s*/?>"), "\n")
-            .replace(Regex("(?i)</p>"), "\n")
-            .replace(Regex("(?i)</td>"), " ")
-            .replace(Regex("(?i)</tr>"), "\n")
-            .replace(Regex("<[^>]+>"), "")
+            .replace(HTML_BR_REGEX, "\n")
+            .replace(HTML_P_CLOSE_REGEX, "\n")
+            .replace(HTML_TD_CLOSE_REGEX, " ")
+            .replace(HTML_TR_CLOSE_REGEX, "\n")
+            .replace(HTML_TAG_REGEX, "")
             .replace("&nbsp;", " ")
             .replace("&amp;", "&")
             .replace("&#39;", "'")
@@ -372,8 +404,7 @@ object AxisBankEmailParser {
     fun decodeMimeHeader(raw: String): String {
         if (!raw.contains("=?")) return raw
         return try {
-            val pattern = Pattern.compile("=\\?([^?]+)\\?([BQbq])\\?([^?]+)\\?=")
-            val matcher = pattern.matcher(raw)
+            val matcher = MIME_ENCODED_WORD_PATTERN.matcher(raw)
             val sb = StringBuffer()
             while (matcher.find()) {
                 val charset = matcher.group(1) ?: "UTF-8"
@@ -386,14 +417,16 @@ object AxisBankEmailParser {
                     } else {
                         decodeQuotedPrintable(encodedText.replace('_', ' '))
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    Log.w(TAG, "MIME word decode failed: ${e.message}")
                     matcher.group(0)
                 }
                 matcher.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(decoded))
             }
             matcher.appendTail(sb)
             sb.toString()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "MIME header decode failed: ${e.message}")
             raw
         }
     }
@@ -435,7 +468,8 @@ object AxisBankEmailParser {
                 i++
             }
             out.toString(Charsets.UTF_8.name())
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "Quoted-Printable decode failed: ${e.message}")
             input
         }
     }

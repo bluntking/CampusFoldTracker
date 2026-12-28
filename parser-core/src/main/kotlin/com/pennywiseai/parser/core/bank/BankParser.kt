@@ -30,6 +30,25 @@ abstract class BankParser {
             """\b(debited|deducted|credited|deposited|withdrawn|spent|received|transferred|""" +
                 """sent|charged|used|refunded|reversed|paid|purchased)\b"""
         )
+
+        val PROMO_OFFER_PATTERN = Regex(
+            """\b(?:exclusive|special|limited[\s-]time|pre[-\s]?approved|cashback|festival|festive|loan|card|welcome|exciting|amazing|great)\s+offers?\b|""" +
+                """\boffers?\s+(?:valid|ends|for\s+you|available|on\s+your|expire)\b|\bavail\s+(?:this\s+)?offer\b"""
+        )
+
+        val PROMO_DISCOUNT_PATTERN = Regex(
+            """\b(?:get|avail|enjoy|flat|instant|special|extra|up\s*to)\b[^.\n]{0,25}\bdiscounts?\b|""" +
+                """\bdiscounts?\s+(?:code|coupon|voucher|offer|up\s*to|of)\b"""
+        )
+
+        val PROMO_WIN_PATTERN = Regex(
+            """\bwin\s+(?:cash|prizes?|a\s+|up\s*to|upto|rs\.?|inr|₹|\d)|""" +
+                """\b(?:congratulations|you(?:'ve|\s+have)?\s+won)\b"""
+        )
+
+        val INVESTMENT_SHORT_TOKEN_PATTERN = Regex(
+            """\b(?:iccl|nsccl|nach|ach|ecs|sip|elss|ipo|fd|nse|bse|cdsl|nsdl)\b|\binfoach\*"""
+        )
     }
 
     /**
@@ -133,7 +152,8 @@ abstract class BankParser {
         // Must contain transaction keywords
         val transactionKeywords = listOf(
             "debited", "credited", "withdrawn", "deposited",
-            "spent", "received", "transferred", "paid"
+            "spent", "received", "transferred", "paid",
+            "refund", "refunded", "reversed", "reversal"
         )
 
         return message.lowercase(Locale.ROOT).let { lower -> transactionKeywords.any { lower.contains(it) } }
@@ -160,11 +180,21 @@ abstract class BankParser {
             return true
         }
 
-        // Skip promotional messages
-        if (lowerMessage.contains("offer") ||
-            lowerMessage.contains("discount") ||
-            lowerMessage.contains("cashback offer") ||
-            lowerMessage.contains("win ")
+        // Skip declined / failed / unsuccessful transaction alerts unless it explicitly
+        // states a completed refund or reversal credited back to the account.
+        val isExplicitReversalCredit =
+            (lowerMessage.contains("reversed") || lowerMessage.contains("reversal") || lowerMessage.contains("refunded")) &&
+                (lowerMessage.contains("credited to") || lowerMessage.contains("credited back") ||
+                    lowerMessage.contains("credited in") || lowerMessage.contains("has been credited"))
+        if (FinancialMessageSafety.hasExplicitFailure(message) && !isExplicitReversalCredit) {
+            return true
+        }
+
+        // Skip promotional messages (word/phrase guarded so merchants like "Edwin" or "Best Offer Mart" aren't dropped)
+        if (lowerMessage.contains("cashback offer") ||
+            PROMO_OFFER_PATTERN.containsMatchIn(lowerMessage) ||
+            PROMO_DISCOUNT_PATTERN.containsMatchIn(lowerMessage) ||
+            PROMO_WIN_PATTERN.containsMatchIn(lowerMessage)
         ) {
             return true
         }
@@ -333,18 +363,15 @@ abstract class BankParser {
      * Can be overridden by specific bank parsers for custom logic.
      */
     protected open fun isInvestmentTransaction(lowerMessage: String): Boolean {
+        if (INVESTMENT_SHORT_TOKEN_PATTERN.containsMatchIn(lowerMessage)) {
+            return true
+        }
+
         val investmentKeywords = listOf(
             // Clearing corporations
-            "iccl",                         // Indian Clearing Corporation Limited
             "indian clearing corporation",
-            "nsccl",                        // NSE Clearing Corporation
             "nse clearing",
             "clearing corporation",
-
-            // Auto-pay indicators (excluding mandate/UMRN to avoid subscription false positives)
-            "nach",                         // National Automated Clearing House
-            "ach",                          // Automated Clearing House
-            "ecs",                          // Electronic Clearing Service
 
             // Investment platforms
             "groww",
@@ -371,20 +398,11 @@ abstract class BankParser {
 
             // Investment types
             "mutual fund",
-            "sip",                          // Systematic Investment Plan
-            "elss",                         // Tax saving funds
-            "ipo",                          // Initial Public Offering
             "folio",                        // Mutual fund folio
             "demat",
             "stockbroker",
             "digital gold",                 // Digital Gold investments
-            "sovereign gold",               // Sovereign Gold Bonds
-
-            // Stock exchanges
-            "nse",                          // National Stock Exchange
-            "bse",                          // Bombay Stock Exchange
-            "cdsl",                         // Central Depository Services
-            "nsdl"                          // National Securities Depository
+            "sovereign gold"                // Sovereign Gold Bonds
         )
 
         return investmentKeywords.any { lowerMessage.contains(it) }

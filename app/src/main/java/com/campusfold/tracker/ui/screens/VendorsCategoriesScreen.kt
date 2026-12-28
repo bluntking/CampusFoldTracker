@@ -25,6 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -32,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.campusfold.tracker.R
 import com.campusfold.tracker.data.entity.*
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.components.FoldCard
@@ -40,7 +44,7 @@ import com.campusfold.tracker.ui.components.StatusPill
 import com.campusfold.tracker.ui.sheets.GmailSyncDialog
 import com.campusfold.tracker.ui.sheets.SyncFromDateDialog
 import com.campusfold.tracker.ui.theme.*
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -105,8 +109,8 @@ fun VendorsCategoriesScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (onBack != null) {
-                        IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                     }
@@ -125,7 +129,8 @@ fun VendorsCategoriesScreen(
                             fontSize = 20.sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() }
                         )
                     }
                 }
@@ -140,7 +145,7 @@ fun VendorsCategoriesScreen(
                     shape = RoundedCornerShape(10.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp)
+                    modifier = Modifier.heightIn(min = 38.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.SyncAlt,
@@ -198,7 +203,7 @@ fun VendorsCategoriesScreen(
                             text = rules.size.toString(),
                             bgColor = if (selectedTab == 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant,
                             textColor = if (selectedTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 9.sp
+                            fontSize = 11.sp
                         )
                     }
                 }
@@ -228,7 +233,7 @@ fun VendorsCategoriesScreen(
                             text = reviewItems.size.toString(),
                             bgColor = if (reviewItems.isNotEmpty()) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outlineVariant,
                             textColor = if (reviewItems.isNotEmpty()) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 9.sp
+                            fontSize = 11.sp
                         )
                     }
                 }
@@ -258,7 +263,7 @@ fun VendorsCategoriesScreen(
                             text = unparsedMessages.size.toString(),
                             bgColor = if (unparsedMessages.isNotEmpty()) MaterialTheme.colorScheme.error.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outlineVariant,
                             textColor = if (unparsedMessages.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 9.sp
+                            fontSize = 11.sp
                         )
                     }
                 }
@@ -288,7 +293,7 @@ fun VendorsCategoriesScreen(
                             text = vendorMappings.size.toString(),
                             bgColor = if (selectedTab == 3) MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant,
                             textColor = if (selectedTab == 3) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 9.sp
+                            fontSize = 11.sp
                         )
                     }
                 }
@@ -318,7 +323,7 @@ fun VendorsCategoriesScreen(
                             text = categories.size.toString(),
                             bgColor = if (selectedTab == 4) CampusFoldColors.warn.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant,
                             textColor = if (selectedTab == 4) CampusFoldColors.warn else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 9.sp
+                            fontSize = 11.sp
                         )
                     }
                 }
@@ -603,20 +608,20 @@ fun VendorsListContent(
                                     text = category.name,
                                     bgColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                     textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 9.sp
+                                    fontSize = 11.sp
                                 )
                             }
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { onMerge(mapping) }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.CallMerge, contentDescription = "Merge", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { onMerge(mapping) }) {
+                                Icon(Icons.Default.CallMerge, contentDescription = "Merge ${mapping.friendlyName}", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                             }
-                            IconButton(onClick = { onEdit(mapping) }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { onEdit(mapping) }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit ${mapping.friendlyName}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
-                            IconButton(onClick = { onDelete(mapping) }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { onDelete(mapping) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete ${mapping.friendlyName}", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -685,14 +690,14 @@ fun CategoriesListContent(
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { onMerge(cat) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.CallMerge, contentDescription = "Merge", tint = CampusFoldColors.warn, modifier = Modifier.size(16.dp))
+                                IconButton(onClick = { onMerge(cat) }) {
+                                    Icon(Icons.Default.CallMerge, contentDescription = "Merge ${cat.name}", tint = CampusFoldColors.warn, modifier = Modifier.size(18.dp))
                                 }
-                                IconButton(onClick = { onEdit(cat) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                IconButton(onClick = { onEdit(cat) }) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit ${cat.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 }
-                                IconButton(onClick = { onDelete(cat) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                                IconButton(onClick = { onDelete(cat) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete ${cat.name}", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -707,7 +712,7 @@ fun CategoriesListContent(
                             Column {
                                 Text(
                                     text = "Monthly Spent",
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
                                     color = CampusFoldColors.textMuted
                                 )
@@ -720,7 +725,7 @@ fun CategoriesListContent(
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
                                     text = "Budget",
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
                                     color = CampusFoldColors.textMuted
                                 )
@@ -805,11 +810,11 @@ fun AddEditVendorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(categories) { cat ->
+                    items(categories, key = { it.id }) { cat ->
                         FilterChip(
                             selected = selectedCategoryId == cat.id,
                             onClick = { selectedCategoryId = if (selectedCategoryId == cat.id) null else cat.id },
-                            label = { Text(cat.name, fontSize = 10.sp) }
+                            label = { Text(cat.name, fontSize = 11.sp) }
                         )
                     }
                 }
@@ -926,8 +931,11 @@ fun AddEditCategoryDialog(
 fun DataSyncSheetContent(viewModel: TransactionViewModel) {
     val context = LocalContext.current
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
+    val backupRestorePrompt by viewModel.backupRestorePrompt.collectAsStateWithLifecycle()
 
-    var showImportConfirmDialog by remember { mutableStateOf<Uri?>(null) }
+    var showExportConfigDialog by remember { mutableStateOf(false) }
+    var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
+    var pendingExportIncludeRawSms by remember { mutableStateOf(false) }
     var showClearAllConfirmDialog by remember { mutableStateOf(false) }
     var showGmailSyncDialog by remember { mutableStateOf(false) }
     var showSyncDateDialog by remember { mutableStateOf(false) }
@@ -935,8 +943,17 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
+        val passphrase = pendingExportPassphrase
+        val includeRawSms = pendingExportIncludeRawSms
+        pendingExportPassphrase = null
+        pendingExportIncludeRawSms = false
         if (uri != null) {
-            viewModel.exportBackup(context, uri)
+            viewModel.exportBackup(
+                context = context,
+                uri = uri,
+                passphrase = passphrase,
+                includeRawSms = includeRawSms
+            )
         }
     }
 
@@ -944,48 +961,33 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            showImportConfirmDialog = uri
+            viewModel.prepareImportBackup(context, uri)
         }
     }
 
-    // Confirm Data Restore Dialog
-    if (showImportConfirmDialog != null) {
-        val uri = showImportConfirmDialog!!
-        AlertDialog(
-            onDismissRequest = { showImportConfirmDialog = null },
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = {
-                Text(
-                    text = "Confirm Data Restore",
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            text = {
-                Text(
-                    text = "This will restore transactions, categories, vendor mappings, persons, and accounts from the selected JSON backup file. Matching records will be updated safely.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.importBackup(context, uri)
-                        showImportConfirmDialog = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                ) {
-                    Text("Restore Now")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showImportConfirmDialog = null }) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+    if (showExportConfigDialog) {
+        BackupExportConfigDialog(
+            onDismiss = { showExportConfigDialog = false },
+            onConfirmExport = { passphrase, includeRawSms ->
+                showExportConfigDialog = false
+                pendingExportPassphrase = passphrase
+                pendingExportIncludeRawSms = includeRawSms
+                val timestamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
+                exportLauncher.launch("CampusFold_Backup_$timestamp.json")
             }
         )
     }
+
+    BackupRestorePromptDialogs(
+        state = backupRestorePrompt,
+        onConfirmPlaintext = { uri ->
+            viewModel.importBackup(context, uri, passphrase = null)
+        },
+        onSubmitPassphrase = { uri, passphrase ->
+            viewModel.importBackup(context, uri, passphrase = passphrase)
+        },
+        onDismiss = { viewModel.dismissBackupRestorePrompt() }
+    )
 
     // Confirm Start Afresh (Clear All) Dialog
     if (showClearAllConfirmDialog) {
@@ -1028,7 +1030,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
         )
     }
 
-    // Direct Axis Bank Gmail IMAP Sync Dialog
+    // Gmail Notification Listener Sync Dialog
     if (showGmailSyncDialog) {
         GmailSyncDialog(
             viewModel = viewModel,
@@ -1068,10 +1070,11 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                     text = "Sync & Data Management",
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() }
                 )
                 Text(
-                    text = "Fetch bank transactions, export offline backups, and manage app storage.",
+                    text = "Fetch bank alerts, export encrypted or JSON backups, and manage app storage.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1103,7 +1106,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 text = "Live Bank & SMS Sync",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.semantics { heading() }
                             )
                             Text(
                                 text = "Fetch historical & real-time transactions",
@@ -1115,7 +1119,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Option A: Sync Axis Bank from Gmail
+                    // Option A: Bank email alerts via Gmail Notification Listener
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1143,13 +1147,13 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "Sync Axis Bank from Gmail",
+                                    text = "Track Bank Alerts from Gmail",
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Direct IMAP fetch for Debits & Credits",
+                                    text = "Local bank email alerts via NotificationListenerService",
                                     fontSize = 11.sp,
                                     color = CampusFoldColors.textMuted
                                 )
@@ -1160,10 +1164,10 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                             onClick = { showGmailSyncDialog = true },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary),
                             shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.height(30.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 36.dp)
                         ) {
-                            Text("Sync Axis", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Listener", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -1214,8 +1218,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                             onClick = { showSyncDateDialog = true },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
                             shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.height(30.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 36.dp)
                         ) {
                             Text("Sync SMS", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
@@ -1224,7 +1228,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
             }
         }
 
-        // 2. Offline JSON Backup & Restore Card
+        // 2. Encrypted & JSON Backup & Restore Card
         item {
             FoldCard {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -1246,13 +1250,14 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "Portable JSON Backup & Restore",
+                                text = "Portable Backup & Restore",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.semantics { heading() }
                             )
                             Text(
-                                text = "Storage Access Framework (SAF)",
+                                text = "Encrypted or JSON via Storage Access Framework",
                                 fontSize = 11.sp,
                                 color = CampusFoldColors.textMuted
                             )
@@ -1262,10 +1267,19 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "Exports all transactions, split shares, custom categories, campus vendor mappings, and accounts into an offline JSON file.",
+                        text = stringResource(R.string.backup_export_summary),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = stringResource(R.string.privacy_local_data_summary),
+                        fontSize = 11.sp,
+                        color = CampusFoldColors.textMuted,
+                        lineHeight = 15.sp
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -1276,20 +1290,17 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                     ) {
                         // Export Button
                         Button(
-                            onClick = {
-                                val timestamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
-                                exportLauncher.launch("CampusFold_Backup_$timestamp.json")
-                            },
+                            onClick = { showExportConfigDialog = true },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.background
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Export JSON", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text("Export Backup", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         }
 
                         // Import Button
@@ -1306,7 +1317,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                         ) {
                             Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Import JSON", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text("Import Backup", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         }
                     }
                 }
@@ -1402,7 +1413,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 text = "Danger Zone",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.error
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.semantics { heading() }
                             )
                             Text(
                                 text = "Destructive data operations",
@@ -1489,7 +1501,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 text = "Local AI Engine & Fallbacks",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.semantics { heading() }
                             )
                             Text(
                                 text = "Fine-tune on-device AI tasks & auto-acceptance",
@@ -1574,7 +1587,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 text = "Scan History",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.semantics { heading() }
                             )
                             Text(
                                 text = "Recent inbox sync and ingestion logs",
@@ -1613,7 +1627,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                                 text = scan.source.uppercase(),
                                                 bgColor = if (scan.source.contains("GMAIL", true)) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
                                                 textColor = if (scan.source.contains("GMAIL", true)) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
-                                                fontSize = 9.sp
+                                                fontSize = 11.sp
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
@@ -1627,7 +1641,7 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                         Text(
                                             text = "Read: ${scan.read}  •  Added: ${scan.added}  •  Dupes: ${scan.duplicatesSkipped}  •  Review: ${scan.sentToReview}",
                                             fontFamily = FontFamily.Monospace,
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -1664,7 +1678,8 @@ fun DataSyncSheetContent(viewModel: TransactionViewModel) {
                                 text = "Data Safety & Architecture",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.semantics { heading() }
                             )
                             Text(
                                 text = "Zero data loss during APK updates",
@@ -1737,9 +1752,9 @@ private fun SafetyFeatureRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 14.sp
+                lineHeight = 15.sp
             )
         }
     }
@@ -1776,9 +1791,9 @@ private fun AiTaskSwitchRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 13.sp
+                lineHeight = 15.sp
             )
         }
         Switch(
@@ -1850,19 +1865,19 @@ fun UnparsedMessagesTabContent(
                                     text = msg.sender.ifBlank { "UNKNOWN" },
                                     bgColor = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
                                     textColor = MaterialTheme.colorScheme.error,
-                                    fontSize = 10.sp
+                                    fontSize = 11.sp
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 StatusPill(
                                     text = msg.source.uppercase(),
                                     bgColor = MaterialTheme.colorScheme.outlineVariant,
                                     textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 9.sp
+                                    fontSize = 11.sp
                                 )
                             }
                             Text(
                                 text = dateFormat.format(Date(msg.receivedAt)),
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = CampusFoldColors.textMuted
                             )
@@ -1897,19 +1912,16 @@ fun UnparsedMessagesTabContent(
                                     contentColor = MaterialTheme.colorScheme.background
                                 ),
                                 shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                modifier = Modifier.height(30.dp)
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.heightIn(min = 36.dp)
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Create Transaction", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
 
-                            IconButton(
-                                onClick = { onDeleteMessage(msg.id) },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Dismiss", tint = CampusFoldColors.textMuted, modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { onDeleteMessage(msg.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Dismiss unparsed message", tint = CampusFoldColors.textMuted, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -1962,7 +1974,7 @@ fun CreateTransactionFromUnparsedDialog(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("From sender: ", fontSize = 11.sp, color = CampusFoldColors.textMuted)
-                    StatusPill(text = message.sender.ifBlank { "UNKNOWN" }, bgColor = MaterialTheme.colorScheme.surfaceContainerLow, textColor = CampusFoldColors.warn, fontSize = 10.sp)
+                    StatusPill(text = message.sender.ifBlank { "UNKNOWN" }, bgColor = MaterialTheme.colorScheme.surfaceContainerLow, textColor = CampusFoldColors.warn, fontSize = 11.sp)
                 }
 
                 // Amount
@@ -2103,7 +2115,7 @@ fun CreateTransactionFromUnparsedDialog(
                         FilterChip(
                             selected = selectedType == type,
                             onClick = { selectedType = type },
-                            label = { Text(label, fontSize = 10.sp) }
+                            label = { Text(label, fontSize = 11.sp) }
                         )
                     }
                 }

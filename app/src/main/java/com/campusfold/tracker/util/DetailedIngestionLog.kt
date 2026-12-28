@@ -5,474 +5,62 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.campusfold.tracker.data.pref.AppPreferences
-import com.campusfold.tracker.service.GmailNotificationListenerService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import java.util.UUID
-
-data class LogFileStats(
-    val entryCount: Int = 0,
-    val sizeBytes: Long = 0L
-)
-
-data class NotificationMetaLog(
-    val packageName: String = "",
-    val key: String = "",
-    val id: Int = 0,
-    val tag: String? = null,
-    val groupKey: String? = null,
-    val flags: Int = 0,
-    val isGroupSummary: Boolean = false,
-    val postTime: Long = 0L,
-    val hasChildNotificationsInGroup: Boolean = false
-) {
-    fun toJsonObject(): JSONObject = JSONObject().apply {
-        put("packageName", packageName)
-        put("key", key)
-        put("id", id)
-        putOptString("tag", tag)
-        putOptString("groupKey", groupKey)
-        put("flags", flags)
-        put("isGroupSummary", isGroupSummary)
-        put("postTime", postTime)
-        put("hasChildNotificationsInGroup", hasChildNotificationsInGroup)
-    }
-
-    companion object {
-        fun fromJsonObject(obj: JSONObject): NotificationMetaLog = NotificationMetaLog(
-            packageName = obj.optString("packageName", ""),
-            key = obj.optString("key", ""),
-            id = obj.optInt("id", 0),
-            tag = obj.optNullableString("tag"),
-            groupKey = obj.optNullableString("groupKey"),
-            flags = obj.optInt("flags", 0),
-            isGroupSummary = obj.optBoolean("isGroupSummary", false),
-            postTime = obj.optLong("postTime", 0L),
-            hasChildNotificationsInGroup = obj.optBoolean("hasChildNotificationsInGroup", false)
-        )
-    }
-}
-
-data class RawMessageLog(
-    val sender: String = "",
-    val subject: String? = null,
-    val body: String = "",
-    val timestamp: Long = 0L,
-    val sourceId: String? = null
-) {
-    fun toJsonObject(): JSONObject = JSONObject().apply {
-        put("sender", sender)
-        putOptString("subject", subject)
-        put("body", body)
-        put("timestamp", timestamp)
-        putOptString("sourceId", sourceId)
-    }
-
-    companion object {
-        fun fromJsonObject(obj: JSONObject): RawMessageLog = RawMessageLog(
-            sender = obj.optString("sender", ""),
-            subject = obj.optNullableString("subject"),
-            body = obj.optString("body", ""),
-            timestamp = obj.optLong("timestamp", 0L),
-            sourceId = obj.optNullableString("sourceId")
-        )
-    }
-}
-
-data class ClassificationLog(
-    val outcome: String = "",
-    val detectedBank: String? = null,
-    val detail: String = "",
-    val scanAllSenders: Boolean = false,
-    val customSendersCount: Int = 0
-) {
-    fun toJsonObject(): JSONObject = JSONObject().apply {
-        put("outcome", outcome)
-        putOptString("detectedBank", detectedBank)
-        put("detail", detail)
-        put("scanAllSenders", scanAllSenders)
-        put("customSendersCount", customSendersCount)
-    }
-
-    companion object {
-        fun fromJsonObject(obj: JSONObject): ClassificationLog = ClassificationLog(
-            outcome = obj.optString("outcome", ""),
-            detectedBank = obj.optNullableString("detectedBank"),
-            detail = obj.optString("detail", ""),
-            scanAllSenders = obj.optBoolean("scanAllSenders", false),
-            customSendersCount = obj.optInt("customSendersCount", 0)
-        )
-    }
-}
-
-data class ExtractionLog(
-    val resultType: String = "",
-    val parserId: String? = null,
-    val amountPaise: Long? = null,
-    val direction: String? = null,
-    val type: String? = null,
-    val bankName: String? = null,
-    val accountLast4: String? = null,
-    val instrumentType: String? = null,
-    val merchantRaw: String? = null,
-    val reference: String? = null,
-    val timestamp: Long? = null,
-    val confidence: Float? = null,
-    val ignoreOrUnparsedReason: String? = null
-) {
-    fun toJsonObject(): JSONObject = JSONObject().apply {
-        put("resultType", resultType)
-        putOptString("parserId", parserId)
-        putOptLong("amountPaise", amountPaise)
-        putOptString("direction", direction)
-        putOptString("type", type)
-        putOptString("bankName", bankName)
-        putOptString("accountLast4", accountLast4)
-        putOptString("instrumentType", instrumentType)
-        putOptString("merchantRaw", merchantRaw)
-        putOptString("reference", reference)
-        putOptLong("timestamp", timestamp)
-        putOptFloat("confidence", confidence)
-        putOptString("ignoreOrUnparsedReason", ignoreOrUnparsedReason)
-    }
-
-    companion object {
-        fun fromJsonObject(obj: JSONObject): ExtractionLog = ExtractionLog(
-            resultType = obj.optString("resultType", ""),
-            parserId = obj.optNullableString("parserId"),
-            amountPaise = obj.optNullableLong("amountPaise"),
-            direction = obj.optNullableString("direction"),
-            type = obj.optNullableString("type"),
-            bankName = obj.optNullableString("bankName"),
-            accountLast4 = obj.optNullableString("accountLast4"),
-            instrumentType = obj.optNullableString("instrumentType"),
-            merchantRaw = obj.optNullableString("merchantRaw"),
-            reference = obj.optNullableString("reference"),
-            timestamp = obj.optNullableLong("timestamp"),
-            confidence = obj.optNullableFloat("confidence"),
-            ignoreOrUnparsedReason = obj.optNullableString("ignoreOrUnparsedReason")
-        )
-    }
-}
-
-data class ResolutionLog(
-    val accountId: Long? = null,
-    val accountDisplayName: String? = null,
-    val accountBankKey: String? = null,
-    val accountLast4: String? = null,
-    val accountWasCreated: Boolean = false,
-    val isUnassignedFallback: Boolean = false,
-    val vendorDisplayName: String? = null,
-    val categoryId: Long? = null,
-    val isBlocked: Boolean = false,
-    val blockingRuleId: Long? = null
-) {
-    fun toJsonObject(): JSONObject = JSONObject().apply {
-        putOptLong("accountId", accountId)
-        putOptString("accountDisplayName", accountDisplayName)
-        putOptString("accountBankKey", accountBankKey)
-        putOptString("accountLast4", accountLast4)
-        put("accountWasCreated", accountWasCreated)
-        put("isUnassignedFallback", isUnassignedFallback)
-        putOptString("vendorDisplayName", vendorDisplayName)
-        putOptLong("categoryId", categoryId)
-        put("isBlocked", isBlocked)
-        putOptLong("blockingRuleId", blockingRuleId)
-    }
-
-    companion object {
-        fun fromJsonObject(obj: JSONObject): ResolutionLog = ResolutionLog(
-            accountId = obj.optNullableLong("accountId"),
-            accountDisplayName = obj.optNullableString("accountDisplayName"),
-            accountBankKey = obj.optNullableString("accountBankKey"),
-            accountLast4 = obj.optNullableString("accountLast4"),
-            accountWasCreated = obj.optBoolean("accountWasCreated", false),
-            isUnassignedFallback = obj.optBoolean("isUnassignedFallback", false),
-            vendorDisplayName = obj.optNullableString("vendorDisplayName"),
-            categoryId = obj.optNullableLong("categoryId"),
-            isBlocked = obj.optBoolean("isBlocked", false),
-            blockingRuleId = obj.optNullableLong("blockingRuleId")
-        )
-    }
-}
-
-data class DedupCandidateLog(
-    val txId: Long = 0L,
-    val accountId: Long? = null,
-    val amountPaise: Long = 0L,
-    val timestamp: Long = 0L,
-    val diffSeconds: Long = 0L,
-    val type: String = "",
-    val merchant: String = "",
-    val ref: String? = null,
-    val matchDecision: String = ""
-) {
-    fun toJsonObject(): JSONObject = JSONObject().apply {
-        put("txId", txId)
-        putOptLong("accountId", accountId)
-        put("amountPaise", amountPaise)
-        put("timestamp", timestamp)
-        put("diffSeconds", diffSeconds)
-        put("type", type)
-        put("merchant", merchant)
-        putOptString("ref", ref)
-        put("matchDecision", matchDecision)
-    }
-
-    companion object {
-        fun fromJsonObject(obj: JSONObject): DedupCandidateLog = DedupCandidateLog(
-            txId = obj.optLong("txId", 0L),
-            accountId = obj.optNullableLong("accountId"),
-            amountPaise = obj.optLong("amountPaise", 0L),
-            timestamp = obj.optLong("timestamp", 0L),
-            diffSeconds = obj.optLong("diffSeconds", 0L),
-            type = obj.optString("type", ""),
-            merchant = obj.optString("merchant", ""),
-            ref = obj.optNullableString("ref"),
-            matchDecision = obj.optString("matchDecision", "")
-        )
-    }
-}
-
-data class DedupLog(
-    val bodyHash: String = "",
-    val matchedBy: String = "NONE",
-    val candidatesChecked: List<DedupCandidateLog> = emptyList(),
-    val action: String = "NEW"
-) {
-    fun toJsonObject(): JSONObject = JSONObject().apply {
-        put("bodyHash", bodyHash)
-        put("matchedBy", matchedBy)
-        put("candidatesChecked", JSONArray().apply {
-            for (c in candidatesChecked) put(c.toJsonObject())
-        })
-        put("action", action)
-    }
-
-    companion object {
-        fun fromJsonObject(obj: JSONObject): DedupLog {
-            val arr = obj.optJSONArray("candidatesChecked")
-            val candidates = if (arr != null) {
-                buildList(arr.length()) {
-                    for (i in 0 until arr.length()) {
-                        arr.optJSONObject(i)?.let { add(DedupCandidateLog.fromJsonObject(it)) }
-                    }
-                }
-            } else emptyList()
-            return DedupLog(
-                bodyHash = obj.optString("bodyHash", ""),
-                matchedBy = obj.optString("matchedBy", "NONE"),
-                candidatesChecked = candidates,
-                action = obj.optString("action", "NEW")
-            )
-        }
-    }
-}
-
-data class IngestionLogEntry(
-    val id: String = UUID.randomUUID().toString(),
-    val timestamp: Long = System.currentTimeMillis(),
-    val isoTime: String = "",
-    val source: String,
-    val stage: String,
-    val summary: String = "",
-    val notificationMeta: NotificationMetaLog? = null,
-    val rawExtras: Map<String, String>? = null,
-    val rawMessage: RawMessageLog? = null,
-    val classification: ClassificationLog? = null,
-    val extraction: ExtractionLog? = null,
-    val resolution: ResolutionLog? = null,
-    val dedup: DedupLog? = null,
-    val result: String? = null,
-    val transactionId: Long? = null,
-    val error: String? = null,
-    val stackTrace: String? = null,
-    val metadata: Map<String, String>? = null
-) {
-    fun toJsonObject(): JSONObject = JSONObject().apply {
-        put("id", id)
-        put("timestamp", timestamp)
-        put("isoTime", isoTime.ifBlank { DetailedIngestionLog.formatIsoTime(timestamp) })
-        put("source", source)
-        put("stage", stage)
-        put("summary", summary)
-        notificationMeta?.let { put("notificationMeta", it.toJsonObject()) }
-        rawExtras?.let { extras ->
-            val extrasObj = JSONObject()
-            for ((k, v) in extras) extrasObj.put(k, v)
-            put("rawExtras", extrasObj)
-        }
-        rawMessage?.let { put("rawMessage", it.toJsonObject()) }
-        classification?.let { put("classification", it.toJsonObject()) }
-        extraction?.let { put("extraction", it.toJsonObject()) }
-        resolution?.let { put("resolution", it.toJsonObject()) }
-        dedup?.let { put("dedup", it.toJsonObject()) }
-        putOptString("result", result)
-        putOptLong("transactionId", transactionId)
-        putOptString("error", error)
-        putOptString("stackTrace", stackTrace?.takeIf { it.isNotEmpty() })
-        metadata?.takeIf { it.isNotEmpty() }?.let { meta ->
-            val metaObj = JSONObject()
-            for ((k, v) in meta) metaObj.put(k, v)
-            put("metadata", metaObj)
-        }
-    }
-
-    fun toJsonLine(): String = toJsonObject().toString()
-
-    companion object {
-        fun fromJsonLine(line: String): IngestionLogEntry? {
-            val trimmed = line.trim()
-            if (trimmed.isEmpty() || trimmed.startsWith("#")) return null
-            return try {
-                val obj = JSONObject(trimmed)
-                val extrasMap = obj.optJSONObject("rawExtras")?.let { extrasObj ->
-                    val map = LinkedHashMap<String, String>()
-                    val keys = extrasObj.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        if (!extrasObj.isNull(key)) {
-                            map[key] = extrasObj.optString(key, "")
-                        }
-                    }
-                    map
-                }
-                val metaMap = obj.optJSONObject("metadata")?.let { metaObj ->
-                    val map = LinkedHashMap<String, String>()
-                    val keys = metaObj.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        if (!metaObj.isNull(key)) {
-                            map[key] = metaObj.optString(key, "")
-                        }
-                    }
-                    map.takeIf { it.isNotEmpty() }
-                }
-                IngestionLogEntry(
-                    id = obj.optString("id", UUID.randomUUID().toString()),
-                    timestamp = obj.optLong("timestamp", 0L),
-                    isoTime = obj.optString("isoTime", ""),
-                    source = obj.optString("source", DetailedIngestionLog.SOURCE_SYSTEM),
-                    stage = obj.optString("stage", ""),
-                    summary = obj.optString("summary", ""),
-                    notificationMeta = obj.optJSONObject("notificationMeta")?.let(NotificationMetaLog::fromJsonObject),
-                    rawExtras = extrasMap,
-                    rawMessage = obj.optJSONObject("rawMessage")?.let(RawMessageLog::fromJsonObject),
-                    classification = obj.optJSONObject("classification")?.let(ClassificationLog::fromJsonObject),
-                    extraction = obj.optJSONObject("extraction")?.let(ExtractionLog::fromJsonObject),
-                    resolution = obj.optJSONObject("resolution")?.let(ResolutionLog::fromJsonObject),
-                    dedup = obj.optJSONObject("dedup")?.let(DedupLog::fromJsonObject),
-                    result = obj.optNullableString("result"),
-                    transactionId = obj.optNullableLong("transactionId"),
-                    error = obj.optNullableString("error"),
-                    stackTrace = obj.optNullableString("stackTrace"),
-                    metadata = metaMap
-                )
-            } catch (_: Exception) {
-                null
-            }
-        }
-    }
-}
-
-class IngestionTraceBuilder(val source: String) {
-    var notificationMeta: NotificationMetaLog? = null
-    var rawExtras: Map<String, String>? = null
-    var rawMessage: RawMessageLog? = null
-    var classification: ClassificationLog? = null
-    var extraction: ExtractionLog? = null
-    var resolution: ResolutionLog? = null
-    val dedupCandidates: MutableList<DedupCandidateLog> = mutableListOf()
-    var dedupBodyHash: String = ""
-    var dedupMatchedBy: String = "NONE"
-    var dedupAction: String = "NEW"
-    var transactionId: Long? = null
-    var result: String? = null
-    var error: String? = null
-    var stackTrace: String? = null
-    val metadata: MutableMap<String, String> = mutableMapOf()
-
-    fun build(stage: String, summary: String = ""): IngestionLogEntry {
-        val now = System.currentTimeMillis()
-        val hasDedup = dedupBodyHash.isNotEmpty() ||
-            dedupCandidates.isNotEmpty() ||
-            dedupMatchedBy != "NONE" ||
-            dedupAction != "NEW"
-
-        return IngestionLogEntry(
-            timestamp = now,
-            isoTime = DetailedIngestionLog.formatIsoTime(now),
-            source = source,
-            stage = stage,
-            summary = summary,
-            notificationMeta = notificationMeta,
-            rawExtras = rawExtras?.toMap(),
-            rawMessage = rawMessage,
-            classification = classification,
-            extraction = extraction,
-            resolution = resolution,
-            dedup = if (hasDedup) {
-                DedupLog(
-                    bodyHash = dedupBodyHash,
-                    matchedBy = dedupMatchedBy,
-                    candidatesChecked = dedupCandidates.toList(),
-                    action = dedupAction
-                )
-            } else null,
-            result = result,
-            transactionId = transactionId,
-            error = error,
-            stackTrace = stackTrace?.let { DetailedIngestionLog.truncateStackTrace(it) },
-            metadata = metadata.takeIf { it.isNotEmpty() }?.toMap()
-        )
-    }
-}
 
 /**
- * Rolling app-private JSONL ingestion log (`filesDir/debug_logs/ingestion_log.jsonl`).
+ * Rolling app-private JSONL ingestion log (`filesDir/debug_logs/ingestion_log.jsonl`)
+ * plus lock-free crash log (`filesDir/debug_logs/crash_log.jsonl`).
  *
- * Keeps full raw notification/SMS/email payloads and resolution/dedup traces locally
- * (excluded from Android backups) so parsing bugs can be diagnosed from exported logs.
- * Bounded to [MAX_ENTRIES] lines and [MAX_BYTES] total file size.
+ * Logging is opt-in (default off, 24h auto-expiry). Raw message bodies, notification extras,
+ * and PDF snippets are redacted with SHA-256 markers before disk persistence unless explicitly
+ * opted in, and all export/share paths always strip raw payloads and scrub PII.
+ * Bounded to [MAX_ENTRIES] lines and [MAX_BYTES] on disk; RAM retains only up to
+ * [MAX_PREVIEW_ENTRIES] summaries.
  */
 object DetailedIngestionLog {
 
-    const val MAX_ENTRIES = 500
-    const val MAX_BYTES = 5 * 1024 * 1024L
-    const val MAX_STACK_TRACE_CHARS = 16_000
+    const val MAX_ENTRIES = DetailedIngestionLogCodec.MAX_ENTRIES
+    const val MAX_BYTES = DetailedIngestionLogCodec.MAX_BYTES
+    const val MAX_STACK_TRACE_CHARS = DetailedIngestionLogCodec.MAX_STACK_TRACE_CHARS
+    const val MAX_CRASH_LOG_BYTES = DetailedIngestionLogCodec.MAX_CRASH_LOG_BYTES
     private const val MAX_PREVIEW_ENTRIES = 100
     private const val LOG_DIR_NAME = "debug_logs"
     private const val LOG_FILE_NAME = "ingestion_log.jsonl"
+    private const val CRASH_LOG_FILE_NAME = "crash_log.jsonl"
 
-    const val SOURCE_GMAIL_NOTIFICATION = "GMAIL_NOTIFICATION"
-    const val SOURCE_SMS_REALTIME = "SMS_REALTIME"
-    const val SOURCE_SMS_SCAN = "SMS_SCAN"
-    const val SOURCE_STATEMENT_IMPORT = "STATEMENT_IMPORT"
-    const val SOURCE_WORKER = "WORKER"
-    const val SOURCE_APP_ERROR = "APP_ERROR"
-    const val SOURCE_SYSTEM = "SYSTEM"
+    const val SOURCE_GMAIL_NOTIFICATION = DetailedIngestionLogCodec.SOURCE_GMAIL_NOTIFICATION
+    const val SOURCE_SMS_REALTIME = DetailedIngestionLogCodec.SOURCE_SMS_REALTIME
+    const val SOURCE_SMS_SCAN = DetailedIngestionLogCodec.SOURCE_SMS_SCAN
+    const val SOURCE_STATEMENT_IMPORT = DetailedIngestionLogCodec.SOURCE_STATEMENT_IMPORT
+    const val SOURCE_WORKER = DetailedIngestionLogCodec.SOURCE_WORKER
+    const val SOURCE_APP_ERROR = DetailedIngestionLogCodec.SOURCE_APP_ERROR
+    const val SOURCE_SYSTEM = DetailedIngestionLogCodec.SOURCE_SYSTEM
+
+    /**
+     * Optional status provider registered by the notification listener service so
+     * [DetailedIngestionLog] does not directly depend on service classes.
+     */
+    @Volatile
+    var listenerConnectedProvider: (() -> Boolean)? = null
 
     private val mutex = Mutex()
-    private var loadedFromDisk = false
-    private val cachedLines = ArrayList<String>()
+    private val crashFileLock = Any()
+
+    @Volatile
+    private var statsInitialized = false
+    private var cachedEntryCount = 0
     private var cachedByteSize = 0L
 
     private val _recentEntriesFlow = MutableStateFlow<List<IngestionLogEntry>>(emptyList())
@@ -484,7 +72,7 @@ object DetailedIngestionLog {
     suspend fun ensureLoaded(context: Context) {
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                ensureLoadedLocked(context.applicationContext)
+                ensurePreviewAndStatsLocked(context.applicationContext)
             }
         }
     }
@@ -492,20 +80,24 @@ object DetailedIngestionLog {
     suspend fun record(
         context: Context?,
         entry: IngestionLogEntry,
-        enabledOverride: Boolean? = null
+        enabledOverride: Boolean? = null,
+        includeRawPayloads: Boolean = false
     ) {
         if (context == null) return
         val appContext = context.applicationContext
         val enabled = enabledOverride ?: try {
             AppPreferences(appContext).isDetailedDebugLoggingEnabledSync()
         } catch (_: Exception) {
-            true
+            false
         }
         if (!enabled) return
 
-        val normalizedEntry = entry.copy(
-            isoTime = if (entry.isoTime.isBlank()) formatIsoTime(entry.timestamp) else entry.isoTime,
-            stackTrace = entry.stackTrace?.let { truncateStackTrace(it) }
+        val normalizedEntry = DetailedIngestionLogCodec.redactEntry(
+            entry = entry.copy(
+                isoTime = if (entry.isoTime.isBlank()) formatIsoTime(entry.timestamp) else entry.isoTime,
+                stackTrace = entry.stackTrace?.let { truncateStackTrace(it) }
+            ),
+            includeRawPayloads = includeRawPayloads
         )
         val jsonLine = normalizedEntry.toJsonLine()
         val lineBytes = (jsonLine + "\n").toByteArray(StandardCharsets.UTF_8)
@@ -513,23 +105,32 @@ object DetailedIngestionLog {
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 try {
-                    ensureLoadedLocked(appContext)
                     val file = logFile(appContext)
+                    if (!statsInitialized || (!file.exists() && (cachedEntryCount > 0 || cachedByteSize > 0L))) {
+                        statsInitialized = false
+                        ensurePreviewAndStatsLocked(appContext)
+                    }
                     file.parentFile?.mkdirs()
 
-                    cachedLines.add(jsonLine)
-                    cachedByteSize += lineBytes.size
+                    val nextCount = cachedEntryCount + 1
+                    val nextBytes = cachedByteSize + lineBytes.size
 
-                    if (cachedLines.size > MAX_ENTRIES || cachedByteSize > MAX_BYTES) {
-                        val trimmed = trimLines(cachedLines, MAX_ENTRIES, MAX_BYTES)
-                        cachedLines.clear()
-                        cachedLines.addAll(trimmed)
-                        cachedByteSize = computeTotalBytes(cachedLines)
-                        writeLinesAtomically(file, cachedLines)
+                    if (nextCount > MAX_ENTRIES || nextBytes > MAX_BYTES) {
+                        val existing = readRawNonBlankLines(file)
+                        val updated = ArrayList<String>(existing.size + 1).apply {
+                            addAll(existing)
+                            add(jsonLine)
+                        }
+                        val trimmed = trimLines(updated, MAX_ENTRIES, MAX_BYTES)
+                        writeLinesAtomically(file, trimmed)
+                        cachedEntryCount = trimmed.size
+                        cachedByteSize = DetailedIngestionLogCodec.computeTotalBytes(trimmed)
                     } else {
                         FileOutputStream(file, true).use { fos ->
                             fos.write(lineBytes)
                         }
+                        cachedEntryCount = nextCount
+                        cachedByteSize = nextBytes
                     }
 
                     val updatedPreview = buildList(minOf(_recentEntriesFlow.value.size + 1, MAX_PREVIEW_ENTRIES)) {
@@ -540,7 +141,8 @@ object DetailedIngestionLog {
                         }
                     }
                     _recentEntriesFlow.value = updatedPreview
-                    _statsFlow.value = LogFileStats(entryCount = cachedLines.size, sizeBytes = cachedByteSize)
+                    _statsFlow.value = LogFileStats(entryCount = cachedEntryCount, sizeBytes = cachedByteSize)
+                    statsInitialized = true
                 } catch (_: Exception) {
                     // Debug logging must never break transaction ingestion.
                 }
@@ -579,28 +181,14 @@ object DetailedIngestionLog {
         metadata: Map<String, String> = emptyMap()
     ) {
         if (context == null) return
-        val errorType = throwable.javaClass.simpleName.ifBlank { throwable.javaClass.name }
-        val errorMsg = (throwable.localizedMessage ?: throwable.message ?: errorType).trim()
-        val combinedMeta = LinkedHashMap<String, String>().apply {
-            put("step", step)
-            put("errorType", errorType)
-            putAll(metadata)
-        }
-        val entry = IngestionLogEntry(
-            source = source,
-            stage = "ERROR",
-            summary = summary ?: "[$step] $errorType: $errorMsg",
-            result = "ERROR",
-            error = "$errorType: $errorMsg",
-            stackTrace = truncateStackTrace(throwable.stackTraceToString()),
-            metadata = combinedMeta
-        )
+        val entry = buildErrorEntry(source, step, throwable, summary, metadata)
         record(context, entry)
     }
 
     /**
-     * Best-effort synchronous error recorder for uncaught exception handlers.
-     * Never throws and bounds waiting time so process teardown cannot hang.
+     * Lock-free synchronous crash recorder for uncaught exception handlers.
+     * Appends directly to `filesDir/debug_logs/crash_log.jsonl` (capped at [MAX_CRASH_LOG_BYTES])
+     * without acquiring [mutex] or loading `ingestion_log.jsonl`.
      */
     fun recordErrorBlocking(
         context: Context?,
@@ -611,29 +199,60 @@ object DetailedIngestionLog {
         metadata: Map<String, String> = emptyMap()
     ) {
         if (context == null) return
+        val appContext = context.applicationContext ?: context
         runCatching {
-            runBlocking {
-                withTimeoutOrNull(1_500L) {
-                    recordError(
-                        context = context,
-                        source = source,
-                        step = step,
-                        throwable = throwable,
-                        summary = summary,
-                        metadata = metadata
-                    )
+            val rawEntry = buildErrorEntry(source, step, throwable, summary, metadata)
+            val scrubbedEntry = DetailedIngestionLogCodec.sanitizeEntryForExport(rawEntry)
+            val line = scrubbedEntry.toJsonLine()
+            val lineBytes = (line + "\n").toByteArray(StandardCharsets.UTF_8)
+            val file = crashLogFile(appContext)
+            synchronized(crashFileLock) {
+                file.parentFile?.mkdirs()
+                if (file.exists() && file.length() + lineBytes.size > MAX_CRASH_LOG_BYTES) {
+                    val existing = readRawNonBlankLines(file)
+                    val combined = ArrayList<String>(existing.size + 1).apply {
+                        addAll(existing)
+                        add(line)
+                    }
+                    val trimmed = trimLines(combined, maxEntries = 200, maxBytes = MAX_CRASH_LOG_BYTES)
+                    writeLinesAtomically(file, trimmed, CRASH_LOG_FILE_NAME)
+                } else {
+                    FileOutputStream(file, true).use { fos ->
+                        fos.write(lineBytes)
+                        fos.flush()
+                    }
                 }
             }
         }
     }
 
-    internal fun truncateStackTrace(raw: String, maxChars: Int = MAX_STACK_TRACE_CHARS): String {
-        if (maxChars <= 0) return ""
-        if (raw.length <= maxChars) return raw
-        val suffix = "\n... [truncated ${raw.length - maxChars} chars]"
-        val keep = (maxChars - suffix.length).coerceAtLeast(0)
-        return raw.take(keep) + suffix
+    private fun buildErrorEntry(
+        source: String,
+        step: String,
+        throwable: Throwable,
+        summary: String?,
+        metadata: Map<String, String>
+    ): IngestionLogEntry {
+        val errorType = throwable.javaClass.simpleName.ifBlank { throwable.javaClass.name }
+        val errorMsg = (throwable.localizedMessage ?: throwable.message ?: errorType).trim()
+        val combinedMeta = LinkedHashMap<String, String>().apply {
+            put("step", step)
+            put("errorType", errorType)
+            putAll(metadata)
+        }
+        return IngestionLogEntry(
+            source = source,
+            stage = "ERROR",
+            summary = summary ?: "[$step] $errorType: $errorMsg",
+            result = "ERROR",
+            error = "$errorType: $errorMsg",
+            stackTrace = truncateStackTrace(throwable.stackTraceToString()),
+            metadata = combinedMeta
+        )
     }
+
+    internal fun truncateStackTrace(raw: String, maxChars: Int = MAX_STACK_TRACE_CHARS): String =
+        DetailedIngestionLogCodec.truncateStackTrace(raw, maxChars)
 
     suspend fun exportToUri(context: Context, uri: Uri): Int {
         val appContext = context.applicationContext
@@ -642,17 +261,18 @@ object DetailedIngestionLog {
         }.getOrNull()
         return withContext(Dispatchers.IO) {
             mutex.withLock {
-                ensureLoadedLocked(appContext)
-                val linesSnapshot = cachedLines.toList()
-                val header = buildRuntimeHeader(appContext, linesSnapshot.size, loggingEnabled)
+                val diskLines = readAndTrimDiskLinesLocked(appContext)
+                val sanitizedLines = diskLines.map { DetailedIngestionLogCodec.sanitizeLineForExport(it) }
+                    .filter { it.isNotBlank() }
+                val header = buildRuntimeHeader(appContext, sanitizedLines.size, loggingEnabled)
                 appContext.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write((header + "\n").toByteArray(StandardCharsets.UTF_8))
-                    for (line in linesSnapshot) {
+                    for (line in sanitizedLines) {
                         out.write((line + "\n").toByteArray(StandardCharsets.UTF_8))
                     }
                     out.flush()
                 } ?: throw IllegalStateException("Unable to open destination for log export")
-                linesSnapshot.size
+                sanitizedLines.size
             }
         }
     }
@@ -664,10 +284,11 @@ object DetailedIngestionLog {
         }.getOrNull()
         return withContext(Dispatchers.IO) {
             mutex.withLock {
-                ensureLoadedLocked(appContext)
-                val linesSnapshot = cachedLines.toList()
-                val header = buildRuntimeHeader(appContext, linesSnapshot.size, loggingEnabled)
-                if (linesSnapshot.isEmpty()) {
+                val diskLines = readAndTrimDiskLinesLocked(appContext)
+                val sanitizedLines = diskLines.map { DetailedIngestionLogCodec.sanitizeLineForExport(it) }
+                    .filter { it.isNotBlank() }
+                val header = buildRuntimeHeader(appContext, sanitizedLines.size, loggingEnabled)
+                if (sanitizedLines.isEmpty()) {
                     return@withLock "$header\n(No ingestion log entries recorded yet.)"
                 }
 
@@ -677,15 +298,15 @@ object DetailedIngestionLog {
                 val remainingBudget = (maxChars - sb.length).coerceAtLeast(0)
                 val selected = ArrayDeque<String>()
                 var used = 0
-                for (i in linesSnapshot.lastIndex downTo 0) {
-                    val line = linesSnapshot[i]
+                for (i in sanitizedLines.lastIndex downTo 0) {
+                    val line = sanitizedLines[i]
                     val cost = line.length + 1
                     if (used + cost > remainingBudget) break
                     selected.addFirst(line)
                     used += cost
                 }
-                if (selected.size < linesSnapshot.size) {
-                    sb.append("# TRUNCATED: showing newest ${selected.size} of ${linesSnapshot.size} entries (use Export Log for full file)\n")
+                if (selected.size < sanitizedLines.size) {
+                    sb.append("# TRUNCATED: showing newest ${selected.size} of ${sanitizedLines.size} entries (use Export Log for full file)\n")
                 }
                 for (line in selected) {
                     sb.append(line).append('\n')
@@ -699,8 +320,11 @@ object DetailedIngestionLog {
         val appContext = context.applicationContext
         return withContext(Dispatchers.IO) {
             mutex.withLock {
-                ensureLoadedLocked(appContext)
-                LogFileStats(entryCount = cachedLines.size, sizeBytes = cachedByteSize)
+                if (!statsInitialized || (!logFile(appContext).exists() && (cachedEntryCount > 0 || cachedByteSize > 0L))) {
+                    statsInitialized = false
+                    ensurePreviewAndStatsLocked(appContext)
+                }
+                LogFileStats(entryCount = cachedEntryCount, sizeBytes = cachedByteSize)
             }
         }
     }
@@ -716,9 +340,18 @@ object DetailedIngestionLog {
                     if (tmp.exists()) tmp.delete()
                 } catch (_: Exception) {
                 }
-                cachedLines.clear()
+                synchronized(crashFileLock) {
+                    try {
+                        val crashFile = crashLogFile(appContext)
+                        if (crashFile.exists()) crashFile.delete()
+                        val crashTmp = File(crashFile.parentFile, "$CRASH_LOG_FILE_NAME.tmp")
+                        if (crashTmp.exists()) crashTmp.delete()
+                    } catch (_: Exception) {
+                    }
+                }
+                cachedEntryCount = 0
                 cachedByteSize = 0L
-                loadedFromDisk = true
+                statsInitialized = true
                 _recentEntriesFlow.value = emptyList()
                 _statsFlow.value = LogFileStats()
             }
@@ -733,23 +366,7 @@ object DetailedIngestionLog {
         lines: List<String>,
         maxEntries: Int = MAX_ENTRIES,
         maxBytes: Long = MAX_BYTES
-    ): List<String> {
-        if (maxEntries <= 0 || maxBytes <= 0L || lines.isEmpty()) return emptyList()
-        val nonBlank = lines.filter { it.isNotBlank() }
-        if (nonBlank.isEmpty()) return emptyList()
-
-        val kept = ArrayDeque<String>()
-        var totalBytes = 0L
-        for (i in nonBlank.lastIndex downTo 0) {
-            if (kept.size >= maxEntries) break
-            val line = nonBlank[i]
-            val lineBytes = (line.toByteArray(StandardCharsets.UTF_8).size + 1).toLong()
-            if (totalBytes + lineBytes > maxBytes) break
-            kept.addFirst(line)
-            totalBytes += lineBytes
-        }
-        return kept.toList()
-    }
+    ): List<String> = DetailedIngestionLogCodec.trimLines(lines, maxEntries, maxBytes)
 
     /**
      * Pure JVM-testable metadata header line written at the top of exported JSONL files.
@@ -767,66 +384,77 @@ object DetailedIngestionLog {
         notifListenerEnabled: Boolean? = null,
         notifListenerConnected: Boolean? = null,
         detailedLoggingEnabled: Boolean? = null
-    ): String {
-        val obj = JSONObject().apply {
-            put("app", "CampusFold")
-            put("appVersion", appVersion)
-            put("device", device)
-            put("androidRelease", androidRelease)
-            put("sdkInt", sdkInt)
-            put("entryCount", entryCount)
-            put("exportedAt", exportedAtIso)
-            put("format", "jsonl")
-            readSmsGranted?.let { put("readSmsGranted", it) }
-            receiveSmsGranted?.let { put("receiveSmsGranted", it) }
-            postNotificationsGranted?.let { put("postNotificationsGranted", it) }
-            notifListenerEnabled?.let { put("notifListenerEnabled", it) }
-            notifListenerConnected?.let { put("notifListenerConnected", it) }
-            detailedLoggingEnabled?.let { put("detailedLoggingEnabled", it) }
-        }
-        return "# HEADER $obj"
-    }
+    ): String = DetailedIngestionLogCodec.formatExportHeader(
+        appVersion = appVersion,
+        device = device,
+        androidRelease = androidRelease,
+        sdkInt = sdkInt,
+        entryCount = entryCount,
+        exportedAtIso = exportedAtIso,
+        readSmsGranted = readSmsGranted,
+        receiveSmsGranted = receiveSmsGranted,
+        postNotificationsGranted = postNotificationsGranted,
+        notifListenerEnabled = notifListenerEnabled,
+        notifListenerConnected = notifListenerConnected,
+        detailedLoggingEnabled = detailedLoggingEnabled
+    )
 
-    fun formatIsoTime(epochMillis: Long): String {
-        return Instant.ofEpochMilli(epochMillis)
-            .atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-    }
+    fun formatIsoTime(epochMillis: Long): String = DetailedIngestionLogCodec.formatIsoTime(epochMillis)
 
-    private fun logFile(context: Context): File =
+    fun sha256RedactionMarker(value: String): String = DetailedIngestionLogCodec.sha256RedactionMarker(value)
+
+    fun scrubPii(text: String): String = DetailedIngestionLogCodec.scrubPii(text)
+
+    internal fun logFile(context: Context): File =
         File(File(context.filesDir, LOG_DIR_NAME), LOG_FILE_NAME)
 
-    private fun ensureLoadedLocked(context: Context) {
-        if (loadedFromDisk) return
-        val file = logFile(context)
-        cachedLines.clear()
-        cachedByteSize = 0L
-        if (file.exists()) {
-            try {
-                val rawLines = file.readLines(StandardCharsets.UTF_8)
-                    .filter { it.isNotBlank() && !it.startsWith("#") }
-                val trimmed = trimLines(rawLines, MAX_ENTRIES, MAX_BYTES)
-                cachedLines.addAll(trimmed)
-                cachedByteSize = computeTotalBytes(cachedLines)
-                if (trimmed.size != rawLines.size) {
-                    writeLinesAtomically(file, cachedLines)
-                }
-            } catch (_: Exception) {
-            }
+    internal fun crashLogFile(context: Context): File =
+        File(File(context.filesDir, LOG_DIR_NAME), CRASH_LOG_FILE_NAME)
+
+    private fun readRawNonBlankLines(file: File): List<String> {
+        if (!file.exists()) return emptyList()
+        return try {
+            file.readLines(StandardCharsets.UTF_8)
+                .filter { it.isNotBlank() && !it.startsWith("#") }
+        } catch (_: Exception) {
+            emptyList()
         }
-        val preview = ArrayList<IngestionLogEntry>(minOf(cachedLines.size, MAX_PREVIEW_ENTRIES))
-        for (i in cachedLines.lastIndex downTo 0) {
-            if (preview.size >= MAX_PREVIEW_ENTRIES) break
-            IngestionLogEntry.fromJsonLine(cachedLines[i])?.let(preview::add)
-        }
-        _recentEntriesFlow.value = preview
-        _statsFlow.value = LogFileStats(entryCount = cachedLines.size, sizeBytes = cachedByteSize)
-        loadedFromDisk = true
     }
 
-    private fun writeLinesAtomically(file: File, lines: List<String>) {
+    private fun readAndTrimDiskLinesLocked(context: Context): List<String> {
+        val file = logFile(context)
+        val rawLines = readRawNonBlankLines(file)
+        val trimmed = trimLines(rawLines, MAX_ENTRIES, MAX_BYTES)
+        if (trimmed.size != rawLines.size && file.exists()) {
+            runCatching { writeLinesAtomically(file, trimmed) }
+        }
+        cachedEntryCount = trimmed.size
+        cachedByteSize = DetailedIngestionLogCodec.computeTotalBytes(trimmed)
+        _statsFlow.value = LogFileStats(entryCount = cachedEntryCount, sizeBytes = cachedByteSize)
+        statsInitialized = true
+        return trimmed
+    }
+
+    private fun ensurePreviewAndStatsLocked(context: Context) {
+        if (statsInitialized) return
+        val trimmed = readAndTrimDiskLinesLocked(context)
+        val preview = ArrayList<IngestionLogEntry>(minOf(trimmed.size, MAX_PREVIEW_ENTRIES))
+        for (i in trimmed.lastIndex downTo 0) {
+            if (preview.size >= MAX_PREVIEW_ENTRIES) break
+            IngestionLogEntry.fromJsonLine(trimmed[i])?.let { entry ->
+                preview.add(DetailedIngestionLogCodec.redactEntry(entry, includeRawPayloads = false))
+            }
+        }
+        _recentEntriesFlow.value = preview
+    }
+
+    private fun writeLinesAtomically(
+        file: File,
+        lines: List<String>,
+        baseName: String = LOG_FILE_NAME
+    ) {
         file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, "$LOG_FILE_NAME.tmp")
+        val tmp = File(file.parentFile, "$baseName.tmp")
         FileOutputStream(tmp, false).use { fos ->
             for (line in lines) {
                 fos.write((line + "\n").toByteArray(StandardCharsets.UTF_8))
@@ -843,14 +471,6 @@ object DetailedIngestionLog {
             }
             tmp.delete()
         }
-    }
-
-    private fun computeTotalBytes(lines: List<String>): Long {
-        var total = 0L
-        for (line in lines) {
-            total += (line.toByteArray(StandardCharsets.UTF_8).size + 1).toLong()
-        }
-        return total
     }
 
     private fun buildRuntimeHeader(
@@ -887,10 +507,10 @@ object DetailedIngestionLog {
             }
         }.getOrNull()
         val notifListenerEnabled = runCatching {
-            GmailNotificationListenerService.isEnabled(context)
+            NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
         }.getOrNull()
         val notifListenerConnected = runCatching {
-            GmailNotificationListenerService.isConnected.value
+            listenerConnectedProvider?.invoke()
         }.getOrNull()
 
         return formatExportHeader(
@@ -908,34 +528,3 @@ object DetailedIngestionLog {
         )
     }
 }
-
-private fun JSONObject.putOptString(key: String, value: String?) {
-    if (value != null) put(key, value)
-}
-
-private fun JSONObject.putOptLong(key: String, value: Long?) {
-    if (value != null) put(key, value)
-}
-
-private fun JSONObject.putOptInt(key: String, value: Int?) {
-    if (value != null) put(key, value)
-}
-
-private fun JSONObject.putOptFloat(key: String, value: Float?) {
-    if (value != null) put(key, value.toDouble())
-}
-
-private fun JSONObject.optNullableString(key: String): String? =
-    if (has(key) && !isNull(key)) optString(key) else null
-
-private fun JSONObject.optNullableLong(key: String): Long? =
-    if (has(key) && !isNull(key)) optLong(key) else null
-
-private fun JSONObject.optNullableInt(key: String): Int? =
-    if (has(key) && !isNull(key)) optInt(key) else null
-
-private fun JSONObject.optNullableFloat(key: String): Float? =
-    if (has(key) && !isNull(key)) {
-        val raw = optDouble(key)
-        if (raw.isNaN()) null else raw.toFloat()
-    } else null

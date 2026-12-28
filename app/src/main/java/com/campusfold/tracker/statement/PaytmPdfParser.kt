@@ -4,6 +4,7 @@
  */
 package com.campusfold.tracker.statement
 
+import android.util.Log
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.text.SimpleDateFormat
@@ -15,6 +16,12 @@ import java.util.TimeZone
  * Parses Paytm UPI statement PDF exports into [ParsedTransaction] objects.
  */
 class PaytmPdfParser : PdfStatementParser {
+
+    companion object {
+        private const val TAG = "PaytmPdfParser"
+        private val CUT_AT_REGEX = Regex("""\s+(?:Note:|Tag:)|\s*[+-]\s*Rs\.""")
+        private val WHITESPACE_COLLAPSE = Regex("""\s+""")
+    }
 
     private val IST = TimeZone.getTimeZone("Asia/Kolkata")
 
@@ -136,6 +143,10 @@ class PaytmPdfParser : PdfStatementParser {
         val upiRef = lines.firstNotNullOfOrNull { upiRefRegex.find(it)?.groupValues?.get(1) }
         val account = extractAccountInfo(lines)
         val timestamp = extractTimestamp(dateLine, timeLine, period)
+        if (timestamp == null) {
+            Log.w(TAG, "Skipping Paytm PDF block for '$merchant' with unparseable timestamp ('$dateLine' '$timeLine')")
+            return null
+        }
 
         return ParsedTransaction(
             amount = amount,
@@ -146,7 +157,7 @@ class PaytmPdfParser : PdfStatementParser {
             balance = null,
             smsBody = block,
             sender = "Paytm PDF",
-            timestamp = timestamp ?: System.currentTimeMillis(),
+            timestamp = timestamp,
             bankName = account.bankName ?: "Paytm"
         )
     }
@@ -156,9 +167,9 @@ class PaytmPdfParser : PdfStatementParser {
         val prefix = anchorPrefixes.firstOrNull { anchorLine.startsWith(it, ignoreCase = true) }
         var merchant = if (prefix != null) anchorLine.substring(prefix.length).trim() else anchorLine
 
-        val cutAt = Regex("""\s+(?:Note:|Tag:)|\s*[+-]\s*Rs\.""").find(merchant)
+        val cutAt = CUT_AT_REGEX.find(merchant)
         if (cutAt != null) {
-            return merchant.substring(0, cutAt.range.first).replace(Regex("""\s+"""), " ").trim()
+            return merchant.substring(0, cutAt.range.first).replace(WHITESPACE_COLLAPSE, " ").trim()
         }
 
         var i = 3
@@ -166,7 +177,7 @@ class PaytmPdfParser : PdfStatementParser {
             merchant = "$merchant ${lines[i]}"
             i++
         }
-        return merchant.replace(Regex("""\s+"""), " ").trim()
+        return merchant.replace(WHITESPACE_COLLAPSE, " ").trim()
     }
 
     private fun isMerchantContinuation(line: String): Boolean {
@@ -198,7 +209,7 @@ class PaytmPdfParser : PdfStatementParser {
     }
 
     private fun accountFrom(text: String): AccountInfo? {
-        val cleaned = text.replace(Regex("""\s+"""), " ").trim()
+        val cleaned = text.replace(WHITESPACE_COLLAPSE, " ").trim()
         val match = accountLineRegex.find(cleaned) ?: return null
         val bankName = match.groupValues[1].trim().takeIf { it.isNotEmpty() }
         val last4 = match.groupValues[2].trim()

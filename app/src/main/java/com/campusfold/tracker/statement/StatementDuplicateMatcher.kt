@@ -4,20 +4,25 @@ import com.campusfold.tracker.data.dao.TransactionDao
 import com.campusfold.tracker.data.entity.TransactionEntity
 import com.campusfold.tracker.data.entity.TransactionType
 import com.campusfold.tracker.parser.model.Direction
+import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Matches parsed statement rows against existing Room transactions 1-to-1 so a single
  * existing SMS/email/manual transaction only flags one statement row as a duplicate.
  *
  * Matching priority:
- * 1. Exact normalized RRN / UPI reference (`reference` or `upiRef`)
+ * 1. Exact normalized RRN / UPI reference (`reference` or `upiRef`) — cross-account matches
+ *    require matching direction and amount so two-sided transfers or partial refunds aren't suppressed.
  * 2. Same local calendar day (`yyyy-MM-dd`) + `accountId` + `amountPaise` + direction (debit-like vs credit-like)
  * 3. Exact `rawMessageHash == rowFingerprint` (re-import idempotency)
+ * 4. Optional ±1 day fuzzy duplicate warning when no exact match exists
  */
 object StatementDuplicateMatcher {
 
     private const val ONE_DAY_MILLIS = 86_400_000L
+    private const val SQL_IN_CHUNK_SIZE = 500
 
     fun matchRows(
         rows: List<ParsedStatementRow>,
@@ -27,30 +32,53 @@ object StatementDuplicateMatcher {
     ): List<StatementPreviewRow> {
         val consumedIndices = mutableSetOf<Int>()
 
-        // Precompute normalized lookup keys for existing transactions
-        val existingWithMeta = existingTransactions.mapIndexed { idx, tx ->
-            IndexedTx(
+        val byRef = HashMap<String, MutableList<IndexedTx>>()
+        val byDayAccountAmountDir = HashMap<DayAccountAmountDirKey, MutableList<IndexedTx>>()
+        val byHash = HashMap<String, MutableList<IndexedTx>>()
+
+        existingTransactions.forEachIndexed { idx, tx ->
+            val dateKey = ParsedTransactionAdapter.formatLocalDateKey(tx.timestamp, zoneId)
+            val normRef = ParsedTransactionAdapter.normalizeReference(tx.reference)
+            val normUpi = ParsedTransactionAdapter.normalizeReference(tx.upiRef)
+            val isDebitLike = isTransactionDebitLike(tx)
+            val indexed = IndexedTx(
                 index = idx,
                 tx = tx,
-                dateKey = ParsedTransactionAdapter.formatLocalDateKey(tx.timestamp, zoneId),
-                normRef = ParsedTransactionAdapter.normalizeReference(tx.reference),
-                normUpi = ParsedTransactionAdapter.normalizeReference(tx.upiRef),
-                isDebitLike = isTransactionDebitLike(tx)
+                dateKey = dateKey,
+                normRef = normRef,
+                normUpi = normUpi,
+                isDebitLike = isDebitLike
             )
+
+            normRef?.let { byRef.getOrPut(it) { mutableListOf() }.add(indexed) }
+            if (normUpi != null && normUpi != normRef) {
+                byRef.getOrPut(normUpi) { mutableListOf() }.add(indexed)
+            }
+
+            val dayKey = DayAccountAmountDirKey(dateKey, tx.accountId, tx.amountPaise, isDebitLike)
+            byDayAccountAmountDir.getOrPut(dayKey) { mutableListOf() }.add(indexed)
+
+            tx.rawMessageHash?.takeIf { it.isNotBlank() }?.let { hash ->
+                byHash.getOrPut(hash) { mutableListOf() }.add(indexed)
+            }
         }
 
         return rows.map { row ->
             val rowRef = ParsedTransactionAdapter.normalizeReference(row.reference)
-            val rowDateKey = ParsedTransactionAdapter.formatLocalDateKey(row.dateMillis, zoneId)
+            val rowLocalDate = Instant.ofEpochMilli(row.dateMillis).atZone(zoneId).toLocalDate()
+            val rowDateKey = rowLocalDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
             val rowIsDebitLike = row.direction == Direction.DEBIT
 
-            // 1. Exact RRN / UPI Ref match
+            // 1. Exact RRN / UPI Ref match (cross-account requires matching direction & amount)
             var matched: IndexedTx? = null
             var matchReason: String? = null
 
             if (rowRef != null) {
-                matched = existingWithMeta.firstOrNull { cand ->
-                    cand.index !in consumedIndices && (cand.normRef == rowRef || cand.normUpi == rowRef)
+                matched = byRef[rowRef]?.firstOrNull { cand ->
+                    cand.index !in consumedIndices && (
+                        cand.tx.accountId == targetAccountId ||
+                            (cand.isDebitLike == rowIsDebitLike && cand.tx.amountPaise == row.amountPaise)
+                    )
                 }
                 if (matched != null) {
                     matchReason = "Same UPI/Ref"
@@ -59,12 +87,9 @@ object StatementDuplicateMatcher {
 
             // 2. Same local calendar day + accountId + amountPaise + direction
             if (matched == null) {
-                matched = existingWithMeta.firstOrNull { cand ->
-                    cand.index !in consumedIndices &&
-                        cand.dateKey == rowDateKey &&
-                        cand.tx.accountId == targetAccountId &&
-                        cand.tx.amountPaise == row.amountPaise &&
-                        cand.isDebitLike == rowIsDebitLike
+                val exactDayKey = DayAccountAmountDirKey(rowDateKey, targetAccountId, row.amountPaise, rowIsDebitLike)
+                matched = byDayAccountAmountDir[exactDayKey]?.firstOrNull { cand ->
+                    cand.index !in consumedIndices
                 }
                 if (matched != null) {
                     matchReason = "Same day, amount & account"
@@ -73,18 +98,31 @@ object StatementDuplicateMatcher {
 
             // 3. Exact rowFingerprint == rawMessageHash (re-import detection)
             if (matched == null && row.rowFingerprint.isNotBlank()) {
-                matched = existingWithMeta.firstOrNull { cand ->
-                    cand.index !in consumedIndices &&
-                        cand.tx.rawMessageHash != null &&
-                        cand.tx.rawMessageHash == row.rowFingerprint
+                matched = byHash[row.rowFingerprint]?.firstOrNull { cand ->
+                    cand.index !in consumedIndices
                 }
                 if (matched != null) {
                     matchReason = "Already imported"
                 }
             }
 
+            var fuzzyCandidate: IndexedTx? = null
+            var fuzzyWarning: String? = null
+
             if (matched != null) {
                 consumedIndices.add(matched.index)
+            } else if (targetAccountId != null) {
+                // 4. Optional ±1 day fuzzy duplicate warning when no exact match exists (PARSE-16)
+                val prevDayKey = rowLocalDate.minusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE)
+                val nextDayKey = rowLocalDate.plusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE)
+                fuzzyCandidate =
+                    byDayAccountAmountDir[DayAccountAmountDirKey(prevDayKey, targetAccountId, row.amountPaise, rowIsDebitLike)]
+                        ?.firstOrNull { it.index !in consumedIndices }
+                        ?: byDayAccountAmountDir[DayAccountAmountDirKey(nextDayKey, targetAccountId, row.amountPaise, rowIsDebitLike)]
+                            ?.firstOrNull { it.index !in consumedIndices }
+                if (fuzzyCandidate != null) {
+                    fuzzyWarning = "Possible ±1 day duplicate"
+                }
             }
 
             StatementPreviewRow(
@@ -93,15 +131,16 @@ object StatementDuplicateMatcher {
                 duplicateMatchReason = matchReason,
                 isSelected = matched == null,
                 resolvedVendor = row.merchantRaw,
-                resolvedCategoryId = null
+                resolvedCategoryId = null,
+                fuzzyDuplicateOf = fuzzyCandidate?.tx,
+                fuzzyDuplicateWarning = fuzzyWarning
             )
         }
     }
 
     /**
-     * Convenience wrapper that queries [transactionDao] for the statement's date range
-     * (±1 day margin for timezone boundaries), plus exact ref/fingerprint hits across
-     * all accounts to avoid unique-index collisions during import.
+     * Preloads candidate transactions in batched queries (±2 day range for timezone & ±1 day fuzzy
+     * matching, plus 500-item chunked IN lookups for refs and fingerprints) before invoking [matchRows].
      */
     suspend fun matchForAccount(
         transactionDao: TransactionDao,
@@ -111,8 +150,8 @@ object StatementDuplicateMatcher {
     ): List<StatementPreviewRow> {
         if (statement.rows.isEmpty()) return emptyList()
 
-        val minTime = statement.rows.minOf { it.dateMillis } - ONE_DAY_MILLIS
-        val maxTime = statement.rows.maxOf { it.dateMillis } + ONE_DAY_MILLIS
+        val minTime = statement.rows.minOf { it.dateMillis } - (2 * ONE_DAY_MILLIS)
+        val maxTime = statement.rows.maxOf { it.dateMillis } + (2 * ONE_DAY_MILLIS)
 
         val candidateMap = LinkedHashMap<Long, TransactionEntity>()
 
@@ -121,16 +160,20 @@ object StatementDuplicateMatcher {
                 .forEach { candidateMap[it.id] = it }
         }
 
-        // Also check exact reference / upiRef / rawMessageHash collisions across the DB
-        for (row in statement.rows) {
-            val ref = ParsedTransactionAdapter.normalizeReference(row.reference)
-            if (ref != null) {
-                transactionDao.findByReference(ref)?.let { candidateMap.putIfAbsent(it.id, it) }
-                transactionDao.findByUpiRef(ref)?.let { candidateMap.putIfAbsent(it.id, it) }
-            }
-            if (row.rowFingerprint.isNotBlank()) {
-                transactionDao.findByRawMessageHash(row.rowFingerprint)?.let { candidateMap.putIfAbsent(it.id, it) }
-            }
+        val distinctRefs = statement.rows
+            .mapNotNull { ParsedTransactionAdapter.normalizeReference(it.reference) }
+            .distinct()
+        for (chunk in distinctRefs.chunked(SQL_IN_CHUNK_SIZE)) {
+            transactionDao.findByReferences(chunk).forEach { candidateMap.putIfAbsent(it.id, it) }
+            transactionDao.findByUpiRefs(chunk).forEach { candidateMap.putIfAbsent(it.id, it) }
+        }
+
+        val distinctHashes = statement.rows
+            .map { it.rowFingerprint }
+            .filter { it.isNotBlank() }
+            .distinct()
+        for (chunk in distinctHashes.chunked(SQL_IN_CHUNK_SIZE)) {
+            transactionDao.findByRawMessageHashes(chunk).forEach { candidateMap.putIfAbsent(it.id, it) }
         }
 
         return matchRows(
@@ -155,6 +198,13 @@ object StatementDuplicateMatcher {
             TransactionType.OWN_TRANSFER -> true
         }
     }
+
+    private data class DayAccountAmountDirKey(
+        val dateKey: String,
+        val accountId: Long?,
+        val amountPaise: Long,
+        val isDebitLike: Boolean
+    )
 
     private data class IndexedTx(
         val index: Int,

@@ -487,7 +487,7 @@ class FakeAccountDaoImpl : AccountDao {
     override suspend fun getAllAccountsSync(): List<AccountEntity> = accounts.values.toList()
     override suspend fun getActiveAccountsSync(): List<AccountEntity> = accounts.values.filter { !it.isArchived }
     override suspend fun getAccountById(id: Long): AccountEntity? = accounts[id]
-    override suspend fun findByBankKeyAndLast4(bankKey: String, last4: String): AccountEntity? =
+    override suspend fun findByBankKeyAndLast4Exact(bankKey: String, last4: String): AccountEntity? =
         accounts.values.find { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4 == last4 }
     override suspend fun getAccountCount(): Int = accounts.values.count { !it.isArchived }
 
@@ -533,8 +533,9 @@ class FakeAccountAliasDaoImpl : AccountAliasDao {
     override suspend fun getAliasesForAccountSync(accountId: Long): List<AccountAliasEntity> =
         aliases.filter { it.accountId == accountId }
 
-    override suspend fun findAccountIdByAlias(bankKey: String, last4: String): Long? =
-        aliases.find { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4.equals(last4, ignoreCase = true) }?.accountId
+    override suspend fun findAccountIdByAliasExact(bankKey: String, last4: String): Long? =
+        aliases.filter { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4.equals(last4, ignoreCase = true) }
+            .minByOrNull { it.accountId }?.accountId
 
     override suspend fun getAllAliasesSync(): List<AccountAliasEntity> = aliases.toList()
 
@@ -563,7 +564,7 @@ class FakeAccountAliasDaoImpl : AccountAliasDao {
         }
     }
 
-    override suspend fun deleteAliasByBankKeyAndLast4(bankKey: String, last4: String) {
+    override suspend fun deleteAliasByBankKeyAndLast4Exact(bankKey: String, last4: String) {
         aliases.removeAll { it.bankKey.equals(bankKey, ignoreCase = true) && it.last4.equals(last4, ignoreCase = true) }
     }
 }
@@ -575,7 +576,7 @@ class FakeVendorDaoImpl : VendorDao {
     override fun getAllVendors(): Flow<List<VendorEntity>> = flowOf(vendors.values.toList())
     override suspend fun getAllVendorsList(): List<VendorEntity> = vendors.values.toList()
     override suspend fun getVendorById(id: Long): VendorEntity? = vendors[id]
-    override suspend fun findByNormalizedKey(key: String): VendorEntity? =
+    override suspend fun findByNormalizedKeyExact(key: String): VendorEntity? =
         vendors.values.find { it.normalizedKey.equals(key, ignoreCase = true) }
 
     override suspend fun insertVendor(vendor: VendorEntity): Long {

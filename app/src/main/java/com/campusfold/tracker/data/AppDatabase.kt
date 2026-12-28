@@ -8,13 +8,15 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.campusfold.tracker.data.dao.*
 import com.campusfold.tracker.data.entity.*
-import com.campusfold.tracker.util.KeystoreHelper
+import com.campusfold.tracker.data.resolver.AccountNormalizer
+import com.campusfold.tracker.data.security.KeystoreHelper
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import java.io.File
 import java.io.FileInputStream
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.Locale
 
 @Database(
     entities = [
@@ -35,14 +37,13 @@ import java.util.Base64
         AiCacheEntity::class,
         ScanHistoryEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun categoryDao(): CategoryDao
     abstract fun vendorDao(): VendorDao
-    fun vendorMappingDao(): VendorDao = vendorDao()
     abstract fun transactionDao(): TransactionDao
     abstract fun personDao(): PersonDao
     abstract fun splitItemDao(): SplitItemDao
@@ -568,14 +569,6 @@ abstract class AppDatabase : RoomDatabase() {
                         )
                     }
                 }
-
-                // 3. Clean up any wrongly saved future-debit mandate notices
-                db.execSQL("""
-                    DELETE FROM transactions 
-                    WHERE (rawSms LIKE '%will be debited%' OR rawSms LIKE '%upcoming mandate%')
-                      AND rawSms NOT LIKE '%was debited%'
-                      AND rawSms NOT LIKE '%has been debited%'
-                """.trimIndent())
             }
         }
 
@@ -610,6 +603,154 @@ abstract class AppDatabase : RoomDatabase() {
 
                 // 3. Add explicit direction/sign metadata column to transactions
                 db.execSQL("ALTER TABLE `transactions` ADD COLUMN `isIncoming` INTEGER DEFAULT NULL")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 1. Normalize accounts.bankKey to canonical lowercase keys matching AccountNormalizer
+                db.query("SELECT `id`, `bankName`, `bankKey` FROM `accounts`").use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(0)
+                        val bankName = cursor.getString(1) ?: ""
+                        val currentKey = cursor.getString(2) ?: ""
+                        val rawSource = currentKey.ifBlank { bankName }
+                        val normalizedKey = if (rawSource.trim().equals("UNASSIGNED", ignoreCase = true)) {
+                            "unassigned"
+                        } else {
+                            AccountNormalizer.normalizeBank(rawSource).first
+                                .ifBlank { rawSource.trim().lowercase(Locale.US) }
+                        }
+                        if (normalizedKey != currentKey) {
+                            db.execSQL(
+                                "UPDATE `accounts` SET `bankKey` = ? WHERE `id` = ?",
+                                arrayOf<Any>(normalizedKey, id)
+                            )
+                        }
+                    }
+                }
+
+                // 2. Conflict-safe rebuild of account_aliases with normalized bankKey (and without redundant accountId index)
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `account_aliases_tmp` (
+                        `accountId` INTEGER NOT NULL,
+                        `bankKey` TEXT NOT NULL,
+                        `last4` TEXT NOT NULL,
+                        PRIMARY KEY(`accountId`, `bankKey`, `last4`),
+                        FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.query("SELECT `accountId`, `bankKey`, `last4` FROM `account_aliases`").use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val accountId = cursor.getLong(0)
+                        val rawBankKey = cursor.getString(1) ?: ""
+                        val last4 = (cursor.getString(2) ?: "").trim()
+                        val normKey = if (rawBankKey.trim().equals("UNASSIGNED", ignoreCase = true)) {
+                            "unassigned"
+                        } else {
+                            AccountNormalizer.normalizeBank(rawBankKey).first
+                                .ifBlank { rawBankKey.trim().lowercase(Locale.US) }
+                        }
+                        db.execSQL(
+                            "INSERT OR IGNORE INTO `account_aliases_tmp` (`accountId`, `bankKey`, `last4`) VALUES (?, ?, ?)",
+                            arrayOf<Any>(accountId, normKey, last4)
+                        )
+                    }
+                }
+                db.execSQL("DROP TABLE `account_aliases`")
+                db.execSQL("ALTER TABLE `account_aliases_tmp` RENAME TO `account_aliases`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_account_aliases_bankKey_last4` ON `account_aliases` (`bankKey`, `last4`)")
+
+                // 3. Normalize vendors.normalizedKey to lowercase trimmed and deduplicate collisions
+                data class VendorRow(val id: Long, val key: String, val categoryId: Long?)
+                val survivors = HashMap<String, VendorRow>()
+                val duplicateIds = mutableListOf<Long>()
+                val categoryBackfills = mutableListOf<Pair<Long, Long>>()
+                val keyUpdates = mutableListOf<Pair<Long, String>>()
+
+                db.query("SELECT `id`, `normalizedKey`, `categoryId` FROM `vendors` ORDER BY `id` ASC").use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(0)
+                        val rawKey = cursor.getString(1) ?: ""
+                        val catId = if (cursor.isNull(2)) null else cursor.getLong(2)
+                        val normKey = rawKey.trim().lowercase(Locale.US)
+                        val existing = survivors[normKey]
+                        if (existing == null) {
+                            survivors[normKey] = VendorRow(id, normKey, catId)
+                            if (rawKey != normKey) {
+                                keyUpdates.add(id to normKey)
+                            }
+                        } else {
+                            duplicateIds.add(id)
+                            if (existing.categoryId == null && catId != null) {
+                                survivors[normKey] = existing.copy(categoryId = catId)
+                                categoryBackfills.add(existing.id to catId)
+                            }
+                        }
+                    }
+                }
+                for (dupId in duplicateIds) {
+                    db.execSQL("DELETE FROM `vendors` WHERE `id` = ?", arrayOf<Any>(dupId))
+                }
+                for ((survivorId, catId) in categoryBackfills) {
+                    db.execSQL("UPDATE `vendors` SET `categoryId` = ? WHERE `id` = ?", arrayOf<Any>(catId, survivorId))
+                }
+                for ((survivorId, normKey) in keyUpdates) {
+                    db.execSQL("UPDATE `vendors` SET `normalizedKey` = ? WHERE `id` = ?", arrayOf<Any>(normKey, survivorId))
+                }
+
+                // 4. Deduplicate categories case-insensitively in place (preserving categories table DDL)
+                db.execSQL(
+                    """
+                    UPDATE `transactions`
+                    SET `categoryId` = (
+                        SELECT MIN(c2.`id`) FROM `categories` c2
+                        WHERE LOWER(TRIM(c2.`name`)) = (
+                            SELECT LOWER(TRIM(c1.`name`)) FROM `categories` c1 WHERE c1.`id` = `transactions`.`categoryId`
+                        )
+                    )
+                    WHERE `categoryId` IS NOT NULL
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    UPDATE `vendors`
+                    SET `categoryId` = (
+                        SELECT MIN(c2.`id`) FROM `categories` c2
+                        WHERE LOWER(TRIM(c2.`name`)) = (
+                            SELECT LOWER(TRIM(c1.`name`)) FROM `categories` c1 WHERE c1.`id` = `vendors`.`categoryId`
+                        )
+                    )
+                    WHERE `categoryId` IS NOT NULL
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    DELETE FROM `categories`
+                    WHERE `id` NOT IN (SELECT MIN(`id`) FROM `categories` GROUP BY LOWER(TRIM(`name`)))
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_categories_name` ON `categories` (`name`)")
+
+                // 5. Drop ONLY the 2 redundant leftmost-prefix indexes
+                db.execSQL("DROP INDEX IF EXISTS `index_account_aliases_accountId`")
+                db.execSQL("DROP INDEX IF EXISTS `index_not_same_pairs_accountIdA`")
+
+                // 6. Add the 8 new indexes matching Room @Entity(indices = [...])
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_rawMessageHash` ON `transactions` (`rawMessageHash`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_friendlyVendorName` ON `transactions` (`friendlyVendorName`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_linkedExpenseId` ON `transactions` (`linkedExpenseId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_linkedIncomeId` ON `transactions` (`linkedIncomeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_split_items_personId_isSettled_direction_createdAt` ON `split_items` (`personId`, `isSettled`, `direction`, `createdAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_review_items_status_createdAt` ON `review_items` (`status`, `createdAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_rules_enabled_priority` ON `rules` (`enabled`, `priority`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_merge_log_undoneAt_mode_createdAt` ON `merge_log` (`undoneAt`, `mode`, `createdAt`)")
+
+                // 7. Add merge_log snapshot columns for not_same_pairs and surviving aliases
+                db.execSQL("ALTER TABLE `merge_log` ADD COLUMN `deletedNotSamePairsJson` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `merge_log` ADD COLUMN `survivingAliasesJson` TEXT DEFAULT NULL")
             }
         }
 
@@ -727,13 +868,32 @@ abstract class AppDatabase : RoomDatabase() {
                     }
                 }
 
+                val mergeLogColumns = HashSet<String>()
+                if ("isIncoming" in columns) {
+                    encDb.rawQuery("PRAGMA table_info(merge_log)", null).use { c ->
+                        val nameIdx = c.getColumnIndex("name")
+                        while (c.moveToNext()) {
+                            if (nameIdx >= 0) mergeLogColumns.add(c.getString(nameIdx))
+                        }
+                    }
+                }
+
                 val inferredVersion = when {
+                    "isIncoming" in columns && "deletedNotSamePairsJson" in mergeLogColumns -> 8
                     "isIncoming" in columns -> 7
                     "linkedExpenseId" in columns -> 6
                     "paidByPersonId" in columns -> 5
                     "amountPaise" in columns -> 4
                     "description" in columns -> 3
-                    else -> 6
+                    else -> {
+                        android.util.Log.e(
+                            "AppDatabase",
+                            "Cannot infer legacy encrypted schema version; missing known columns: $columns"
+                        )
+                        throw IllegalStateException(
+                            "Cannot infer legacy encrypted schema version; missing known columns"
+                        )
+                    }
                 }
                 encDb.rawExecSQL("PRAGMA user_version = $inferredVersion")
                 encDb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
@@ -757,7 +917,7 @@ abstract class AppDatabase : RoomDatabase() {
                     DB_NAME
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .addCallback(DatabaseCallback())
                     .build()
                 INSTANCE = instance

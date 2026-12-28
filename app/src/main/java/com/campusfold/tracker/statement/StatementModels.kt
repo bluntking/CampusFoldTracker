@@ -57,7 +57,9 @@ data class StatementPreviewRow(
     val duplicateMatchReason: String? = null,
     val isSelected: Boolean = duplicateOf == null,
     val resolvedVendor: String = row.merchantRaw,
-    val resolvedCategoryId: Long? = null
+    val resolvedCategoryId: Long? = null,
+    val fuzzyDuplicateOf: TransactionEntity? = null,
+    val fuzzyDuplicateWarning: String? = null
 )
 
 data class StatementImportSummary(

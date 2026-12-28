@@ -2,25 +2,17 @@ package com.pennywiseai.parser.core
 
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.math.BigDecimal
 
 /**
- * Generates `bank-samples.json` — one real, already-anonymised sample SMS per bank,
- * together with what the live parser actually extracts from it.
- *
- * pennywise-web's per-bank landing pages render this as the centrepiece: the raw message
- * on top, the parsed fields below, with the substrings that produced each field
- * highlighted. Because both halves come from the real [BankParserFactory] rather than
- * hand-written marketing copy, the demo can never claim an extraction the app wouldn't
- * actually make — if a parser regresses, this file changes and CI notices.
- *
- * Samples are harvested from the parser test suite (`ParserTestCase(message=…, sender=…)`),
- * which is already the canonical, PII-free corpus of real message formats.
- *
- * Update mode: `UPDATE_SUPPORTED_BANKS=true` (same switch as [SupportedBanksDocTest], so
- * `scripts/update-supported-banks.sh` refreshes both).
+ * Validates that anonymized SMS samples harvested from `parser-core/src/test/kotlin`
+ * compile/parse cleanly via the live [BankParserFactory], pass anonymization and quality
+ * gates, and achieve broad parser coverage across registered bank parsers.
  */
 class BankSamplesDocTest {
 
@@ -36,7 +28,7 @@ class BankSamplesDocTest {
         val reference: String?,
         val balance: String?,
     ) {
-        /** More populated fields = a more convincing demo. */
+        /** More populated fields = a richer representative sample. */
         val richness: Int
             get() = listOf(merchant, accountLast4, reference, balance).count { it != null }
     }
@@ -75,13 +67,6 @@ class BankSamplesDocTest {
     }
 
     // --- Quality gates -------------------------------------------------------------
-    // Every sample here is genuine parser output, but not every genuine output is worth
-    // putting on a landing page: the test corpus deliberately includes edge cases, and a
-    // few parsers still mis-extract on them (a merchant that comes out as "A/c XX1234",
-    // an accountLast4 that grabbed a word). Showcasing those would advertise a bug to
-    // someone deciding whether to install. So a bank's sample must parse *cleanly* to be
-    // used — otherwise the next-best sample wins, and if none qualifies the bank simply
-    // gets no demo panel. This picks which real example to show; it never edits one.
 
     /** Merchant that is really an account reference, or otherwise not a name. */
     private fun merchantLooksWrong(m: String?): Boolean {
@@ -99,7 +84,7 @@ class BankSamplesDocTest {
         return !Regex("""^[\dxX*•]{2,6}$""").matches(v.trim())
     }
 
-    /** Test fixtures use sentinels like 999999999; they read as broken in a demo. */
+    /** Test fixtures use sentinels like 999999999; they read as broken in a sample. */
     private fun balanceLooksLikePlaceholder(v: String?): Boolean {
         if (v == null) return false
         val digits = v.substringBefore('.').trimStart('-')
@@ -107,15 +92,7 @@ class BankSamplesDocTest {
     }
 
     // --- Anonymization gate --------------------------------------------------------
-    // These messages are published verbatim on public bank pages, so the "already
-    // PII-free" assumption of the source corpus must be *enforced*, not trusted: a
-    // real SMS that slipped into a parser test would leak personal data. We reject a
-    // sample carrying a personal email address — one marker that has no legitimate
-    // place in a bank SMS (real transaction SMS use bank UPI handles like @okhdfcbank
-    // or @ybl, never a personal inbox). Phone numbers are deliberately NOT gated:
-    // bank SMS quote fraud-reporting helplines ("Not you? SMS BLOCK to …"), which are
-    // public bank numbers, not the user's — gating them would drop clean samples for
-    // no privacy gain. (#643 review)
+
     private val personalEmailPattern = Regex(
         """[\w.+-]+@(?:gmail|googlemail|yahoo|ymail|outlook|hotmail|live|icloud|proton(?:mail)?|rediffmail|aol|zoho)\.[a-z.]+""",
         RegexOption.IGNORE_CASE,
@@ -159,13 +136,6 @@ class BankSamplesDocTest {
 
     /**
      * Pairs each message with the sender declared in the SAME test-case block.
-     *
-     * This used to key off proximity — "the first `sender =` after this `message =`" — which
-     * is wrong whenever a constructor lists sender first (SimpleTestCase does). In a file
-     * covering several banks, such as ThailandBankParsersTest, that walked past the end of
-     * the block and picked up the *next* bank's sender, filing a UOB message under CIMB
-     * Thai. Scanning balanced parens makes the pairing correct by construction instead of
-     * by luck, so a multi-bank test file can no longer cross-contaminate.
      */
     private fun harvest(source: String): List<Pair<String, String>> {
         val out = mutableListOf<Pair<String, String>>()
@@ -194,9 +164,7 @@ class BankSamplesDocTest {
 
         testRoot.walkTopDown().filter { it.extension == "kt" }.forEach { file ->
             harvest(file.readText()).forEach { (sender, message) ->
-                // Keep the demo readable on a phone.
                 if (message.length !in 40..260 || message.contains('\n')) return@forEach
-                // Never publish a real phone/email that slipped into a fixture.
                 if (containsPersonalData(message)) return@forEach
                 val parser = BankParserFactory.getParser(sender) ?: return@forEach
                 val parsed = runCatching { parser.parse(message, sender, FIXED_TIMESTAMP) }
@@ -225,7 +193,6 @@ class BankSamplesDocTest {
                 val current = best[sample.bank]
                 val better = current == null ||
                     sample.richness > current.richness ||
-                    // Tie-break deterministically so the generated file is stable.
                     (sample.richness == current.richness && sample.message < current.message)
                 if (better) best[sample.bank] = sample
             }
@@ -233,37 +200,8 @@ class BankSamplesDocTest {
         return best.toSortedMap()
     }
 
-    private fun render(samples: Map<String, Sample>): String {
-        fun esc(s: String) = s
-            .replace("\\", "\\\\").replace("\"", "\\\"")
-            .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
-        fun field(name: String, value: String?) =
-            if (value == null) "      \"$name\": null" else "      \"$name\": \"${esc(value)}\""
-
-        val sb = StringBuilder("{\n")
-        sb.append("  \"samples\": {\n")
-        samples.entries.forEachIndexed { i, (bank, s) ->
-            sb.append("    \"${esc(bank)}\": {\n")
-            sb.append(field("sender", s.sender)).append(",\n")
-            sb.append(field("message", s.message)).append(",\n")
-            sb.append(field("currency", s.currency)).append(",\n")
-            sb.append(field("amount", s.amount)).append(",\n")
-            sb.append(field("type", s.type)).append(",\n")
-            sb.append(field("merchant", s.merchant)).append(",\n")
-            sb.append(field("accountLast4", s.accountLast4)).append(",\n")
-            sb.append(field("reference", s.reference)).append(",\n")
-            sb.append(field("balance", s.balance)).append("\n")
-            sb.append("    }${if (i == samples.size - 1) "" else ","}\n")
-        }
-        sb.append("  }\n}\n")
-        return sb.toString()
-    }
-
     @Test
     fun `harvest never pairs a message with another block's sender`() {
-        // Mirrors the shape that broke: one file covering two banks, where the first
-        // constructor lists sender AFTER message and the second lists it BEFORE. A
-        // proximity-based pairing walks out of block one and steals block two's sender.
         val source = """
             val a = listOf(
                 ParserTestCase(
@@ -295,15 +233,56 @@ class BankSamplesDocTest {
     }
 
     @Test
-    fun `bank samples are in sync`() {
+    fun `harvested bank samples parse cleanly and meet anonymization, quality, and coverage gates`() {
+        val registeredCount = BankParserFactory.getAllParsers().size
         val samples = buildSamples()
-        val json = render(samples)
+
         assertTrue(samples.isNotEmpty(), "Expected harvested bank samples to be non-empty")
-        assertTrue(json.contains("\"samples\""), "Expected rendered JSON to contain samples object")
+        assertTrue(
+            samples.size >= registeredCount / 2,
+            "Expected harvested samples (${samples.size}) to cover at least half of registered parsers ($registeredCount)"
+        )
+
+        samples.values.forEach { sample ->
+            assertTrue(sample.bank.isNotBlank(), "Sample bank name must be non-blank")
+            assertTrue(sample.sender.isNotBlank(), "Sample sender must be non-blank")
+            assertTrue(sample.currency.isNotBlank(), "Sample currency must be non-blank")
+            assertTrue(
+                BigDecimal(sample.amount) > BigDecimal.ZERO,
+                "Sample amount for ${sample.bank} must be positive"
+            )
+            assertFalse(
+                containsPersonalData(sample.message),
+                "Sample for ${sample.bank} failed anonymization gate"
+            )
+            assertFalse(
+                merchantLooksWrong(sample.merchant),
+                "Sample merchant '${sample.merchant}' for ${sample.bank} failed quality gate"
+            )
+            assertFalse(
+                last4LooksWrong(sample.accountLast4),
+                "Sample accountLast4 '${sample.accountLast4}' for ${sample.bank} failed quality gate"
+            )
+            assertFalse(
+                balanceLooksLikePlaceholder(sample.balance),
+                "Sample balance '${sample.balance}' for ${sample.bank} failed placeholder gate"
+            )
+
+            val parser = BankParserFactory.getParser(sample.sender)
+            assertNotNull(parser, "BankParserFactory must resolve parser for '${sample.sender}'")
+            val reparsed = parser!!.parse(sample.message, sample.sender, FIXED_TIMESTAMP)
+            assertNotNull(reparsed, "Harvested sample for ${sample.bank} must re-parse via BankParserFactory")
+            assertEquals(sample.bank, reparsed!!.bankName)
+            assertEquals(sample.currency, reparsed.currency)
+            assertEquals(BigDecimal(sample.amount), reparsed.amount)
+            assertEquals(sample.type, reparsed.type.name)
+            assertEquals(sample.merchant, reparsed.merchant)
+            assertEquals(sample.accountLast4, reparsed.accountLast4)
+            assertEquals(sample.reference, reparsed.reference)
+        }
     }
 
     private companion object {
-        /** Fixed so regenerating the file twice produces identical bytes. */
         const val FIXED_TIMESTAMP = 1_750_000_000_000L
     }
 }

@@ -4,8 +4,8 @@ import android.app.Notification
 import android.app.Person
 import android.os.Build
 import android.os.Bundle
+import com.campusfold.tracker.parser.CampusSmsParser
 import com.campusfold.tracker.util.BankEmailSyncConfig
-import com.campusfold.tracker.util.CampusSmsParser
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Locale

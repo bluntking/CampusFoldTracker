@@ -4,9 +4,7 @@ import com.campusfold.tracker.data.entity.AccountEntity
 import com.campusfold.tracker.data.entity.TransactionEntity
 import com.campusfold.tracker.data.entity.TransactionType
 import com.campusfold.tracker.parser.model.*
-import com.campusfold.tracker.util.AxisBankEmailParser
-import com.campusfold.tracker.util.CampusSmsParser
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import java.math.BigDecimal
@@ -132,6 +130,49 @@ object MessageExtractor {
         """\b(self\s+transfer|transfer\s+to\s+(?:own|self|another)\s+a/c|own\s+account\s+transfer|internal\s+transfer|transfer\s+to\s+self)\b""",
         RegexOption.IGNORE_CASE
     )
+
+    // Declined / failed / insufficient-balance transaction guards (PARSE-1)
+    private val FAILED_TXN_PATTERN = Regex(
+        """\b(?:declined|failed|failure|unsuccessful|not\s+successful|was\s+not\s+completed|could\s+not\s+be\s+(?:completed|processed)|insufficient\s+(?:balance|funds)|(?:transaction|payment|txn|card|upi)\s+(?:rejected|cancelled|canceled))\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val EXPLICIT_REVERSAL_CREDIT_PATTERN = Regex(
+        """\b(?:reversed|reversal|refunded)\b[^.\n]{0,60}\b(?:credited\s+to|credited\s+back|credited\s+in|has\s+been\s+credited)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    // Hoisted helper regexes (PERF-10)
+    private val FUTURE_MANDATE_NOTICE_PATTERN = Regex(
+        """\b(?:will|shall)\s+be\s+(?:auto[-\s]?)?debited\b|\bupcoming\s+mandate\b|\bmandate\s+set\s+for\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val OTP_DISCLAIMER_REGEX = Regex(
+        """(?i)\b(?:never|do not|don't|please do not)\s+share\s+[^.\r\n]*?(?:otp|password|pin|cvv)[^.\r\n]*"""
+    )
+    private val BANK_NEVER_ASKS_REGEX = Regex(
+        """(?i)\b(?:bank|axis bank|sbi|hdfc|icici)\s+never\s+asks\s+[^.\r\n]*?(?:otp|password|pin|cvv)[^.\r\n]*"""
+    )
+    private val EXPLICIT_OTP_REQUEST_REGEX = Regex(
+        """\b(?:otp\s+is|is\s+your\s+otp|use\s+otp|enter\s+otp|otp\s+to\s+(?:approve|authenticate|verify|complete)|verification\s+code\s+is)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val FUTURE_DEBIT_REGEX = Regex(
+        """\b(?:will be|scheduled to be|set to be)\s+(?:auto-?)?debited\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val INLINE_AVL_LIMIT_REGEX = Regex(
+        """(?:Avl|Available)\s+limit[\s:]*(?:Rs\.?|INR|₹)?\s*([\d,]+(?:\.\d{1,2})?)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val GENERIC_DEBIT_WORD_REGEX = Regex(
+        """\b(debited|spent|paid|withdrawn|deducted|charged)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val GENERIC_CREDIT_WORD_REGEX = Regex(
+        """\b(credited|received|refunded|deposited)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val LAST4_EXTRACTOR_REGEX = Regex("""(?:XX|[*]+)?([0-9]{4})\b""")
 
     // ─── Main Public API ──────────────────────────────────────────────────────
 
@@ -274,9 +315,14 @@ object MessageExtractor {
     // ─── Step 1: Classification for Ignored Messages ──────────────────────────
 
     fun classifyIgnored(body: String): String? {
+        // Declined, failed, unsuccessful, or insufficient-balance alerts are not completed transactions (PARSE-1)
+        if (FAILED_TXN_PATTERN.containsMatchIn(body) && !EXPLICIT_REVERSAL_CREDIT_PATTERN.containsMatchIn(body)) {
+            return "Failed / Declined Transaction"
+        }
+
         // Hard pre-check for future-debit mandate notices (e.g. "will be debited from", "upcoming mandate set for")
         // Must NOT match past debits like "was debited" or "has been debited"
-        val isFutureMandateNotice = Regex("""\b(?:will|shall)\s+be\s+(?:auto[-\s]?)?debited\b|\bupcoming\s+mandate\b|\bmandate\s+set\s+for\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+        val isFutureMandateNotice = FUTURE_MANDATE_NOTICE_PATTERN.containsMatchIn(body)
         val isCompletedPastDebit = body.contains("was debited", ignoreCase = true) ||
                 body.contains("has been debited", ignoreCase = true) ||
                 body.contains("has debited", ignoreCase = true) ||
@@ -293,15 +339,13 @@ object MessageExtractor {
         // any mention of OTP/password/pin is purely in bank security advisory footers ("do not share OTP", etc.).
         if (!hasCompletedMoneyMovement) {
             // Strip any warning disclaimers like "Please do not share your Internet Banking details, such as user ID/password or your Credit/Debit Card number/CVV/OTP with anyone"
-            val disclaimerRegex = Regex("""(?i)\b(?:never|do not|don't|please do not)\s+share\s+[^.\r\n]*?(?:otp|password|pin|cvv)[^.\r\n]*""")
-            val bankNeverAsksRegex = Regex("""(?i)\b(?:bank|axis bank|sbi|hdfc|icici)\s+never\s+asks\s+[^.\r\n]*?(?:otp|password|pin|cvv)[^.\r\n]*""")
-            val bodyWithoutDisclaimer = body.replace(disclaimerRegex, "").replace(bankNeverAsksRegex, "")
+            val bodyWithoutDisclaimer = body.replace(OTP_DISCLAIMER_REGEX, "").replace(BANK_NEVER_ASKS_REGEX, "")
             if (OTP_PATTERN.containsMatchIn(bodyWithoutDisclaimer)) {
                 return "OTP / Verification Code"
             }
         } else {
             // Money verbs present: Only classify as OTP if it is an explicit OTP authorization request for a pending txn
-            val isExplicitOtpRequest = Regex("""\b(?:otp\s+is|is\s+your\s+otp|use\s+otp|enter\s+otp|otp\s+to\s+(?:approve|authenticate|verify|complete)|verification\s+code\s+is)\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+            val isExplicitOtpRequest = EXPLICIT_OTP_REQUEST_REGEX.containsMatchIn(body)
             if (isExplicitOtpRequest && !body.contains("was debited", ignoreCase = true) && !body.contains("was credited", ignoreCase = true) && !body.contains("Amount Debited", ignoreCase = true) && !body.contains("Amount Credited", ignoreCase = true)) {
                 return "OTP / Verification Code"
             }
@@ -318,7 +362,7 @@ object MessageExtractor {
         }
 
         // Mandate & due reminders (when no money has moved yet, or future auto-debit)
-        val isFutureDebit = Regex("""\b(?:will be|scheduled to be|set to be)\s+(?:auto-?)?debited\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+        val isFutureDebit = FUTURE_DEBIT_REGEX.containsMatchIn(body)
         if (!hasCompletedMoneyMovement || isFutureDebit) {
             for (pattern in MANDATE_REMINDER_PATTERNS) {
                 if (pattern.containsMatchIn(body)) {
@@ -421,7 +465,7 @@ object MessageExtractor {
 
         val balancePaise = parsedTx.balance?.let { bigDecimalToPaise(it) }
         val creditLimitPaise = parsedTx.creditLimit?.let { bigDecimalToPaise(it) }
-            ?: Regex("""(?:Avl|Available)\s+limit[\s:]*(?:Rs\.?|INR|₹)?\s*([\d,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+            ?: INLINE_AVL_LIMIT_REGEX
                 .find(cleanBody)?.groupValues?.getOrNull(1)?.replace(",", "")?.toBigDecimalOrNull()
                 ?.let { bigDecimalToPaise(it) }
 
@@ -512,10 +556,17 @@ object MessageExtractor {
             }
 
             com.pennywiseai.parser.core.TransactionType.TRANSFER -> {
-                val isDebit = lower.contains("debited") || lower.contains("sent") || lower.contains("paid")
-                val direction = if (isDebit) Direction.DEBIT else Direction.CREDIT
-                val type = if (isDebit) TransactionType.EXPENSE else TransactionType.INCOME
-                direction to type
+                val isCcBillOutbound = OUTBOUND_CC_BILL_PATTERN.containsMatchIn(parsedTx.merchant ?: "") ||
+                        OUTBOUND_CC_BILL_PATTERN.containsMatchIn(body)
+                val isCcBillInbound = INBOUND_CC_BILL_CONFIRMATION_PATTERN.containsMatchIn(combined)
+                val hasCreditAnchor = CREDIT_SIGNAL_REGEX.containsMatchIn(body)
+                val hasDebitAnchor = DEBIT_SIGNAL_REGEX.containsMatchIn(body)
+                when {
+                    isCcBillOutbound -> Direction.DEBIT to TransactionType.CC_BILL_TRANSFER
+                    isCcBillInbound -> Direction.CREDIT to TransactionType.CC_BILL_TRANSFER
+                    hasCreditAnchor && !hasDebitAnchor -> Direction.CREDIT to TransactionType.OWN_TRANSFER
+                    else -> Direction.DEBIT to TransactionType.OWN_TRANSFER
+                }
             }
 
             com.pennywiseai.parser.core.TransactionType.INVESTMENT -> {
@@ -628,12 +679,24 @@ object MessageExtractor {
         if (amountRupees <= 0.0) return null
         val amountPaise = CurrencyUtils.rupeesToPaise(amountRupees)
 
-        // Determine direction
-        val hasDebit = Regex("""\b(debited|spent|paid|withdrawn|deducted|charged)\b""", RegexOption.IGNORE_CASE).containsMatchIn(cleanBody)
-        val hasCredit = Regex("""\b(credited|received|refunded|deposited)\b""", RegexOption.IGNORE_CASE).containsMatchIn(cleanBody)
+        // Determine direction cleanly without defaulting ambiguous dual-verb messages to CREDIT (PARSE-6)
+        val hasDebit = GENERIC_DEBIT_WORD_REGEX.containsMatchIn(cleanBody)
+        val hasCredit = GENERIC_CREDIT_WORD_REGEX.containsMatchIn(cleanBody)
 
         if (!hasDebit && !hasCredit) return null
-        val direction = if (hasCredit) Direction.CREDIT else Direction.DEBIT
+        val direction = when {
+            hasDebit && hasCredit -> {
+                val strongCredit = CREDIT_SIGNAL_REGEX.containsMatchIn(cleanBody)
+                val strongDebit = DEBIT_SIGNAL_REGEX.containsMatchIn(cleanBody)
+                when {
+                    strongCredit && !strongDebit -> Direction.CREDIT
+                    strongDebit && !strongCredit -> Direction.DEBIT
+                    else -> return null // Ambiguous: route to Unparsed/review
+                }
+            }
+            hasCredit -> Direction.CREDIT
+            else -> Direction.DEBIT
+        }
 
         // Detect type
         val isCcBill = OUTBOUND_CC_BILL_PATTERN.containsMatchIn(cleanBody)
@@ -842,7 +905,7 @@ object MessageExtractor {
 
     private fun extractLast4Digits(text: String?): String? {
         if (text.isNullOrBlank()) return null
-        val match = Regex("""(?:XX|[*]+)?([0-9]{4})\b""").find(text)
+        val match = LAST4_EXTRACTOR_REGEX.find(text)
         return match?.groupValues?.getOrNull(1)
     }
 }

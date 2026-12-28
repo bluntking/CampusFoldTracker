@@ -1,16 +1,17 @@
 package com.campusfold.tracker.statement
 
 import android.content.Context
-import androidx.room.withTransaction
 import com.campusfold.tracker.data.AppDatabase
+import com.campusfold.tracker.data.RoomTransactionRunner
 import com.campusfold.tracker.data.TransactionRepository
+import com.campusfold.tracker.data.TransactionRunner
 import com.campusfold.tracker.data.entity.AccountEntity
 import com.campusfold.tracker.data.entity.AccountType
 import com.campusfold.tracker.data.entity.BalanceSource
 import com.campusfold.tracker.data.entity.ProcessedMessageEntity
 import com.campusfold.tracker.data.entity.TransactionEntity
 import com.campusfold.tracker.data.entity.TransactionSource
-import com.campusfold.tracker.data.ingest.IngestBatchContext
+import com.campusfold.tracker.data.model.IngestBatchContext
 import com.campusfold.tracker.data.resolver.AccountNormalizer
 import com.campusfold.tracker.data.resolver.DefaultEntityResolver
 import com.campusfold.tracker.data.resolver.EntityResolver
@@ -44,7 +45,8 @@ class StatementImporter(
         ruleDao = db.ruleDao(),
         reviewItemDao = db.reviewItemDao()
     ),
-    private val context: Context? = null
+    private val context: Context? = null,
+    private val transactionRunner: TransactionRunner = RoomTransactionRunner(db)
 ) {
 
     private companion object {
@@ -173,6 +175,25 @@ class StatementImporter(
                     ?: resolved.vendorDisplayName.ifBlank { row.merchantRaw }
                 val effectiveCategoryId = previewRow.resolvedCategoryId ?: resolved.categoryId
 
+                // If a different account owns the same ref with a different direction or amount
+                // (e.g. leg 2 of a two-sided transfer), avoid unique-index suppression while keeping ref in description.
+                val rowIsDebitLike = row.direction == Direction.DEBIT
+                val refConflict = if (normalizedRef != null) {
+                    db.transactionDao().findByReference(normalizedRef)
+                        ?: db.transactionDao().findByUpiRef(normalizedRef)
+                } else null
+                val isCrossAccountTransferLeg = refConflict != null &&
+                    refConflict.accountId != effectiveAccount.id &&
+                    (StatementDuplicateMatcher.isTransactionDebitLike(refConflict) != rowIsDebitLike ||
+                        refConflict.amountPaise != row.amountPaise)
+                val persistedRef = if (isCrossAccountTransferLeg) null else normalizedRef
+                val baseDescription = "Statement import: ${row.description}"
+                val persistedDescription = if (isCrossAccountTransferLeg && normalizedRef != null) {
+                    "$baseDescription [Ref $normalizedRef]"
+                } else {
+                    baseDescription
+                }
+
                 val newTx = TransactionEntity(
                     amountPaise = row.amountPaise,
                     myActualSharePaise = row.amountPaise,
@@ -182,9 +203,9 @@ class StatementImporter(
                     friendlyVendorName = effectiveVendor,
                     categoryId = effectiveCategoryId,
                     timestamp = row.dateMillis,
-                    upiRef = normalizedRef,
-                    reference = normalizedRef,
-                    description = "Statement import: ${row.description}",
+                    upiRef = persistedRef,
+                    reference = persistedRef,
+                    description = persistedDescription,
                     accountId = effectiveAccount.id,
                     source = TransactionSource.STATEMENT,
                     confidence = resolved.confidence,
@@ -497,17 +518,5 @@ class StatementImporter(
         )
     }
 
-    private suspend fun <T> runInTransaction(block: suspend () -> T): T {
-        val hasOpenHelper = try {
-            db.openHelper
-            true
-        } catch (_: Throwable) {
-            false
-        }
-        return if (hasOpenHelper) {
-            db.withTransaction { block() }
-        } else {
-            block()
-        }
-    }
+    private suspend fun <T> runInTransaction(block: suspend () -> T): T = transactionRunner.run(block)
 }

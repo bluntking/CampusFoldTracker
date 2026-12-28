@@ -25,9 +25,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.campusfold.tracker.R
 import com.campusfold.tracker.ui.AppNavScreen
 import com.campusfold.tracker.ui.theme.*
 
@@ -81,14 +87,14 @@ fun FloatingPillBottomBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PillNavItem(
-                        label = "Home",
+                        label = stringResource(R.string.nav_home),
                         icon = Icons.Default.Home,
                         isSelected = isHomeActive,
                         onClick = { onNavigate(AppNavScreen.HOME) }
                     )
 
                     PillNavItem(
-                        label = "Analytics",
+                        label = stringResource(R.string.nav_analytics),
                         icon = Icons.Default.PieChart,
                         isSelected = !isPushedScreenActive && currentScreen == AppNavScreen.ANALYTICS,
                         onClick = { onNavigate(AppNavScreen.ANALYTICS) }
@@ -99,20 +105,22 @@ fun FloatingPillBottomBar(
                 val addInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .size(48.dp)
                         .springPress(addInteraction, pressedScale = 0.90f)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
                         .clickable(
                             interactionSource = addInteraction,
                             indication = androidx.compose.foundation.LocalIndication.current,
+                            role = Role.Button,
                             onClick = onAddTransaction
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = "Add Transaction",
+                        contentDescription = stringResource(R.string.nav_add_transaction),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(24.dp)
                     )
@@ -125,14 +133,14 @@ fun FloatingPillBottomBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PillNavItem(
-                        label = "Splits",
+                        label = stringResource(R.string.nav_splits),
                         icon = Icons.Default.CallSplit,
                         isSelected = !isPushedScreenActive && currentScreen == AppNavScreen.SPLITS,
                         onClick = { onNavigate(AppNavScreen.SPLITS) }
                     )
 
                     PillNavItem(
-                        label = "Settings",
+                        label = stringResource(R.string.nav_settings),
                         icon = Icons.Default.Settings,
                         isSelected = !isPushedScreenActive && currentScreen == AppNavScreen.SETTINGS,
                         onClick = { onNavigate(AppNavScreen.SETTINGS) }
@@ -167,24 +175,30 @@ private fun PillNavItem(
 
     Surface(
         modifier = Modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .springPress(interactionSource, pressedScale = 0.94f)
             .clip(RoundedCornerShape(24.dp))
+            .semantics(mergeDescendants = true) {
+                role = Role.Tab
+                selected = isSelected
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.foundation.LocalIndication.current,
+                role = Role.Tab,
                 onClick = onClick
             ),
         color = bgColor,
         shape = RoundedCornerShape(24.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = label,
+                contentDescription = if (isSelected) null else label,
                 tint = contentColor,
                 modifier = Modifier
                     .size(20.dp)

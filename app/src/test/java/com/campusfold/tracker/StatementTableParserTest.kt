@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.math.BigDecimal
+import java.nio.charset.Charset
 import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -188,6 +189,74 @@ class StatementTableParserTest {
     fun `legacy binary xls magic bytes are rejected cleanly`() {
         val fakeXls = byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte(), 0, 0, 0, 0)
         StatementTableParser.readTable(fakeXls)
+    }
+
+    @Test
+    fun `decodes Windows-1252 and UTF-16 BOM CSV bytes accurately`() {
+        val win1252Csv = "Date,Description,Amount\n01/01/2025,Café “A”,-100.00\n"
+        val win1252Bytes = win1252Csv.toByteArray(Charset.forName("windows-1252"))
+        val winRows = StatementTableParser.readTable(win1252Bytes)
+        assertEquals(2, winRows.size)
+        assertEquals("Café “A”", winRows[1][1])
+
+        val utf16Csv = "Date,Description,Amount\n02/01/2025,Bistro,+250.50\n"
+        val utf16LeWithBom = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + utf16Csv.toByteArray(Charsets.UTF_16LE)
+        val utf16BeWithBom = byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + utf16Csv.toByteArray(Charsets.UTF_16BE)
+
+        val leRows = StatementTableParser.readTable(utf16LeWithBom)
+        val beRows = StatementTableParser.readTable(utf16BeWithBom)
+        assertEquals("Bistro", leRows[1][1])
+        assertEquals("+250.50", leRows[1][2])
+        assertEquals("Bistro", beRows[1][1])
+        assertEquals("+250.50", beRows[1][2])
+    }
+
+    @Test
+    fun `Cr suffix takes precedence over leading minus and footnote digits are not merged`() {
+        assertEquals(CellAmount(BigDecimal("500.00"), false), StatementTableParser.parseAmount("-500.00 Cr"))
+        assertEquals(CellAmount(BigDecimal("500.00"), true), StatementTableParser.parseAmount("-500.00 Dr"))
+        assertEquals(CellAmount(BigDecimal("500.00"), null), StatementTableParser.parseAmount("Rs. 500.00 (2)"))
+        assertEquals(CellAmount(BigDecimal("1250.75"), false), StatementTableParser.parseAmount("₹ 1,250.75 Cr (1)"))
+
+        val csv = """
+            Date,Description,Amount
+            01/02/2025,REVERSAL,-500.00 Cr
+            02/02/2025,FEE,-25.00 Dr
+        """.trimIndent()
+        val rows = StatementTableParser.readCsv(csv)
+        val result = StatementTableParser.parse(rows, StatementTableParser.guessMapping(rows), account)
+        assertEquals(2, result.transactions.size)
+        assertEquals(TransactionType.INCOME, result.transactions[0].type)
+        assertEquals(BigDecimal("500.00"), result.transactions[0].amount)
+        assertEquals(TransactionType.EXPENSE, result.transactions[1].type)
+        assertEquals(BigDecimal("25.00"), result.transactions[1].amount)
+    }
+
+    @Test
+    fun `skips ambiguous unsigned rows without explicit sign or recognized typeColumn`() {
+        val unsignedCsv = """
+            Date,Description,Amount
+            01/02/2025,Salary Credit,500.00
+            02/02/2025,Generic Transfer,250.00
+            03/02/2025,Coffee,-120.00
+            04/02/2025,Cashback,+300.00
+        """.trimIndent()
+        val rows = StatementTableParser.readCsv(unsignedCsv)
+        val result = StatementTableParser.parse(rows, StatementTableParser.guessMapping(rows), account)
+        assertEquals(2, result.transactions.size)
+        assertEquals(2, result.skippedRows)
+        assertEquals(listOf(TransactionType.EXPENSE, TransactionType.INCOME), result.transactions.map { it.type })
+
+        val unknownTypeCsv = """
+            Date,Description,Amount,Dr/Cr
+            01/02/2025,Shop,400.00,PENDING
+            02/02/2025,Cafe,150.00,DR
+        """.trimIndent()
+        val typedRows = StatementTableParser.readCsv(unknownTypeCsv)
+        val typedResult = StatementTableParser.parse(typedRows, StatementTableParser.guessMapping(typedRows), account)
+        assertEquals(1, typedResult.transactions.size)
+        assertEquals(1, typedResult.skippedRows)
+        assertEquals(TransactionType.EXPENSE, typedResult.transactions[0].type)
     }
 
     private fun zip(vararg entries: Pair<String, String>): ByteArray {

@@ -6,7 +6,7 @@ import com.campusfold.tracker.parser.model.Direction
 import com.campusfold.tracker.parser.model.ExtractionResult
 import com.campusfold.tracker.parser.model.MessageSource
 import com.campusfold.tracker.parser.model.RawMessage
-import com.campusfold.tracker.util.AxisBankEmailParser
+import com.campusfold.tracker.parser.AxisBankEmailParser
 import org.junit.Assert.*
 import org.junit.Test
 

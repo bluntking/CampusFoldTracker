@@ -15,7 +15,10 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.campusfold.tracker.CampusFoldApplication
+import com.campusfold.tracker.ai.AiFallbackService
 import com.campusfold.tracker.data.AppDatabase
+import com.campusfold.tracker.data.RoomTransactionRunner
 import com.campusfold.tracker.data.TransactionRepository
 import com.campusfold.tracker.data.ingest.IngestResult
 import com.campusfold.tracker.data.ingest.MessageIngestor
@@ -52,15 +55,28 @@ class GmailNotificationListenerService : NotificationListenerService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val processingMutex = Mutex()
+    @Volatile
+    private var cachedDetailedLoggingEnabled: Boolean = false
     private val recentKeys = object : LinkedHashMap<String, Boolean>(MAX_RECENT_KEYS + 1, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean {
             return size > MAX_RECENT_KEYS
         }
     }
 
+    private fun refreshDetailedLoggingCache() {
+        serviceScope.launch {
+            cachedDetailedLoggingEnabled = runCatching {
+                AppPreferences(applicationContext).isDetailedDebugLoggingEnabledSync()
+            }.getOrDefault(false)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         activeInstance = WeakReference(this)
+        AppPreferences.onDetailedDebugLoggingExpired = { DetailedIngestionLog.clear(it) }
+        DetailedIngestionLog.listenerConnectedProvider = { isConnected.value }
+        refreshDetailedLoggingCache()
     }
 
     override fun onListenerConnected() {
@@ -68,6 +84,7 @@ class GmailNotificationListenerService : NotificationListenerService() {
         activeInstance = WeakReference(this)
         _isConnected.value = true
         Log.i(TAG, "Gmail notification listener connected")
+        refreshDetailedLoggingCache()
         scanActive(forceRescan = false)
     }
 
@@ -141,38 +158,42 @@ class GmailNotificationListenerService : NotificationListenerService() {
         )
 
         if (isGroupSummary && hasChildren) {
-            serviceScope.launch {
-                val trace = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION).apply {
-                    notificationMeta = notifMeta
-                    this.rawExtras = rawExtras
-                    result = "SKIPPED_GROUP_SUMMARY"
-                }
-                DetailedIngestionLog.record(
-                    applicationContext,
-                    trace.build(
-                        stage = "SKIPPED_GROUP_SUMMARY",
-                        summary = "Skipped summary notification; child notification(s) exist in group"
+            if (cachedDetailedLoggingEnabled) {
+                serviceScope.launch {
+                    val trace = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION).apply {
+                        notificationMeta = notifMeta
+                        this.rawExtras = rawExtras
+                        result = "SKIPPED_GROUP_SUMMARY"
+                    }
+                    DetailedIngestionLog.record(
+                        applicationContext,
+                        trace.build(
+                            stage = "SKIPPED_GROUP_SUMMARY",
+                            summary = "Skipped summary notification; child notification(s) exist in group"
+                        )
                     )
-                )
+                }
             }
             return
         }
 
         val candidates = GmailNotificationExtractor.extractFromNotification(notification, postTime)
         if (candidates.isEmpty()) {
-            serviceScope.launch {
-                val trace = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION).apply {
-                    notificationMeta = notifMeta
-                    this.rawExtras = rawExtras
-                    result = "FILTERED"
-                }
-                DetailedIngestionLog.record(
-                    applicationContext,
-                    trace.build(
-                        stage = "FILTERED",
-                        summary = "No extractable candidates"
+            if (cachedDetailedLoggingEnabled) {
+                serviceScope.launch {
+                    val trace = IngestionTraceBuilder(DetailedIngestionLog.SOURCE_GMAIL_NOTIFICATION).apply {
+                        notificationMeta = notifMeta
+                        this.rawExtras = rawExtras
+                        result = "FILTERED"
+                    }
+                    DetailedIngestionLog.record(
+                        applicationContext,
+                        trace.build(
+                            stage = "FILTERED",
+                            summary = "No extractable candidates"
+                        )
                     )
-                )
+                }
             }
             return
         }
@@ -181,6 +202,9 @@ class GmailNotificationListenerService : NotificationListenerService() {
             processingMutex.withLock {
                 val appContext = applicationContext
                 val prefs = AppPreferences(appContext)
+                cachedDetailedLoggingEnabled = runCatching {
+                    prefs.isDetailedDebugLoggingEnabledSync()
+                }.getOrDefault(false)
                 val customSenders = runCatching { prefs.getCustomBankSendersSync() }.getOrDefault(emptySet())
                 val scanAllSenders = runCatching { prefs.isScanAllSendersSync() }.getOrDefault(false)
 
@@ -398,21 +422,32 @@ class GmailNotificationListenerService : NotificationListenerService() {
                 CandidateFilterOutcome.ACCEPTED -> Unit
             }
 
-            val db = AppDatabase.getDatabase(appContext)
-            val repo = TransactionRepository(db, prefs, appContext)
-            val aiService = com.campusfold.tracker.ai.AiFallbackService(db.aiCacheDao(), prefs)
-                .takeIf { it.isAiAvailable() }
-            val resolver = DefaultEntityResolver(
-                accountDao = db.accountDao(),
-                accountAliasDao = db.accountAliasDao(),
-                vendorDao = db.vendorDao(),
-                categoryDao = db.categoryDao(),
-                ruleDao = db.ruleDao(),
-                reviewItemDao = db.reviewItemDao(),
-                aiFallbackService = aiService,
-                appPreferences = prefs
-            )
-            val ingestor = MessageIngestor(db, resolver, repo, appContext, prefs, aiService)
+            val container = CampusFoldApplication.containerOrNull(appContext)
+            val db = container?.database ?: AppDatabase.getDatabase(appContext)
+            val ingestor = container?.messageIngestor ?: run {
+                val repo = container?.repository ?: TransactionRepository(db, prefs, appContext)
+                val aiService = AiFallbackService(db.aiCacheDao(), prefs)
+                    .takeIf { it.isAiAvailable() }
+                val resolver = DefaultEntityResolver(
+                    accountDao = db.accountDao(),
+                    accountAliasDao = db.accountAliasDao(),
+                    vendorDao = db.vendorDao(),
+                    categoryDao = db.categoryDao(),
+                    ruleDao = db.ruleDao(),
+                    reviewItemDao = db.reviewItemDao(),
+                    fallbackAdvisor = aiService,
+                    appPreferences = prefs
+                )
+                MessageIngestor(
+                    db = db,
+                    entityResolver = resolver,
+                    repository = repo,
+                    context = appContext,
+                    appPreferences = prefs,
+                    aiFallbackService = aiService,
+                    transactionRunner = container?.transactionRunner ?: RoomTransactionRunner(db)
+                )
+            }
 
             val rawMessage = RawMessage(
                 source = MessageSource.EMAIL,

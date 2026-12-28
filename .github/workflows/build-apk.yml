@@ -10,101 +10,158 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build & Test Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - name: Extract App Version
+        id: meta
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)
+          if [ -z "$VERSION" ]; then
+            echo "::error::Could not extract versionName from app/build.gradle.kts"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Detected CampusFold version: $VERSION"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
-          java-version: '21'
+          java-version: '17'
           distribution: 'temurin'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
-          packages: platform-tools
+          packages: platform-tools build-tools;35.0.0
 
       - name: Set up Gradle Cache
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
       - name: Make Gradle Wrapper Executable
         run: chmod +x gradlew
 
-      - name: Run All Unit Tests (:app & :parser-core)
+      - name: Run Lint, Unit Tests & Unsigned Release Build (Pull Request)
+        if: github.event_name == 'pull_request'
         run: |
-          ./gradlew test --stacktrace > test.log 2>&1 || true
-          cat test.log | grep -E "FAILED|FAILURE|failure|Exception" || true
-          if grep -q "BUILD SUCCESSFUL" test.log; then
-            echo "All unit tests passed!"
-          else
-            echo "Unit tests failed!"
-            exit 1
-          fi
+          set -o pipefail
+          ./gradlew :app:lintDebug test assembleRelease -PallowUnsignedRelease=true --stacktrace 2>&1 | tee build.log
 
-      - name: Decode Release Keystore (if configured)
-        id: keystore
-        if: env.HAS_KEYSTORE != ''
-        env:
-          HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
+      - name: Run Unit Tests (:app & :parser-core)
+        if: github.event_name != 'pull_request'
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          set -o pipefail
+          ./gradlew test --stacktrace 2>&1 | tee test.log
+
+      - name: Validate & Decode Release Keystore
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for var in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Missing required signing secret: $var"
+              exit 1
+            fi
+          done
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - name: Build Release APK with Gradle
+      - name: Build Signed Release APK with Gradle
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew assembleRelease --stacktrace > build.log 2>&1 || true
-          echo "## Build Summary" >> $GITHUB_STEP_SUMMARY
-          echo '```text' >> $GITHUB_STEP_SUMMARY
-          tail -n 250 build.log >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          if grep -q "BUILD SUCCESSFUL" build.log; then
-            echo "Gradle release build passed!"
-          else
-            echo "Gradle build failed!"
-            grep -E "e: |Error: |FAILURE: |Exception" build.log | head -n 20 | while IFS= read -r line; do
-              echo "::error title=Compiler Error::$line"
-            done
+          set -o pipefail
+          ./gradlew assembleRelease
+
+      - name: Remove Temporary Keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Prepare & Verify Versioned APK
+        if: success()
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-apk
+          APK_SOURCE=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f | sort | head -n 1)
+          if [ -z "$APK_SOURCE" ] || [ ! -f "$APK_SOURCE" ]; then
+            echo "::error::No release APK produced under app/build/outputs/apk/release"
             exit 1
           fi
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            cp "$APK_SOURCE" "release-apk/CampusFold-${VERSION}-unsigned.apk"
+          else
+            TARGET_APK="release-apk/CampusFold-${VERSION}.apk"
+            cp "$APK_SOURCE" "$TARGET_APK"
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)
+            if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+              echo "::error::apksigner binary not found under $ANDROID_HOME/build-tools"
+              exit 1
+            fi
+            "$APKSIGNER" verify --verbose "$TARGET_APK"
+          fi
 
-      - name: Prepare Versioned APK
-        if: success()
-        run: |
-          VERSION="2.4.1"
-          mkdir -p release-apk
-          for apk in app/build/outputs/apk/release/*.apk; do
-            cp "$apk" "release-apk/CampusFold-2.4.1.apk"
-          done
-
-      - name: Upload Versioned APK Artifact
-        if: success()
-        uses: actions/upload-artifact@v4
+      - name: Upload Signed Release APK Artifact
+        if: success() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: CampusFold-2.4.1
+          name: CampusFold-${{ steps.meta.outputs.version }}
           path: release-apk/*.apk
           retention-days: 14
 
-      - name: Upload Build & Test Logs on Failure
-        if: failure()
-        uses: actions/upload-artifact@v4
+      - name: Upload PR Unsigned APK Artifact
+        if: success() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ci-diagnostics
+          name: CampusFold-${{ steps.meta.outputs.version }}-pr-unsigned
+          path: release-apk/*.apk
+          retention-days: 7
+
+      - name: Upload PR Diagnostics on Failure
+        if: failure() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ci-diagnostics-pr
           path: |
             build.log
+            app/build/reports/tests/
+            app/build/reports/lint-results*.html
+            parser-core/build/reports/tests/
+          retention-days: 7
+
+      - name: Upload Test Reports on Failure
+        if: failure() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ci-test-diagnostics
+          path: |
             test.log
             app/build/reports/tests/
             parser-core/build/reports/tests/
@@ -115,85 +172,95 @@ jobs:
     needs: build
     if: success() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_name == 'main')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Download Versioned APK Artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: CampusFold-2.4.1
+          name: CampusFold-${{ needs.build.outputs.version }}
           path: release-apk
 
       - name: Publish Direct APK to GitHub Releases (No ZIP)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          TAG="v2.4.1"
-          APK_FILE="release-apk/CampusFold-2.4.1.apk"
-          if [ -f "$APK_FILE" ]; then
-            echo "Publishing release $TAG with direct APK and changelog..."
-            REPO="${{ github.repository }}"
-            APK_URL="https://github.com/$REPO/releases/download/$TAG/CampusFold-2.4.1.apk"
-
-            git fetch --tags --force 2>/dev/null || true
-            PREV_TAG=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-
-            COMMITS=""
-            if [ -n "$PREV_TAG" ]; then
-              COMMITS=$(git log "$PREV_TAG..HEAD" --pretty=format:"- %s (%h)" --no-merges)
-            else
-              COMMITS=$(git log -n 15 --pretty=format:"- %s (%h)" --no-merges)
-            fi
-
-            CHANGELOG_SECTION=""
-            if [ -f "CHANGELOG.md" ]; then
-              CHANGELOG_SECTION=$(awk '
-                /^## \[/ {
-                  if (found) exit
-                  found = 1
-                  next
-                }
-                found { print }
-              ' CHANGELOG.md | sed -e :a -e '/^\n*$/{$d;N;};/\n$/ba')
-            fi
-
-            echo "## 🚀 What's New in CampusFold v2.4.1" > release_notes.md
-            echo "" >> release_notes.md
-
-            if [ -n "$CHANGELOG_SECTION" ]; then
-              echo "$CHANGELOG_SECTION" >> release_notes.md
-            else
-              echo "$COMMITS" >> release_notes.md
-            fi
-
-            echo "" >> release_notes.md
-            echo "---" >> release_notes.md
-            echo "### 📱 Direct APK Download (No ZIP)" >> release_notes.md
-            echo "Download directly to your Android device without unzipping:" >> release_notes.md
-            echo "- [CampusFold-2.4.1.apk]($APK_URL)" >> release_notes.md
-            echo "- **In-Place Update:** Installs smoothly over your existing installation preserving all local databases and configurations." >> release_notes.md
-            echo "" >> release_notes.md
-
-            if [ -n "$CHANGELOG_SECTION" ] && [ -n "$COMMITS" ]; then
-              echo "<details>" >> release_notes.md
-              echo "<summary><b>Commits</b></summary>" >> release_notes.md
-              echo "" >> release_notes.md
-              echo "$COMMITS" >> release_notes.md
-              echo "</details>" >> release_notes.md
-            fi
-
-            gh release create "$TAG" "$APK_FILE" \
-              --title "CampusFold v2.4.1" \
-              --notes-file release_notes.md \
-              --latest || gh release upload "$TAG" "$APK_FILE" --clobber || true
-
-            echo "## 📱 Direct APK Download (No ZIP)" >> $GITHUB_STEP_SUMMARY
-            echo "Download directly to your Android device without unzipping:" >> $GITHUB_STEP_SUMMARY
-            echo "[Download CampusFold-2.4.1.apk]($APK_URL)" >> $GITHUB_STEP_SUMMARY
+          set -euo pipefail
+          TAG="v${VERSION}"
+          APK_FILE="release-apk/CampusFold-${VERSION}.apk"
+          if [ ! -f "$APK_FILE" ]; then
+            echo "::error::Expected APK not found at $APK_FILE"
+            exit 1
           fi
+
+          echo "Publishing release $TAG with direct APK and changelog..."
+          REPO="${{ github.repository }}"
+          APK_URL="https://github.com/$REPO/releases/download/$TAG/CampusFold-${VERSION}.apk"
+
+          git fetch --tags --force 2>/dev/null || true
+          PREV_TAG=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+
+          if [ -n "$PREV_TAG" ]; then
+            COMMITS=$(git log "$PREV_TAG..HEAD" --pretty=format:"- %s (%h)" --no-merges)
+          else
+            COMMITS=$(git log -n 15 --pretty=format:"- %s (%h)" --no-merges)
+          fi
+
+          CHANGELOG_SECTION=""
+          if [ -f "CHANGELOG.md" ]; then
+            CHANGELOG_SECTION=$(awk '
+              /^## \[/ {
+                if (found) exit
+                found = 1
+                next
+              }
+              found { print }
+            ' CHANGELOG.md | sed -e :a -e '/^\n*$/{$d;N;};/\n$/ba')
+          fi
+
+          {
+            echo "## 🚀 What's New in CampusFold $TAG"
+            echo ""
+            if [ -n "$CHANGELOG_SECTION" ]; then
+              echo "$CHANGELOG_SECTION"
+            else
+              echo "$COMMITS"
+            fi
+            echo ""
+            echo "---"
+            echo "### 📱 Direct APK Download (No ZIP)"
+            echo "Download directly to your Android device without unzipping:"
+            echo "- [CampusFold-${VERSION}.apk]($APK_URL)"
+            echo "- **In-Place Update:** Installs smoothly over your existing installation preserving all local databases and configurations."
+            echo ""
+            if [ -n "$CHANGELOG_SECTION" ] && [ -n "$COMMITS" ]; then
+              echo "<details>"
+              echo "<summary><b>Commits</b></summary>"
+              echo ""
+              echo "$COMMITS"
+              echo "</details>"
+            fi
+          } > release_notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_FILE" --clobber
+          else
+            gh release create "$TAG" "$APK_FILE" \
+              --title "CampusFold $TAG" \
+              --notes-file release_notes.md \
+              --latest
+          fi
+
+          {
+            echo "## 📱 Direct APK Download (No ZIP)"
+            echo "Download directly to your Android device without unzipping:"
+            echo "[Download CampusFold-${VERSION}.apk]($APK_URL)"
+          } >> "$GITHUB_STEP_SUMMARY"

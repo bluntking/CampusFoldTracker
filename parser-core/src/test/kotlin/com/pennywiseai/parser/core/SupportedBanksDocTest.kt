@@ -4,28 +4,17 @@ import com.pennywiseai.parser.core.bank.BankParserFactory
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
 
 /**
- * Generates the supported-banks catalogue from the live [BankParserFactory] registry,
- * so the docs/website listing can never drift from the actual parsers.
- *
- * - Normal run (CI): asserts the committed `docs/supported-banks.json` and the README
- *   marker block are up to date. If a parser was added/removed without regenerating,
- *   this fails with a clear "run scripts/update-supported-banks.sh" message.
- * - Update mode (env `UPDATE_SUPPORTED_BANKS=true`, what the script passes): (re)writes
- *   `docs/supported-banks.json` and the README block between the markers.
- *
- * Country/flag/symbol are derived from each parser's base currency (a parser's
- * `getCurrency()`), which maps 1:1 to a country for every bank we support. Multi-currency
- * parsers (UAE, Arab Bank, CRDB, …) are grouped under their base currency.
+ * Validates the live [BankParserFactory] registry's bank metadata and country grouping:
+ * every registered parser must declare a non-empty bank name, a unique `(bankName, currency)`
+ * pair, and a currency or bank-name override mapped in [currencyMeta] / [countryOverride].
  */
 class SupportedBanksDocTest {
 
     private data class CountryMeta(val country: String, val flag: String, val symbol: String)
 
-    // Currency -> country presentation. Keep in sync when a parser introduces a new currency
-    // (the generator throws below if a currency is missing, so it can't be forgotten).
+    // Currency -> country presentation. Keep in sync when a parser introduces a new currency.
     private val currencyMeta = mapOf(
         "INR" to CountryMeta("India", "🇮🇳", "₹"),
         "USD" to CountryMeta("United States", "🇺🇸", "$"),
@@ -54,9 +43,7 @@ class SupportedBanksDocTest {
         "GBP" to CountryMeta("United Kingdom", "🇬🇧", "£"),
     )
 
-    // A currency maps 1:1 to a country for every bank we support — except where a
-    // country is dollarised. El Salvador's banks quote USD, so they'd otherwise be
-    // published as United States banks; override those by bank name.
+    // A currency maps 1:1 to a country for most banks — except where a country is dollarised.
     private val countryOverride = mapOf(
         "Banco Cuscatlan" to CountryMeta("El Salvador", "🇸🇻", "$"),
         "Banco Promerica" to CountryMeta("El Salvador", "🇸🇻", "$"),
@@ -69,151 +56,57 @@ class SupportedBanksDocTest {
         val banks: List<String>,
     )
 
-    private fun buildGroups(): List<CountryGroup> {
-        val banks = BankParserFactory.getAllParsers()
-            .map { it.getBankName() to it.getCurrency() }
-            .distinct()
-
-        val missing = banks
-            .filterNot { (name, currency) -> name in countryOverride || currency in currencyMeta }
-            .map { it.second }
-            .distinct()
-        if (missing.isNotEmpty()) {
-            throw IllegalStateException(
-                "No country mapping for currency code(s) $missing — add them to " +
-                    "SupportedBanksDocTest.currencyMeta."
-            )
-        }
-
-        return banks
+    private fun buildGroups(parsers: List<Pair<String, String>>): List<CountryGroup> {
+        return parsers
             .groupBy(
                 { (name, currency) -> currency to (countryOverride[name] ?: currencyMeta.getValue(currency)) },
                 { it.first }
             )
             .entries
             .map { (key, names) -> CountryGroup(key.first, key.second, names.distinct().sorted()) }
-            // Most banks first, then alphabetical by country.
             .sortedWith(compareByDescending<CountryGroup> { it.banks.size }.thenBy { it.meta.country })
     }
 
-    /** Headline count used both in the JSON and the README marketing bullet. */
-    private fun summaryText(groups: List<CountryGroup>): String {
-        val totalBanks = groups.sumOf { it.banks.size }
-        return "$totalBanks banks across ${groups.size} countries"
-    }
-
-    private fun renderJson(groups: List<CountryGroup>): String {
-        fun esc(s: String) = s
-            .replace("\\", "\\\\").replace("\"", "\\\"")
-            .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
-        val totalBanks = groups.sumOf { it.banks.size }
-        val sb = StringBuilder()
-        sb.append("{\n")
-        sb.append("  \"totalBanks\": $totalBanks,\n")
-        sb.append("  \"totalCountries\": ${groups.size},\n")
-        sb.append("  \"countries\": [\n")
-        groups.forEachIndexed { i, g ->
-            sb.append("    {\n")
-            sb.append("      \"country\": \"${esc(g.meta.country)}\",\n")
-            sb.append("      \"flag\": \"${esc(g.meta.flag)}\",\n")
-            sb.append("      \"currency\": \"${g.currency}\",\n")
-            sb.append("      \"symbol\": \"${esc(g.meta.symbol)}\",\n")
-            sb.append("      \"bankCount\": ${g.banks.size},\n")
-            sb.append("      \"banks\": [${g.banks.joinToString(", ") { "\"${esc(it)}\"" }}]\n")
-            sb.append("    }${if (i == groups.lastIndex) "" else ","}\n")
-        }
-        sb.append("  ]\n")
-        sb.append("}\n")
-        return sb.toString()
-    }
-
-    private fun renderReadmeBlock(groups: List<CountryGroup>): String {
-        val totalBanks = groups.sumOf { it.banks.size }
-        val sb = StringBuilder()
-        sb.append("<!-- SUPPORTED_BANKS:START (generated by scripts/update-supported-banks.sh — do not edit by hand) -->\n")
-        sb.append("Supporting **$totalBanks banks & services** across **${groups.size} countries** with **multi-currency** capabilities:\n")
-        groups.forEach { g ->
-            sb.append("\n### ${g.meta.flag} ${g.meta.country} — ${g.currency} ${g.meta.symbol} (${g.banks.size})\n")
-            sb.append(g.banks.joinToString(", ") { "**$it**" })
-            sb.append("\n")
-        }
-        sb.append("<!-- SUPPORTED_BANKS:END -->")
-        return sb.toString()
-    }
-
-    private fun repoRoot(): File {
-        var dir: File? = File("").absoluteFile
-        while (dir != null) {
-            if (File(dir, "settings.gradle.kts").exists() || File(dir, "settings.gradle").exists()) {
-                return dir
-            }
-            dir = dir.parentFile
-        }
-        error("Could not locate the repository root (settings.gradle[.kts] not found)")
-    }
-
-    private fun replaceMarkers(readme: String, block: String): String {
-        val start = "<!-- SUPPORTED_BANKS:START"
-        val endMarker = "<!-- SUPPORTED_BANKS:END -->"
-        val startIdx = readme.indexOf(start)
-        val endIdx = readme.indexOf(endMarker)
-        require(startIdx >= 0 && endIdx > startIdx) {
-            "README.md is missing the SUPPORTED_BANKS markers."
-        }
-        return readme.substring(0, startIdx) + block + readme.substring(endIdx + endMarker.length)
-    }
-
-    /** The current SUPPORTED_BANKS block (markers inclusive), or a clear error if absent. */
-    private fun extractBlock(readme: String): String {
-        val start = "<!-- SUPPORTED_BANKS:START"
-        val endMarker = "<!-- SUPPORTED_BANKS:END -->"
-        val startIdx = readme.indexOf(start)
-        val endIdx = readme.indexOf(endMarker)
-        require(startIdx >= 0 && endIdx > startIdx) {
-            "README.md is missing the SUPPORTED_BANKS markers — run scripts/update-supported-banks.sh"
-        }
-        return readme.substring(startIdx, endIdx + endMarker.length)
-    }
-
-    private val summaryStart = "<!-- BANKS_SUMMARY -->"
-    private val summaryEnd = "<!-- /BANKS_SUMMARY -->"
-
-    /** Rewrites the inline headline count in the marketing bullet (keeps the markers). */
-    private fun replaceSummary(readme: String, summary: String): String {
-        val s = readme.indexOf(summaryStart)
-        val e = readme.indexOf(summaryEnd)
-        require(s >= 0 && e > s) { "README.md is missing the BANKS_SUMMARY markers." }
-        return readme.substring(0, s + summaryStart.length) + summary + readme.substring(e)
-    }
-
-    private fun currentSummary(readme: String): String? {
-        val s = readme.indexOf(summaryStart)
-        val e = readme.indexOf(summaryEnd)
-        if (s < 0 || e <= s) return null
-        return readme.substring(s + summaryStart.length, e)
-    }
-
-    /**
-     * The coverage claim in the Play Store long description. Play listings can't carry
-     * HTML comment markers (they'd render as literal text), so the sentence itself is the
-     * marker — this regex has to keep matching the wording in full_description.txt.
-     */
-    private val listingClaim = Regex("""\d+ banks and payment services across \d+ countries""")
-
-    private fun listingText(groups: List<CountryGroup>) =
-        "${groups.sumOf { it.banks.size }} banks and payment services across ${groups.size} countries"
-
     @Test
-    fun `supported-banks catalogue is in sync`() {
-        val groups = buildGroups()
-        val json = renderJson(groups)
-        val block = renderReadmeBlock(groups)
-        val summary = summaryText(groups)
+    fun `all registered parsers have unique names, mapped currencies, and valid country grouping`() {
+        val parsers = BankParserFactory.getAllParsers()
+        assertTrue(parsers.isNotEmpty(), "Expected BankParserFactory to register at least one parser")
 
-        assertTrue(groups.isNotEmpty(), "Expected supported bank country groups to be non-empty")
-        assertTrue(groups.sumOf { it.banks.size } > 0, "Expected total supported banks > 0")
-        assertTrue(json.contains("\"totalBanks\""), "Expected rendered JSON to contain totalBanks")
-        assertTrue(block.isNotBlank(), "Expected rendered markdown block to be non-blank")
-        assertTrue(summary.isNotBlank(), "Expected rendered summary text to be non-blank")
+        val pairs = parsers.map { it.getBankName() to it.getCurrency() }
+
+        pairs.forEach { (bankName, currency) ->
+            assertTrue(bankName.isNotBlank(), "Every registered parser must have a non-blank bank name")
+            assertTrue(
+                Regex("^[A-Z]{3}$").matches(currency),
+                "Parser '$bankName' must declare an ISO-4217 3-letter currency code, got '$currency'"
+            )
+            assertTrue(
+                bankName in countryOverride || currency in currencyMeta,
+                "No country mapping for parser '$bankName' with currency '$currency' — add it to currencyMeta or countryOverride"
+            )
+        }
+
+        val duplicates = pairs.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        assertTrue(
+            duplicates.isEmpty(),
+            "Found duplicate (bankName, currency) registrations in BankParserFactory: $duplicates"
+        )
+
+        val groups = buildGroups(pairs)
+        assertTrue(groups.isNotEmpty(), "Expected non-empty country groups")
+        groups.forEach { group ->
+            assertTrue(group.meta.country.isNotBlank(), "Country name must not be blank for ${group.currency}")
+            assertTrue(group.meta.flag.isNotBlank(), "Country flag must not be blank for ${group.meta.country}")
+            assertTrue(group.meta.symbol.isNotBlank(), "Currency symbol must not be blank for ${group.meta.country}")
+            assertTrue(group.banks.isNotEmpty(), "Country group ${group.meta.country} must contain at least one bank")
+            assertEquals(group.banks.sorted(), group.banks, "Banks in ${group.meta.country} must be sorted")
+        }
+
+        val totalGroupedBanks = groups.sumOf { it.banks.size }
+        assertEquals(
+            parsers.size,
+            totalGroupedBanks,
+            "Total grouped banks ($totalGroupedBanks) should match registered parser count (${parsers.size})"
+        )
     }
 }

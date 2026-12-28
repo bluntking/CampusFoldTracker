@@ -22,7 +22,6 @@ import androidx.room.Index
         )
     ],
     indices = [
-        Index(value = ["accountIdA"]),
         Index(value = ["accountIdB"])
     ]
 )

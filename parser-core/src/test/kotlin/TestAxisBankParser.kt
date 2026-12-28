@@ -52,7 +52,7 @@ Not you? SMS BLOCK 5678 to 919951860002""",
                     amount = BigDecimal("1299.00"),
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.CREDIT,
-                    merchant = "Amazon",
+                    merchant = "Amazon Pay",
                     accountLast4 = "5678",
                     isFromCard = true,
                     creditLimit = BigDecimal("50000.00")

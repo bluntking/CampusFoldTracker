@@ -2,6 +2,7 @@ package com.campusfold.tracker
 
 import com.campusfold.tracker.data.dao.TransactionDao
 import com.campusfold.tracker.data.entity.TransactionEntity
+import com.campusfold.tracker.data.entity.TransactionType
 import com.campusfold.tracker.data.model.TransactionWithSplits
 import com.campusfold.tracker.data.model.VendorSpendingItem
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +34,21 @@ open class FakeBaseTransactionDao : TransactionDao {
 
     override suspend fun findByRawMessageHash(hash: String): TransactionEntity? =
         transactions.values.find { it.rawMessageHash == hash }
+
+    override suspend fun findByReferences(refs: List<String>): List<TransactionEntity> {
+        val refSet = refs.toSet()
+        return transactions.values.filter { it.reference != null && it.reference in refSet }
+    }
+
+    override suspend fun findByUpiRefs(upiRefs: List<String>): List<TransactionEntity> {
+        val refSet = upiRefs.toSet()
+        return transactions.values.filter { it.upiRef != null && it.upiRef in refSet }
+    }
+
+    override suspend fun findByRawMessageHashes(hashes: List<String>): List<TransactionEntity> {
+        val hashSet = hashes.toSet()
+        return transactions.values.filter { it.rawMessageHash != null && it.rawMessageHash in hashSet }
+    }
 
     override suspend fun findPotentialDuplicate(amountPaise: Long, paymentMode: String, minTime: Long, maxTime: Long): TransactionEntity? =
         transactions.values.find { it.amountPaise == amountPaise && it.paymentMode == paymentMode && it.timestamp in minTime..maxTime }
@@ -141,6 +157,14 @@ open class FakeBaseTransactionDao : TransactionDao {
         transactions[transaction.id] = transaction
     }
 
+    override suspend fun updateTransactions(transactions: List<TransactionEntity>) {
+        transactions.forEach {
+            if (this.transactions.containsKey(it.id)) {
+                this.transactions[it.id] = it
+            }
+        }
+    }
+
     override suspend fun deleteTransaction(transaction: TransactionEntity) {
         transactions.remove(transaction.id)
     }
@@ -174,8 +198,17 @@ open class FakeBaseTransactionDao : TransactionDao {
     override fun getTotalCcBillPaymentsPaise(): Flow<Long?> = flowOf(0L)
     override fun getTotalSpentOnPaymentModePaise(mode: String): Flow<Long?> = flowOf(0L)
 
-    override suspend fun getMonthSpendForCategoryPaise(categoryId: Long, start: Long, end: Long): Long? = 0L
-    override suspend fun getMonthTotalMyExpensePaise(start: Long, end: Long): Long? = 0L
+    override suspend fun getMonthSpendForCategoryPaise(categoryId: Long, start: Long, end: Long): Long? =
+        transactions.values
+            .filter { it.categoryId == categoryId && it.type == TransactionType.EXPENSE && it.timestamp in start..end }
+            .takeIf { it.isNotEmpty() }
+            ?.sumOf { it.myActualSharePaise }
+
+    override suspend fun getMonthTotalMyExpensePaise(start: Long, end: Long): Long? =
+        transactions.values
+            .filter { it.type == TransactionType.EXPENSE && it.timestamp in start..end }
+            .takeIf { it.isNotEmpty() }
+            ?.sumOf { it.myActualSharePaise }
     override fun getMonthTotalMyExpenseFlowPaise(start: Long, end: Long): Flow<Long?> = flowOf(0L)
     override fun getVendorSpendingBetween(start: Long, end: Long): Flow<List<VendorSpendingItem>> = flowOf(emptyList())
     override suspend fun getVendorSpendingBetweenSync(start: Long, end: Long): List<VendorSpendingItem> = emptyList()

@@ -1,6 +1,6 @@
 package com.campusfold.tracker
 
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

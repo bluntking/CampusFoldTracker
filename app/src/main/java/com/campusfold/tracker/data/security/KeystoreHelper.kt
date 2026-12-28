@@ -1,4 +1,4 @@
-package com.campusfold.tracker.util
+package com.campusfold.tracker.data.security
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties

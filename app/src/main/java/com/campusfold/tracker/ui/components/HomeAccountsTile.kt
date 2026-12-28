@@ -26,7 +26,7 @@ import com.campusfold.tracker.data.entity.AccountEntity
 import com.campusfold.tracker.data.entity.AccountType
 import com.campusfold.tracker.data.model.DerivedAccountBalance
 import com.campusfold.tracker.ui.theme.*
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date

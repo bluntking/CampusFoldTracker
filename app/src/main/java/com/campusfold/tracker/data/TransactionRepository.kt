@@ -2,13 +2,16 @@ package com.campusfold.tracker.data
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.campusfold.tracker.core.money.CurrencyUtils
+import com.campusfold.tracker.data.backup.BackupManager
+import com.campusfold.tracker.data.backup.BackupStats
 import com.campusfold.tracker.data.dao.*
 import com.campusfold.tracker.data.entity.*
+import com.campusfold.tracker.data.merge.MergeAdvisor
 import com.campusfold.tracker.data.model.*
 import com.campusfold.tracker.data.pref.AppPreferences
-import com.campusfold.tracker.util.AxisBankEmailParser
-import com.campusfold.tracker.util.BudgetAlertEvaluator
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.domain.budget.BudgetAlertEvaluator
+import com.campusfold.tracker.parser.AxisBankEmailParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -19,10 +22,14 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.util.Calendar
 
+class DuplicateTransactionException(message: String) : IllegalStateException(message)
+
 class TransactionRepository(
     private val db: AppDatabase,
     private val appPreferences: AppPreferences,
-    private val context: Context? = null
+    private val context: Context? = null,
+    private val transactionRunner: TransactionRunner = RoomTransactionRunner(db),
+    private val mergeAdvisor: MergeAdvisor? = null
 ) {
 
     private val transactionDao: TransactionDao = db.transactionDao()
@@ -49,7 +56,8 @@ class TransactionRepository(
         mergeLogDao = mergeLogDao,
         notSamePairDao = notSamePairDao,
         transactionDao = transactionDao,
-        aiFallbackService = com.campusfold.tracker.ai.AiFallbackService(aiCacheDao, appPreferences)
+        mergeAdvisor = mergeAdvisor ?: com.campusfold.tracker.ai.AiFallbackService(aiCacheDao, appPreferences),
+        transactionRunner = transactionRunner
     )
 
     // ─── Accounts & Merge Management ──────────────────────────────────────────
@@ -140,10 +148,12 @@ class TransactionRepository(
                 }
             }
             if (targetAccountId != null) {
-                accountAliasDao.reassignAliases(accountId, targetAccountId)
-            } else {
-                accountAliasDao.deleteAliasesForAccount(accountId)
+                val aliases = accountAliasDao.getAliasesForAccountSync(accountId)
+                if (aliases.isNotEmpty()) {
+                    accountAliasDao.insertAliases(aliases.map { it.copy(accountId = targetAccountId) })
+                }
             }
+            accountAliasDao.deleteAliasesForAccount(accountId)
             accountDao.deleteAccountById(accountId)
         }
     }
@@ -174,13 +184,39 @@ class TransactionRepository(
     // ─── Manual Transaction Control ───────────────────────────────────────────
     suspend fun bulkDeleteTransactions(ids: List<Long>): List<TransactionEntity> = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext emptyList()
+        val deletedIdSet = ids.toHashSet()
         db.withTransaction {
             val existing = mutableListOf<TransactionEntity>()
             ids.chunked(500).forEach { chunk ->
                 existing.addAll(transactionDao.getTransactionsByIdsSync(chunk))
+            }
+            for (tx in existing) {
+                unlinkSurvivingPartnerBeforeDelete(tx, deletedIdSet)
+            }
+            ids.chunked(500).forEach { chunk ->
                 transactionDao.deleteTransactionsByIds(chunk)
             }
             existing
+        }
+    }
+
+    private suspend fun unlinkSurvivingPartnerBeforeDelete(
+        tx: TransactionEntity,
+        deletedIdSet: Set<Long> = emptySet()
+    ) {
+        val linkedExpenseId = tx.linkedExpenseId
+        if (linkedExpenseId != null && linkedExpenseId !in deletedIdSet) {
+            val survivingExpense = transactionDao.getTransactionByIdSync(linkedExpenseId)
+            if (survivingExpense != null && survivingExpense.linkedIncomeId != null) {
+                transactionDao.updateTransaction(survivingExpense.copy(linkedIncomeId = null))
+            }
+        }
+        val linkedIncomeId = tx.linkedIncomeId
+        if (linkedIncomeId != null && linkedIncomeId !in deletedIdSet) {
+            val survivingIncome = transactionDao.getTransactionByIdSync(linkedIncomeId)
+            if (survivingIncome != null && survivingIncome.linkedExpenseId != null) {
+                transactionDao.updateTransaction(survivingIncome.copy(linkedExpenseId = null))
+            }
         }
     }
 
@@ -192,12 +228,17 @@ class TransactionRepository(
         if (ids.isEmpty()) return@withContext
         db.withTransaction {
             ids.chunked(500).forEach { chunk ->
-                transactionDao.updateCategoryIdForTransactionIds(chunk, categoryId)
                 val txs = transactionDao.getTransactionsByIdsSync(chunk)
-                for (tx in txs) {
-                    val editedSet = parseEditedFields(tx.editedFields).toMutableSet()
-                    editedSet.add("categoryId")
-                    transactionDao.updateTransaction(tx.copy(editedFields = JSONArray(editedSet.toList()).toString()))
+                if (txs.isNotEmpty()) {
+                    val updated = txs.map { tx ->
+                        val editedSet = parseEditedFields(tx.editedFields).toMutableSet()
+                        editedSet.add("categoryId")
+                        tx.copy(
+                            categoryId = categoryId,
+                            editedFields = JSONArray(editedSet.toList()).toString()
+                        )
+                    }
+                    transactionDao.updateTransactions(updated)
                 }
             }
         }
@@ -208,18 +249,19 @@ class TransactionRepository(
         db.withTransaction {
             val targetAcc = accountDao.getAccountById(targetAccountId) ?: return@withTransaction
             ids.chunked(500).forEach { chunk ->
-                transactionDao.updateAccountIdForTransactionIds(chunk, targetAccountId)
                 val txs = transactionDao.getTransactionsByIdsSync(chunk)
-                for (tx in txs) {
-                    val editedSet = parseEditedFields(tx.editedFields).toMutableSet()
-                    editedSet.add("accountId")
-                    editedSet.add("paymentMode")
-                    transactionDao.updateTransaction(
+                if (txs.isNotEmpty()) {
+                    val updated = txs.map { tx ->
+                        val editedSet = parseEditedFields(tx.editedFields).toMutableSet()
+                        editedSet.add("accountId")
+                        editedSet.add("paymentMode")
                         tx.copy(
+                            accountId = targetAccountId,
                             paymentMode = targetAcc.displayName,
                             editedFields = JSONArray(editedSet.toList()).toString()
                         )
-                    )
+                    }
+                    transactionDao.updateTransactions(updated)
                 }
             }
         }
@@ -427,12 +469,25 @@ class TransactionRepository(
 
     // ─── JSON Backup & Restore ────────────────────────────────────────────────
 
-    suspend fun exportBackup(context: android.content.Context, uri: android.net.Uri): Result<com.campusfold.tracker.util.BackupStats> {
-        return com.campusfold.tracker.util.BackupManager.exportBackup(context, uri, db, appPreferences)
+    suspend fun exportBackup(
+        context: android.content.Context,
+        uri: android.net.Uri,
+        passphrase: String? = null,
+        includeRawSms: Boolean = false
+    ): Result<BackupStats> {
+        return BackupManager.exportBackup(context, uri, db, appPreferences, passphrase, includeRawSms)
     }
 
-    suspend fun importBackup(context: android.content.Context, uri: android.net.Uri): Result<com.campusfold.tracker.util.BackupStats> {
-        return com.campusfold.tracker.util.BackupManager.importBackup(context, uri, db, appPreferences)
+    suspend fun importBackup(
+        context: android.content.Context,
+        uri: android.net.Uri,
+        passphrase: String? = null
+    ): Result<BackupStats> {
+        return BackupManager.importBackup(context, uri, db, appPreferences, passphrase)
+    }
+
+    suspend fun isEncryptedBackup(context: android.content.Context, uri: android.net.Uri): Boolean {
+        return BackupManager.isEncryptedBackup(context, uri)
     }
 
     // ─── Transactions Flow & Queries ──────────────────────────────────────────
@@ -470,7 +525,7 @@ class TransactionRepository(
             val availableCredit = if (account.creditLimitPaise > 0L) maxOf(0L, account.creditLimitPaise - derivedOwed) else 0L
 
             val hasDiscrepancy = account.anchorSet && account.balanceSource == BalanceSource.AUTO &&
-                    account.balancePaise > 0L && account.balancePaise != derivedOwed
+                    account.balancePaise >= 0L && account.balanceAsOf > 0L && account.balancePaise != derivedOwed
             val discrepancyBankBalance = if (hasDiscrepancy) account.balancePaise else null
 
             return DerivedAccountBalance(
@@ -507,7 +562,7 @@ class TransactionRepository(
             val derivedBalance = account.openingBalancePaise + credits - debits
 
             val hasDiscrepancy = account.anchorSet && account.balanceSource == BalanceSource.AUTO &&
-                    account.balancePaise > 0L && account.balancePaise != derivedBalance
+                    account.balancePaise >= 0L && account.balanceAsOf > 0L && account.balancePaise != derivedBalance
             val discrepancyBankBalance = if (hasDiscrepancy) account.balancePaise else null
 
             return DerivedAccountBalance(
@@ -529,12 +584,11 @@ class TransactionRepository(
     }
 
     val netBalanceOverview: Flow<NetBalanceOverview> = combine(
-        allAccounts,
-        allTransactions,
+        derivedAccountBalances,
+        transactionDao.getEarliestTransactionTimestamp(),
         splitDao.getAllUnsettledSplits()
-    ) { accounts, txs, unsettledSplits ->
-        val activeAccounts = accounts.filter { !it.isArchived }
-        val derivedList = activeAccounts.map { computeDerivedAccountBalance(it, txs) }
+    ) { derivedAll, earliestTx, unsettledSplits ->
+        val derivedList = derivedAll.filter { !it.account.isArchived }
 
         val totalSavings = derivedList.filter { it.account.type != AccountType.CREDIT_CARD }.sumOf { it.derivedBalancePaise }
         val totalCardOwed = derivedList.filter { it.account.type == AccountType.CREDIT_CARD }.sumOf { it.derivedOwedPaise }
@@ -543,10 +597,9 @@ class TransactionRepository(
         val owedToFriends = unsettledSplits.filter { it.direction == SplitDirection.OWED_BY_ME }.sumOf { it.amountOwedPaise - it.amountPaidSoFarPaise }
         val friendsOweMe = unsettledSplits.filter { it.direction == SplitDirection.OWED_TO_ME }.sumOf { it.amountOwedPaise - it.amountPaidSoFarPaise }
 
-        val unanchored = activeAccounts.count { !it.anchorSet }
+        val unanchored = derivedList.count { !it.account.anchorSet }
 
-        val anchoredDates = activeAccounts.filter { it.anchorSet && it.openingAsOf > 0L }.map { it.openingAsOf }
-        val earliestTx = txs.minOfOrNull { it.timestamp }
+        val anchoredDates = derivedList.filter { it.account.anchorSet && it.account.openingAsOf > 0L }.map { it.account.openingAsOf }
         val candidates = anchoredDates + listOfNotNull(earliestTx)
         val earliestTimestamp = candidates.minOrNull() ?: System.currentTimeMillis()
 
@@ -559,6 +612,50 @@ class TransactionRepository(
             unanchoredAccountsCount = unanchored,
             earliestTrackedTimestamp = earliestTimestamp
         )
+    }
+
+    /**
+     * One-time backfill helper for legacy rows where `isIncoming` is null.
+     */
+    suspend fun backfillMissingIsIncoming(): Int = withContext(Dispatchers.IO) {
+        val allTxs = transactionDao.getAllTransactionsSync()
+        val toUpdate = mutableListOf<TransactionEntity>()
+        for (tx in allTxs) {
+            if (tx.isIncoming != null) continue
+            val inferred = inferIsIncoming(tx)
+            toUpdate.add(tx.copy(isIncoming = inferred))
+        }
+        if (toUpdate.isNotEmpty()) {
+            db.withTransaction {
+                toUpdate.chunked(500).forEach { chunk ->
+                    transactionDao.updateTransactions(chunk)
+                }
+            }
+        }
+        toUpdate.size
+    }
+
+    private fun inferIsIncoming(tx: TransactionEntity): Boolean {
+        return when (tx.type) {
+            TransactionType.INCOME, TransactionType.REFUND -> true
+            TransactionType.EXPENSE,
+            TransactionType.ATM,
+            TransactionType.EMI,
+            TransactionType.CC_BILL_TRANSFER,
+            TransactionType.INVESTMENT -> false
+            TransactionType.SPLIT_SETTLEMENT -> {
+                tx.linkedExpenseId != null ||
+                    tx.friendlyVendorName.contains("Settlement from", ignoreCase = true) ||
+                    tx.friendlyVendorName.contains("Reimbursement", ignoreCase = true) ||
+                    tx.rawMerchant.contains("Credit", ignoreCase = true) ||
+                    tx.description?.contains("LINKED_TO_EXPENSE") == true
+            }
+            TransactionType.OWN_TRANSFER -> {
+                tx.friendlyVendorName.contains("from", ignoreCase = true) ||
+                    tx.rawMerchant.contains("Inflow", ignoreCase = true) ||
+                    tx.description?.contains("INCOMING", ignoreCase = true) == true
+            }
+        }
     }
 
     fun getTransactionWithSplits(id: Long): Flow<TransactionWithSplits?> =
@@ -595,6 +692,7 @@ class TransactionRepository(
     ) {
         val allTxs = transactionDao.getAllTransactionsSync()
         val vendorList = listOf(updatedVendor)
+        val toUpdate = mutableListOf<TransactionEntity>()
 
         for (tx in allTxs) {
             val edited = parseEditedFields(tx.editedFields)
@@ -628,12 +726,18 @@ class TransactionRepository(
             }
 
             if (newFriendlyName != tx.friendlyVendorName || newCategoryId != tx.categoryId) {
-                transactionDao.updateTransaction(
+                toUpdate.add(
                     tx.copy(
                         friendlyVendorName = newFriendlyName,
                         categoryId = newCategoryId
                     )
                 )
+            }
+        }
+
+        if (toUpdate.isNotEmpty()) {
+            toUpdate.chunked(500).forEach { chunk ->
+                transactionDao.updateTransactions(chunk)
             }
         }
     }
@@ -709,7 +813,7 @@ class TransactionRepository(
         val matchedCategory = categoryDao.getCategoryByName(predictedCategoryName)
             ?: allCats.find { it.name.equals(predictedCategoryName, ignoreCase = true) }
 
-        val finalCategoryId: Long = if (matchedCategory != null) {
+        val finalCategoryId = if (matchedCategory != null) {
             matchedCategory.id
         } else {
             val categoryColor = when (predictedCategoryName.lowercase()) {
@@ -723,12 +827,11 @@ class TransactionRepository(
                 "utilities" -> "#6366F1" // Indigo
                 else -> "#14B8A6" // Teal
             }
-            val newCat = CategoryEntity(
+            findOrCreateCategoryId(
                 name = predictedCategoryName,
                 color = categoryColor,
                 budgetPaise = CurrencyUtils.rupeesToPaise(5000.0)
             )
-            categoryDao.insertCategory(newCat)
         }
 
         // 4. Save vendor mapping so future transactions from this vendor are immediately mapped
@@ -745,6 +848,32 @@ class TransactionRepository(
         }
 
         Pair(mappedName, finalCategoryId)
+    }
+
+    private suspend fun findOrCreateCategoryId(
+        name: String,
+        color: String,
+        budgetPaise: Long
+    ): Long {
+        val trimmedName = name.trim()
+        categoryDao.getCategoryByName(trimmedName)?.let { return it.id }
+
+        val newCategory = CategoryEntity(
+            name = trimmedName,
+            color = color,
+            budgetPaise = budgetPaise.takeIf { it > 0L }
+        )
+        val insertedId = try {
+            categoryDao.insertCategory(newCategory)
+        } catch (e: Exception) {
+            android.util.Log.w("TransactionRepository", "Category insert conflicted for '$trimmedName': ${e.message}", e)
+            -1L
+        }
+        if (insertedId > 0L) {
+            return insertedId
+        }
+        return categoryDao.getCategoryByName(trimmedName)?.id
+            ?: throw IllegalStateException("Failed to insert or resolve category '$trimmedName'")
     }
 
     // ─── Persons & Strict Dynamic Balances ────────────────────────────────────
@@ -818,6 +947,11 @@ class TransactionRepository(
             val readyTx = txWithCategory.copy(myActualSharePaise = adjustedSharePaise)
             finalizedTx = readyTx
             val insertedId = transactionDao.insertTransaction(readyTx)
+            if (insertedId <= 0L) {
+                throw DuplicateTransactionException(
+                    "Transaction could not be inserted (duplicate constraint on upiRef/reference/rawMessageHash)"
+                )
+            }
 
             if (splits.isNotEmpty()) {
                 val splitsWithTxId = splits.map { it.copy(transactionId = insertedId) }
@@ -903,11 +1037,21 @@ class TransactionRepository(
     }
 
     suspend fun deleteTransaction(transaction: TransactionEntity) = withContext(Dispatchers.IO) {
-        transactionDao.deleteTransaction(transaction)
+        db.withTransaction {
+            val existing = transactionDao.getTransactionByIdSync(transaction.id) ?: transaction
+            unlinkSurvivingPartnerBeforeDelete(existing)
+            transactionDao.deleteTransaction(transaction)
+        }
     }
 
     suspend fun deleteTransactionById(id: Long) = withContext(Dispatchers.IO) {
-        transactionDao.deleteTransactionById(id)
+        db.withTransaction {
+            val existing = transactionDao.getTransactionByIdSync(id)
+            if (existing != null) {
+                unlinkSurvivingPartnerBeforeDelete(existing)
+            }
+            transactionDao.deleteTransactionById(id)
+        }
     }
 
     // ─── Splits & FIFO Settlement ─────────────────────────────────────────────
@@ -938,6 +1082,7 @@ class TransactionRepository(
     }
 
     suspend fun settleAmountForPersonPaise(personId: Long, amountToSettlePaise: Long): SettlementResult = withContext(Dispatchers.IO) {
+        require(amountToSettlePaise > 0L) { "Settlement amount must be greater than zero" }
         db.withTransaction {
             val person = personDao.getPersonById(personId)
             val friendName = person?.name ?: "Friend"
@@ -987,6 +1132,7 @@ class TransactionRepository(
         amountToPayPaise: Long,
         timestamp: Long = System.currentTimeMillis()
     ): RepaymentResult = withContext(Dispatchers.IO) {
+        require(amountToPayPaise > 0L) { "Repayment amount must be greater than zero" }
         db.withTransaction {
             val person = personDao.getPersonById(personId)
             val friendName = person?.name ?: "Friend"
@@ -1016,20 +1162,23 @@ class TransactionRepository(
                 }
             }
 
-            val settlementTx = TransactionEntity(
-                amountPaise = debtToSettlePaise,
-                myActualSharePaise = 0L,
-                type = TransactionType.SPLIT_SETTLEMENT,
-                paymentMode = accountName,
-                rawMerchant = "Repayment to $friendName",
-                friendlyVendorName = "Repayment to $friendName",
-                accountId = accountId.takeIf { it > 0L },
-                timestamp = timestamp,
-                source = TransactionSource.MANUAL,
-                description = "Repayment of debt to $friendName",
-                isIncoming = false
-            )
-            val settlementTxId = transactionDao.insertTransaction(settlementTx)
+            var settlementTxId = 0L
+            if (debtToSettlePaise > 0L) {
+                val settlementTx = TransactionEntity(
+                    amountPaise = debtToSettlePaise,
+                    myActualSharePaise = 0L,
+                    type = TransactionType.SPLIT_SETTLEMENT,
+                    paymentMode = accountName,
+                    rawMerchant = "Repayment to $friendName",
+                    friendlyVendorName = "Repayment to $friendName",
+                    accountId = accountId.takeIf { it > 0L },
+                    timestamp = timestamp,
+                    source = TransactionSource.MANUAL,
+                    description = "Repayment of debt to $friendName",
+                    isIncoming = false
+                )
+                settlementTxId = transactionDao.insertTransaction(settlementTx)
+            }
 
             if (excessPaise > 0L) {
                 val excessTx = TransactionEntity(
@@ -1098,6 +1247,9 @@ class TransactionRepository(
                 paidByPersonId = personId
             )
             val txId = transactionDao.insertTransaction(tx)
+            if (txId <= 0L) {
+                throw DuplicateTransactionException("Friend-paid expense could not be inserted")
+            }
 
             val splitItem = SplitItemEntity(
                 transactionId = txId,
@@ -1387,16 +1539,16 @@ class TransactionRepository(
                     val vendorName = json.optString("vendor", "")
                     val catName = json.optString("predictedCategory", "")
                     if (vendorName.isNotBlank() && catName.isNotBlank()) {
-                        val cat = categoryDao.getCategoryByName(catName) ?: run {
-                            val newCat = CategoryEntity(name = catName, color = "#10B981", budgetPaise = null)
-                            val id = categoryDao.insertCategory(newCat)
-                            newCat.copy(id = id)
-                        }
+                        val catId = findOrCreateCategoryId(
+                            name = catName,
+                            color = "#10B981",
+                            budgetPaise = 0L
+                        )
                         vendorDao.insertVendor(
                             VendorEntity(
                                 displayName = vendorName,
-                                normalizedKey = vendorName.lowercase(java.util.Locale.US),
-                                categoryId = cat.id
+                                normalizedKey = vendorName.trim().lowercase(java.util.Locale.US),
+                                categoryId = catId
                             )
                         )
                     }
@@ -1445,7 +1597,12 @@ class TransactionRepository(
                             source = TransactionSource.SMS,
                             confidence = item.confidence
                         )
-                        transactionDao.insertTransaction(tx)
+                        val insertedTxId = transactionDao.insertTransaction(tx)
+                        if (insertedTxId <= 0L) {
+                            throw DuplicateTransactionException(
+                                "Review transaction could not be inserted (duplicate)"
+                            )
+                        }
                     }
                 }
             }
@@ -1628,6 +1785,7 @@ class TransactionRepository(
         var updatedCount = 0
 
         db.withTransaction {
+            val toUpdate = mutableListOf<TransactionEntity>()
             for (tx in allTx) {
                 val res = com.campusfold.tracker.rules.RuleEngine.evaluateRules(
                     transaction = tx,
@@ -1644,9 +1802,14 @@ class TransactionRepository(
                         }
                     }
                     if (modified != tx) {
-                        transactionDao.updateTransaction(modified)
+                        toUpdate.add(modified)
                         updatedCount++
                     }
+                }
+            }
+            if (toUpdate.isNotEmpty()) {
+                toUpdate.chunked(500).forEach { chunk ->
+                    transactionDao.updateTransactions(chunk)
                 }
             }
         }
@@ -1806,11 +1969,23 @@ class TransactionRepository(
         expenseTransactionId: Long,
         customOffsetAmountPaise: Long? = null
     ) = withContext(Dispatchers.IO) {
+        if (customOffsetAmountPaise != null) {
+            require(customOffsetAmountPaise > 0L) { "Offset amount must be greater than zero" }
+        }
+        require(incomeTransactionId != expenseTransactionId) { "Cannot link a transaction to itself" }
         db.withTransaction {
             val incomeTx = transactionDao.getTransactionByIdSync(incomeTransactionId) ?: return@withTransaction
             val expenseTx = transactionDao.getTransactionByIdSync(expenseTransactionId) ?: return@withTransaction
 
+            require(incomeTx.linkedExpenseId == null) {
+                "Income transaction #$incomeTransactionId is already linked to expense #${incomeTx.linkedExpenseId}"
+            }
+            require(expenseTx.linkedIncomeId == null) {
+                "Expense transaction #$expenseTransactionId is already linked to income #${expenseTx.linkedIncomeId}"
+            }
+
             val offsetPaise = customOffsetAmountPaise ?: incomeTx.amountPaise
+            require(offsetPaise > 0L) { "Offset amount must be greater than zero" }
 
             // 1. Settle any OWED_TO_ME split items attached to this expense
             val splits = splitDao.getSplitsForTransactionSync(expenseTransactionId)
@@ -1876,7 +2051,7 @@ class TransactionRepository(
 
             val (incomeTx, expenseTx) = if (isIncomeLeg) {
                 val expenseId = tx.linkedExpenseId ?: run {
-                    val descMatch = Regex("""\[LINKED_TO_EXPENSE:(\d+)""").find(tx.description ?: "")
+                    val descMatch = LINKED_TO_EXPENSE_ID_REGEX.find(tx.description ?: "")
                     descMatch?.groupValues?.get(1)?.toLongOrNull()
                 } ?: run {
                     val label = tx.friendlyVendorName.removePrefix("Reimbursement for ").trim()
@@ -1888,7 +2063,7 @@ class TransactionRepository(
                 Pair(tx, exp)
             } else {
                 val incomeId = tx.linkedIncomeId ?: run {
-                    val descMatch = Regex("""\[LINKED_INCOME:(\d+)""").find(tx.description ?: "")
+                    val descMatch = LINKED_INCOME_ID_REGEX.find(tx.description ?: "")
                     descMatch?.groupValues?.get(1)?.toLongOrNull()
                 }
                 val inc = incomeId?.let { transactionDao.getTransactionByIdSync(it) }
@@ -1904,7 +2079,7 @@ class TransactionRepository(
                     ?: minOf(expenseTx.amountPaise, expenseTx.myActualSharePaise + offsetPaise)
 
                 val cleanedExpenseDesc = (expenseTx.description ?: "")
-                    .replace(Regex("""\[LINKED_INCOME:\d+\|OFFSET:\d+\]"""), "").trim().ifBlank { null }
+                    .replace(LINKED_INCOME_TAG_REGEX, "").trim().ifBlank { null }
 
                 transactionDao.updateTransaction(
                     expenseTx.copy(
@@ -1938,7 +2113,7 @@ class TransactionRepository(
 
                 // Restore income row
                 val cleanedIncomeDesc = (incomeTx.description ?: "")
-                    .replace(Regex("""\[LINKED_TO_EXPENSE:\d+\|OFFSET:\d+(?:\|PREV_SHARE:\d+)?\]"""), "").trim().ifBlank { null }
+                    .replace(LINKED_EXPENSE_TAG_REGEX, "").trim().ifBlank { null }
                 val restoredVendor = if (incomeTx.friendlyVendorName.startsWith("Reimbursement for", ignoreCase = true)) {
                     incomeTx.rawMerchant.ifBlank { "Income" }
                 } else incomeTx.friendlyVendorName
@@ -1986,6 +2161,11 @@ class TransactionRepository(
     }
 
     companion object {
+        private val LINKED_TO_EXPENSE_ID_REGEX = Regex("""\[LINKED_TO_EXPENSE:(\d+)""")
+        private val LINKED_INCOME_ID_REGEX = Regex("""\[LINKED_INCOME:(\d+)""")
+        private val LINKED_INCOME_TAG_REGEX = Regex("""\[LINKED_INCOME:\d+\|OFFSET:\d+\]""")
+        private val LINKED_EXPENSE_TAG_REGEX = Regex("""\[LINKED_TO_EXPENSE:\d+\|OFFSET:\d+(?:\|PREV_SHARE:\d+)?\]""")
+
         fun parseEditedFields(jsonStr: String): Set<String> {
             if (jsonStr.isBlank() || jsonStr == "[]") return emptySet()
             return try {

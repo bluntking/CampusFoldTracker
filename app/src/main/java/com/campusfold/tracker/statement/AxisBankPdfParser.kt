@@ -271,8 +271,8 @@ class AxisBankPdfParser : PdfStatementParser {
 
         val description = body.substring(0, descEnd)
             .trim()
-            .replace(Regex("""\s+(?:DR|CR)\s*$""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s+-\s*$"""), "")
+            .replace(TRAILING_DR_CR_REGEX, "")
+            .replace(TRAILING_DASH_REGEX, "")
             .replace(WHITESPACE_COLLAPSE, " ")
             .trim()
 
@@ -289,7 +289,7 @@ class AxisBankPdfParser : PdfStatementParser {
 
     private fun isValidTrailingBranchOrCode(trailing: String): Boolean {
         if (trailing.isEmpty()) return true
-        if (trailing.matches(Regex("""(?i)^(?:CR|DR|\d{1,6})$"""))) return true
+        if (TRAILING_CODE_OR_DIR_REGEX.matches(trailing)) return true
         // Accept short branch names (e.g. "KOTHRUD PUNE", "CHENNAI MAIN", "MUMBAI - FORT").
         if (trailing.length > 42) return false
         if (trailing.any { it == '.' || it == ';' || it == ':' || it == '?' || it == '!' }) return false
@@ -391,7 +391,7 @@ class AxisBankPdfParser : PdfStatementParser {
     private fun parseDate(raw: String): LocalDate? {
         val normalized = raw.trim()
             .replace(WHITESPACE_COLLAPSE, " ")
-            .split(Regex("[-/\\s]+"))
+            .split(DATE_SPLIT_REGEX)
             .joinToString(
                 separator = when {
                     raw.contains('/') -> "/"
@@ -459,6 +459,10 @@ class AxisBankPdfParser : PdfStatementParser {
         val CURRENCY_PREFIX = Regex("""(?i)\b(?:INR|RS)(?:\.|\b)|₹""")
         val CR_DR_SUFFIX = Regex("""(?i)\s*(CR|DR)\.?$""")
         val BRANCH_NAME_REGEX = Regex("""^[A-Za-z0-9&\-\s/()]+$""")
+        val TRAILING_CODE_OR_DIR_REGEX = Regex("""(?i)^(?:CR|DR|\d{1,6})$""")
+        val TRAILING_DR_CR_REGEX = Regex("""\s+(?:DR|CR)\s*$""", RegexOption.IGNORE_CASE)
+        val TRAILING_DASH_REGEX = Regex("""\s+-\s*$""")
+        val DATE_SPLIT_REGEX = Regex("[-/\\s]+")
         val WHITESPACE_COLLAPSE = Regex("""\s+""")
 
         val OPENING_BALANCE_LINE = Regex("""(?i)\b(?:opening\s+balance|balance\s+b/f|brought\s+forward)\b""")

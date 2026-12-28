@@ -96,6 +96,10 @@ class LazyPayParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
+        if (isNonTransactionMessage(message) || FinancialMessageSafety.hasExplicitFailure(message)) {
+            return false
+        }
+
         val lowerMessage = message.lowercase(Locale.ROOT)
 
         // Skip failed payment messages

@@ -231,6 +231,19 @@ class KotakBankParser : BankParser() {
     override fun extractTransactionType(message: String): TransactionType? {
         val lowerMessage = message.lowercase(Locale.ROOT)
 
+        // Check explicit refund / reversal / credit-to-card before "avl limit" so refunds
+        // on credit cards (which often print Avl limit) are never inverted to spend.
+        if (lowerMessage.contains("refund") ||
+            lowerMessage.contains("refunded") ||
+            lowerMessage.contains("reversed") ||
+            lowerMessage.contains("reversal") ||
+            lowerMessage.contains("credited to your") ||
+            lowerMessage.contains("credited to a/c") ||
+            lowerMessage.contains("credited to card")
+        ) {
+            return TransactionType.INCOME
+        }
+
         // Credit card transactions: "Avl limit" indicates credit card usage
         if (lowerMessage.contains("avl limit") || lowerMessage.contains("avl lmt")) {
             return TransactionType.CREDIT
@@ -354,9 +367,9 @@ class KotakBankParser : BankParser() {
             "sent", // Kotak uses "Sent Rs.X from Kotak Bank"
             "debited", "credited", "withdrawn", "deposited",
             "spent", "received", "transferred", "paid",
-            // Credit-card refund: "INR X from <Merchant> refunded to your Kotak Credit Card ...".
-            // The base keyword list doesn't cover "refunded", so parse() would drop it. (#616)
-            "refund"
+            // Credit-card refund/reversal: "INR X from <Merchant> refunded to your Kotak Credit Card ..."
+            // or "INR X reversed to your Kotak Credit Card ...". (#616)
+            "refund", "refunded", "reversed", "reversal"
         )
 
         return kotakTransactionKeywords.any { lowerMessage.contains(it) }

@@ -13,6 +13,7 @@ interface CrashGuardStorage {
     fun getInt(key: String, defValue: Int): Int
     fun putInt(key: String, value: Int)
     fun remove(key: String)
+    fun removeSync(key: String) = remove(key)
 }
 
 data class QuarantineResult(
@@ -96,12 +97,12 @@ class CrashLoopStateMachine(
 
     /**
      * Mark that a load succeeded. Clears the in-progress flag and ONLY now
-     * saves the model path for future use.
+     * saves the model path for future use (synchronously via commit).
      */
     fun markLoadSuccess(modelPath: String, modelName: String, onDataStoreSave: (() -> Unit)? = null) {
-        storage.remove(KEY_LOAD_IN_PROGRESS)
-        storage.putString(KEY_SAVED_MODEL_PATH, modelPath)
-        storage.putString(KEY_SAVED_MODEL_NAME, modelName)
+        storage.removeSync(KEY_LOAD_IN_PROGRESS)
+        storage.putStringSync(KEY_SAVED_MODEL_PATH, modelPath)
+        storage.putStringSync(KEY_SAVED_MODEL_NAME, modelName)
         onDataStoreSave?.invoke()
     }
 
@@ -146,6 +147,9 @@ object CrashLoopGuard {
             }
             override fun remove(key: String) {
                 prefs.edit().remove(key).apply()
+            }
+            override fun removeSync(key: String) {
+                prefs.edit().remove(key).commit()
             }
         }
     }

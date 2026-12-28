@@ -35,7 +35,6 @@ import com.campusfold.tracker.ai.AiModelStatus
 import com.campusfold.tracker.ai.LocalAiManager
 import com.campusfold.tracker.ui.TransactionViewModel
 import com.campusfold.tracker.ui.components.FoldCard
-import com.campusfold.tracker.ui.screens.DiagnosticsScreen
 import com.campusfold.tracker.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -43,12 +42,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun AiCoachSheet(
     viewModel: TransactionViewModel,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenDiagnostics: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-
-    var showDiagnosticsScreen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         LocalAiManager.ensureEngineBound()
@@ -90,11 +88,6 @@ fun AiCoachSheet(
                 LocalAiManager.loadModelFromUri(context, uri, displayName)
             }
         }
-    }
-
-    if (showDiagnosticsScreen) {
-        DiagnosticsScreen(onDismiss = { showDiagnosticsScreen = false })
-        return
     }
 
     LaunchedEffect(chatMessages.size) {
@@ -155,10 +148,7 @@ fun AiCoachSheet(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { showDiagnosticsScreen = true },
-                        modifier = Modifier.size(40.dp)
-                    ) {
+                    IconButton(onClick = onOpenDiagnostics) {
                         Icon(
                             imageVector = Icons.Default.BugReport,
                             contentDescription = "Diagnostics",
@@ -166,7 +156,7 @@ fun AiCoachSheet(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onDismiss) {
                         Icon(
                             Icons.Default.Close,
                             contentDescription = "Close",
@@ -470,7 +460,7 @@ fun AiCoachSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(quickPrompts) { promptText ->
+                items(quickPrompts, key = { it }) { promptText ->
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
@@ -515,7 +505,7 @@ fun AiCoachSheet(
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(chatMessages) { msg ->
+                items(chatMessages, key = { it.id }) { msg ->
                     val isAi = msg.sender == "AI"
                     val bubbleShape = RoundedCornerShape(
                         topStart = 16.dp,

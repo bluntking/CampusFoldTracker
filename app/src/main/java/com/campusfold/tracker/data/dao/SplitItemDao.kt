@@ -6,6 +6,11 @@ import com.campusfold.tracker.data.entity.SplitItemEntity
 import com.campusfold.tracker.data.model.UnsettledBillItem
 import kotlinx.coroutines.flow.Flow
 
+data class PersonPendingBalance(
+    val personId: Long,
+    val netPendingPaise: Long
+)
+
 @Dao
 interface SplitItemDao {
 
@@ -27,6 +32,9 @@ interface SplitItemDao {
     @Query("SELECT * FROM split_items WHERE isSettled = 0 ORDER BY createdAt DESC")
     fun getAllUnsettledSplits(): Flow<List<SplitItemEntity>>
 
+    @Query("SELECT * FROM split_items WHERE isSettled = 0 ORDER BY createdAt ASC")
+    suspend fun getAllUnsettledSplitsSync(): List<SplitItemEntity>
+
     @Query("SELECT * FROM split_items ORDER BY id ASC")
     suspend fun getAllSplitsSync(): List<SplitItemEntity>
 
@@ -38,6 +46,9 @@ interface SplitItemDao {
 
     @Query("SELECT COALESCE(SUM(CASE WHEN direction = 'OWED_TO_ME' THEN (amountOwedPaise - amountPaidSoFarPaise) ELSE -(amountOwedPaise - amountPaidSoFarPaise) END), 0) FROM split_items WHERE personId = :personId AND isSettled = 0")
     suspend fun getNetPendingBalanceForPersonSync(personId: Long): Long
+
+    @Query("SELECT personId, COALESCE(SUM(CASE WHEN direction = 'OWED_TO_ME' THEN (amountOwedPaise - amountPaidSoFarPaise) ELSE -(amountOwedPaise - amountPaidSoFarPaise) END), 0) AS netPendingPaise FROM split_items WHERE isSettled = 0 GROUP BY personId")
+    suspend fun getAllNetPendingBalancesSync(): List<PersonPendingBalance>
 
     @Query("""
         SELECT 
@@ -101,6 +112,14 @@ interface SplitItemDao {
     @Query("UPDATE split_items SET isSettled = :isSettled WHERE id = :id")
     suspend fun markSettled(id: Long, isSettled: Boolean)
 
-    @Query("UPDATE split_items SET amountPaidSoFarPaise = amountPaidSoFarPaise + :paymentAmountPaise WHERE id = :splitId")
+    @Query("""
+        UPDATE split_items
+        SET amountPaidSoFarPaise = MIN(amountOwedPaise, amountPaidSoFarPaise + MAX(0, :paymentAmountPaise)),
+            isSettled = CASE
+                WHEN MIN(amountOwedPaise, amountPaidSoFarPaise + MAX(0, :paymentAmountPaise)) >= amountOwedPaise THEN 1
+                ELSE 0
+            END
+        WHERE id = :splitId
+    """)
     suspend fun recordPayment(splitId: Long, paymentAmountPaise: Long)
 }

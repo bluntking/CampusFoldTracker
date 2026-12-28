@@ -5,7 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.campusfold.tracker.util.CurrencyUtils
+import com.campusfold.tracker.core.money.CurrencyUtils
 
 @Entity(
     tableName = "transactions",
@@ -38,7 +38,11 @@ import com.campusfold.tracker.util.CurrencyUtils
         Index(value = ["categoryId"]),
         Index(value = ["accountId"]),
         Index(value = ["paidByPersonId"]),
-        Index(value = ["timestamp"])
+        Index(value = ["timestamp"]),
+        Index(value = ["rawMessageHash"]),
+        Index(value = ["friendlyVendorName"]),
+        Index(value = ["linkedExpenseId"]),
+        Index(value = ["linkedIncomeId"])
     ]
 )
 data class TransactionEntity(
