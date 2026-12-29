@@ -1,4 +1,4 @@
-# Git ignore for Android / CampusFoldTracker
+# Git ignore for Android / Ferret
 *.iml
 .gradle
 .kotlin/

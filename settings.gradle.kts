@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CampusFoldTracker"
+rootProject.name = "Ferret"
 include(":app")
 include(":parser-core")

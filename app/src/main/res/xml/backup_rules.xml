@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <exclude domain="database" path="campus_fold_tracker.db" />
-    <exclude domain="database" path="campus_fold_tracker.db-wal" />
-    <exclude domain="database" path="campus_fold_tracker.db-shm" />
-    <exclude domain="file" path="datastore/campus_fold_prefs.preferences_pb" />
+    <exclude domain="database" path="ferret_tracker.db" />
+    <exclude domain="database" path="ferret_tracker.db-wal" />
+    <exclude domain="database" path="ferret_tracker.db-shm" />
+    <exclude domain="file" path="datastore/ferret_prefs.preferences_pb" />
     <exclude domain="file" path="debug_logs/" />
-    <exclude domain="sharedpref" path="campus_fold_db_key_prefs.xml" />
-    <exclude domain="sharedpref" path="campusfold_diagnostics_prefs.xml" />
-    <exclude domain="sharedpref" path="campusfold_ai_prefs.xml" />
+    <exclude domain="sharedpref" path="ferret_db_key_prefs.xml" />
+    <exclude domain="sharedpref" path="ferret_diagnostics_prefs.xml" />
+    <exclude domain="sharedpref" path="ferret_ai_prefs.xml" />
 </full-backup-content>

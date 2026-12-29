@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.0.0] - 2026-12-29
+
+### Breaking Changes
+- **Clean-Slate Rebrand (`CampusFold` / `CampusFoldTracker` -> `Ferret`)**: Updated `rootProject.name` to `"Ferret"`, `applicationId` and `namespace` to `com.ferret.tracker`, `versionCode` to `300`, and `versionName` to `"3.0.0"`. Because the Android application ID changed, `v3.0.0` installs as a fresh app alongside prior `v2.x` installs; future `Ferret` `v3.x` releases install in-place.
+- **New Encrypted Storage & Preferences Identifiers**: Moved local persistence to `ferret_tracker.db`, Android Keystore alias `FerretMasterKey`, DataStore `ferret_prefs`, SharedPreferences `ferret_db_key_prefs`, `ferret_ai_prefs`, and `ferret_diagnostics_prefs`, and notification channels `ferret_transactions` and `ferret_budget_alerts` (plus updated `backup_rules.xml` and `data_extraction_rules.xml` exclusions).
+- **Ferret-Only Backup Format (`ferret-enc-v1`)**: `BackupManager` now exports `"app": "Ferret"` (version `4`) and encrypts with `ferret-enc-v1`. Legacy v1–v3 fields and prior CampusFold backup formats are intentionally rejected on import with explicit user-facing errors.
+
+### Added
+- **Ferret Visual Identity & Adaptive Icons**: Added the flat geometric ferret head silhouette (`#F59E0B` primary, `#D97706` accent, `#111318` background) in `assets/ferret-logo.svg`, `ic_ferret_mark.xml`, `ic_launcher_foreground.xml`, pure `#FFFFFFFF` `ic_launcher_monochrome.xml` (adaptive icon & status-bar monochrome), updated `colors.xml` and `mipmap-anydpi-v26` XMLs, and 20 regenerated mipmap WebP assets across `mdpi` through `xxxhdpi`.
+- **Header & Notification Mark Integration**: Added the `20.dp` `ic_ferret_mark` emblem beside `"FERRET"` in `HomeScreen` and `OnboardingScreen`, and wired all 4 `.setSmallIcon(...)` calls in `NotificationHelper` to `R.drawable.ic_launcher_monochrome`.
+
+### Changed
+- **Package & Symbol Migration**: Moved Kotlin source, tests, and Room schemas (`4.json`–`8.json`) from `com.campusfold.tracker` to `com.ferret.tracker` via `git mv`, renaming `CampusFoldApplication` -> `FerretApplication`, `CampusFoldApp` -> `FerretApp`, `CampusSmsParser` -> `GeneralSmsParser`, and `CampusFoldTrackerTheme` / `CampusFoldColors` -> `FerretTheme` / `FerretColors` while keeping Emerald (`#10B981`) as the default seed swatch and preserving `:parser-core` untouched.
+- **General-Purpose Personal Finance Copy Sweep**: Replaced campus-specific wording across onboarding, dashboard/analytics/settings/splits/rules screens, AI Coach prompts (`AiService`, `LocalAiManager`, `AiModelCatalog`), parsers, ingestion logs, and test fixtures with general-purpose personal expense tracking terminology.
+- **CI, Documentation & Repository Rename (`bluntking/Ferret`)**: Updated `.github/workflows/build-apk.yml` (preserving SHA-pinned actions and release signing checks) to build and publish `Ferret-3.0.0.apk`, rewrote `README.md` for Ferret with the `assets/ferret-logo.svg` header and `v3.0.0` breaking-change notice, and updated repository links for `bluntking/Ferret`.
+
+### Removed
+- **Gemma 3 1B from AI Coach (`Qwen`-Only On-Device Lineup)**: Removed Gemma 3 1B (`GEMMA3_1B`) from `AiModelCatalog` and the `AiCoachSheet` model selector (clearing any previously saved Gemma model preference in `LocalAiManager`) so the app consistently offers Qwen 2.5 models only (`QWEN_1_5B` and `QWEN_0_5B`), matching onboarding.
+
 ## [2.5.0] - 2026-12-28
 
 ### Added

@@ -5,16 +5,16 @@ plugins {
 }
 
 android {
-    namespace = "com.campusfold.tracker"
+    namespace = "com.ferret.tracker"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.campusfold.tracker"
+        applicationId = "com.ferret.tracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 250
-        versionName = "2.5.0"
-        manifestPlaceholders["appName"] = "CampusFold"
+        versionCode = 300
+        versionName = "3.0.0"
+        manifestPlaceholders["appName"] = "Ferret"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

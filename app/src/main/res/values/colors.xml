@@ -7,6 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="ic_launcher_background">#0F0F14</color>
-    <color name="ic_launcher_foreground">#34D399</color>
+    <color name="ic_launcher_background">#111318</color>
+    <color name="ic_launcher_foreground">#F59E0B</color>
 </resources>

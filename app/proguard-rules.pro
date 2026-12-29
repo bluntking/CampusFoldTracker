@@ -1,4 +1,4 @@
-# Proguard / R8 rules for CampusFoldTracker
+# Proguard / R8 rules for Ferret
 
 -keepattributes Signature,InnerClasses,EnclosingMethod
 
@@ -36,7 +36,7 @@
 -keep class androidx.work.CoroutineWorker { *; }
 -keep class androidx.work.Worker { *; }
 -keep class androidx.work.WorkerFactory { *; }
--keep class com.campusfold.tracker.worker.** { *; }
+-keep class com.ferret.tracker.worker.** { *; }
 -keep class * extends androidx.work.Worker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
@@ -45,10 +45,10 @@
 }
 
 # Android Manifest Components
--keep class com.campusfold.tracker.MainActivity { *; }
--keep class com.campusfold.tracker.receiver.SmsReceiver { *; }
--keep class com.campusfold.tracker.ai.AiService { *; }
--keep class com.campusfold.tracker.service.GmailNotificationListenerService { *; }
+-keep class com.ferret.tracker.MainActivity { *; }
+-keep class com.ferret.tracker.receiver.SmsReceiver { *; }
+-keep class com.ferret.tracker.ai.AiService { *; }
+-keep class com.ferret.tracker.service.GmailNotificationListenerService { *; }
 
 # Parser Core
 -keep class com.pennywiseai.parser.core.** { *; }

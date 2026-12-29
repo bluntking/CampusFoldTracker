@@ -14,7 +14,7 @@
         android:required="false" />
 
     <application
-        android:name=".CampusFoldApplication"
+        android:name=".FerretApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -22,12 +22,12 @@
         android:label="${appName}"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.CampusFoldTracker">
+        android:theme="@style/Theme.Ferret">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.CampusFoldTracker"
+            android:theme="@style/Theme.Ferret"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -39,7 +39,7 @@
         <service
             android:name=".service.GmailNotificationListenerService"
             android:exported="true"
-            android:label="CampusFold Gmail Listener"
+            android:label="Ferret Gmail Listener"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
